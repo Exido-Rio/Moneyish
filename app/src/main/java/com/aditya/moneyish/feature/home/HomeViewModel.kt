@@ -1,0 +1,105 @@
+package com.aditya.moneyish.feature.home
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.aditya.moneyish.core.data.BudgetRepository
+import com.aditya.moneyish.core.data.CategoryRepository
+import com.aditya.moneyish.core.data.SettingsRepository
+import com.aditya.moneyish.core.data.TransactionRepository
+import com.aditya.moneyish.core.database.CategoryEntity
+import com.aditya.moneyish.core.database.MonthlyBudgetEntity
+import com.aditya.moneyish.core.database.TransactionWithCategory
+import com.aditya.moneyish.core.export.BackupCodec
+import com.aditya.moneyish.core.export.BackupManager
+import com.aditya.moneyish.core.money.Periods
+import com.aditya.moneyish.core.money.TransactionType
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
+
+data class HomeUiState(
+    val loading: Boolean = true,
+    val monthKey: String = Periods.currentMonthKey(),
+    val monthTitle: String = "",
+    val homeCurrency: String = "INR",
+    val budgetMinor: Long? = null,
+    val spentMinor: Long = 0L,
+    val spentTodayMinor: Long = 0L,
+    val balanceMinor: Long = 0L,
+    val daysLeftInMonth: Int = 0,
+    val recent: List<TransactionWithCategory> = emptyList(),
+    val expenseCategories: List<CategoryEntity> = emptyList(),
+) {
+    /** May go negative; the UI shows negative values in the spend (coral) token. */
+    val leftToSpendMinor: Long? get() = budgetMinor?.minus(spentMinor)
+
+    /** spent/budget; null when no budget set. May exceed 1f. */
+    val budgetFraction: Float?
+        get() = budgetMinor?.takeIf { it > 0 }?.let { spentMinor.toFloat() / it }
+}
+
+/**
+ * Balance = opening balance (user-entered, default 0) + all income − all
+ * spend. (Called "Balance" for v1; renamed Net Worth when accounts exist.)
+ */
+class HomeViewModel(
+    transactionRepository: TransactionRepository,
+    categoryRepository: CategoryRepository,
+    private val budgetRepository: BudgetRepository,
+    settingsRepository: SettingsRepository,
+    private val backupManager: BackupManager,
+) : ViewModel() {
+
+    private val monthKey = Periods.currentMonthKey()
+    private val monthRange = Periods.monthRangeMillis(monthKey)
+    private val today = LocalDate.now()
+    private val todayStart = Periods.toMillis(today)
+    private val todayEnd = todayStart + 86_399_999L
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        transactionRepository.observeRecent(limit = 50),
+        transactionRepository.observeMonthTotal(TransactionType.EXPENSE, monthRange.first, monthRange.second),
+        transactionRepository.observeAllTimeTotal(TransactionType.INCOME),
+        transactionRepository.observeAllTimeTotal(TransactionType.EXPENSE),
+        budgetRepository.observeForMonth(monthKey),
+        settingsRepository.observeHomeCurrency(),
+        settingsRepository.observeOpeningBalanceMinor(),
+        transactionRepository.observeMonthTotal(TransactionType.EXPENSE, todayStart, todayEnd),
+        categoryRepository.observeByType(TransactionType.EXPENSE),
+    ) { values: Array<*> ->
+        val ym = YearMonth.of(today.year, today.month)
+        HomeUiState(
+            loading = false,
+            monthKey = monthKey,
+            monthTitle = Periods.formatMonthTitle(monthKey),
+            recent = values[0] as List<TransactionWithCategory>,
+            spentMinor = values[1] as Long,
+            balanceMinor = (values[2] as Long) - (values[3] as Long) + (values[6] as Long),
+            budgetMinor = (values[4] as MonthlyBudgetEntity?)?.amountMinor,
+            homeCurrency = values[5] as String,
+            spentTodayMinor = values[7] as Long,
+            daysLeftInMonth = ym.lengthOfMonth() - today.dayOfMonth + 1,
+            expenseCategories = values[8] as List<CategoryEntity>,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(loading = true))
+
+    fun setBudget(monthKey: String, amountMinor: Long, currencyCode: String, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            budgetRepository.setBudget(monthKey, amountMinor, currencyCode)
+            onDone()
+        }
+    }
+
+    /** Builds the backup JSON content (written to a SAF uri by the UI). */
+    suspend fun exportJson(): String = backupManager.buildBackup().let { BackupCodec.encode(it) }
+
+    /** Restores from backup JSON text (read from a SAF uri by the UI). */
+    suspend fun importJson(text: String) = backupManager.restore(text)
+
+    /** Wipes all user data (seeded categories stay). */
+    suspend fun wipeAll() = backupManager.wipeAll()
+}

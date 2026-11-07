@@ -1,0 +1,65 @@
+package com.aditya.moneyish.core.database
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/**
+ * A transaction (expense or income). Amounts are minor units (Long).
+ * Currency fields exist from day one for travel mode:
+ * - [currencyCode]: ISO 4217 of the amount as spent.
+ * - [fxRate]: optional manual rate as decimal text (up to 6dp), meaning
+ *   1 unit of [currencyCode] = N units of the home currency. Never Double.
+ */
+@Entity(
+    tableName = "transactions",
+    indices = [Index("timestamp"), Index("categoryId"), Index(value = ["externalRef"], unique = false)],
+)
+data class TransactionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: String, // TransactionType.EXPENSE / INCOME
+    val amountMinor: Long,
+    val currencyCode: String,
+    val fxRate: String? = null,
+    val categoryId: Long,
+    val note: String? = null,
+    val timestamp: Long,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val source: String = "MANUAL", // MANUAL / CAPTURE (later)
+    val externalRef: String? = null, // dedupe key for capture, later
+)
+
+/**
+ * Categories are seeded with stable IDs in the database callback
+ * (never hardcoded in the UI); users can add their own — user rows insert
+ * with id=0 so SQLite auto-assigns the next id (always above the seeds).
+ */
+@Entity(tableName = "categories")
+data class CategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val type: String, // TransactionType
+    val isUserCreated: Boolean,
+)
+
+/** Monthly budget for the home currency, keyed "2026-11". */
+@Entity(tableName = "monthly_budgets")
+data class MonthlyBudgetEntity(
+    @PrimaryKey val monthKey: String,
+    val amountMinor: Long,
+    val currencyCode: String,
+)
+
+/** Tiny key-value settings (home currency, opening balance, …). */
+@Entity(tableName = "app_settings")
+data class AppSettingEntity(
+    @PrimaryKey val key: String,
+    val value: String,
+)
+
+object SettingKeys {
+    const val HOME_CURRENCY = "home_currency_code"
+    const val OPENING_BALANCE_MINOR = "opening_balance_minor"
+    const val DEFAULT_HOME_CURRENCY = "INR"
+}

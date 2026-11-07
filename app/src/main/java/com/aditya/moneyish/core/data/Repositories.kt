@@ -1,0 +1,82 @@
+package com.aditya.moneyish.core.data
+
+import com.aditya.moneyish.core.database.AppSettingEntity
+import com.aditya.moneyish.core.database.CategoryDao
+import com.aditya.moneyish.core.database.CategoryEntity
+import com.aditya.moneyish.core.database.MonthlyBudgetEntity
+import com.aditya.moneyish.core.database.BudgetDao
+import com.aditya.moneyish.core.database.SettingKeys
+import com.aditya.moneyish.core.database.SettingsDao
+import com.aditya.moneyish.core.database.CategoryTotal
+import com.aditya.moneyish.core.database.TransactionDao
+import com.aditya.moneyish.core.database.TransactionEntity
+import com.aditya.moneyish.core.database.TransactionWithCategory
+import com.aditya.moneyish.core.money.TransactionType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+class TransactionRepository(private val dao: TransactionDao) {
+    fun observeRecent(limit: Int = 50): Flow<List<TransactionWithCategory>> =
+        dao.observeRecentWithCategory(limit)
+
+    suspend fun byId(id: Long): TransactionEntity? = dao.byId(id)
+
+    suspend fun save(entity: TransactionEntity): Long = dao.upsert(entity)
+
+    suspend fun delete(id: Long) = dao.deleteById(id)
+
+    fun observeMonthTotal(type: TransactionType, startMillis: Long, endMillis: Long): Flow<Long> =
+        dao.observeSumBetween(type.name, startMillis, endMillis)
+
+    fun observeAllTimeTotal(type: TransactionType): Flow<Long> = dao.observeSumAllTime(type.name)
+
+    fun observeBetween(startMillis: Long, endMillis: Long): Flow<List<TransactionEntity>> =
+        dao.observeBetween(startMillis, endMillis)
+
+    fun observeCategoryTotals(startMillis: Long, endMillis: Long): Flow<List<CategoryTotal>> =
+        dao.observeCategoryTotalsBetween(startMillis, endMillis)
+}
+
+class CategoryRepository(private val dao: CategoryDao) {
+    fun observeByType(type: TransactionType): Flow<List<CategoryEntity>> =
+        dao.observeByType(type.name)
+
+    fun observeAll(): Flow<List<CategoryEntity>> = dao.observeAll()
+
+    /** Returns the new id, or -1 when a category with this name already exists. */
+    suspend fun addUserCategory(name: String, type: TransactionType): Long {
+        val trimmed = name.trim()
+        if (dao.byNameForType(trimmed, type.name) != null) return -1L
+        return dao.upsert(CategoryEntity(id = 0, name = trimmed, type = type.name, isUserCreated = true))
+    }
+}
+
+class BudgetRepository(private val dao: BudgetDao) {
+    fun observeForMonth(monthKey: String): Flow<MonthlyBudgetEntity?> = dao.observeForMonth(monthKey)
+
+    suspend fun setBudget(monthKey: String, amountMinor: Long, currencyCode: String) {
+        dao.upsert(MonthlyBudgetEntity(monthKey, amountMinor, currencyCode))
+    }
+}
+
+class SettingsRepository(private val dao: SettingsDao) {
+
+    fun observeHomeCurrency(): Flow<String> =
+        dao.observeValue(SettingKeys.HOME_CURRENCY).map { it ?: SettingKeys.DEFAULT_HOME_CURRENCY }
+
+    fun observeOpeningBalanceMinor(): Flow<Long> =
+        dao.observeValue(SettingKeys.OPENING_BALANCE_MINOR).map { it?.toLongOrNull() ?: 0L }
+
+    suspend fun setHomeCurrency(code: String) = put(SettingKeys.HOME_CURRENCY, code)
+
+    suspend fun setOpeningBalanceMinor(minor: Long) =
+        put(SettingKeys.OPENING_BALANCE_MINOR, minor.toString())
+
+    suspend fun snapshotSettings(): Map<String, String> = dao.all().associate { it.key to it.value }
+
+    suspend fun restoreSettings(values: Map<String, String>) {
+        values.forEach { (k, v) -> dao.put(AppSettingEntity(k, v)) }
+    }
+
+    private suspend fun put(key: String, value: String) = dao.put(AppSettingEntity(key, value))
+}

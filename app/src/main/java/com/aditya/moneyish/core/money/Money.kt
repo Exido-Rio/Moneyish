@@ -1,0 +1,80 @@
+package com.aditya.moneyish.core.money
+
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.NumberFormat
+import java.util.Currency
+import java.util.Locale
+
+/**
+ * Money primitives. Amounts are stored as minor units (Long, e.g. paise);
+ * expenses and incomes are distinguished by [TransactionType], not by sign —
+ * no Float/Double anywhere.
+ *
+ * Display always uses the en-IN locale so Indian digit grouping (1,00,000)
+ * applies regardless of device locale. Fraction digits come from
+ * java.util.Currency (INR 2, JPY 0). Rounding happens at display only.
+ */
+object Money {
+
+    /** Fixed display locale — Indian grouping by design decision. */
+    val DISPLAY_LOCALE: Locale = Locale("en", "IN")
+
+    fun defaultFractionDigits(currencyCode: String): Int =
+        Currency.getInstance(currencyCode).defaultFractionDigits.let { if (it < 0) 2 else it }
+
+    /**
+     * Parse user input ("1234.5", "1,234.50") into minor units using the
+     * currency's default fraction digits. Returns null if invalid.
+     */
+    fun parseToMinor(input: String, currencyCode: String): Long? {
+        val cleaned = input.trim().replace(",", "").replace("₹", "").replace(" ", "")
+        if (cleaned.isEmpty()) return null
+        val decimal = runCatching { BigDecimal(cleaned) }.getOrNull() ?: return null
+        if (decimal.signum() < 0) return null
+        val scale = defaultFractionDigits(currencyCode)
+        return decimal.movePointRight(scale).setScale(0, RoundingMode.HALF_UP)
+            .runCatching { longValueExact() }.getOrNull()
+    }
+
+    /** Format minor units as currency text, e.g. ₹1,23,456.78 / ¥123,456. */
+    fun formatMinor(minor: Long, currencyCode: String): String {
+        val format = NumberFormat.getCurrencyInstance(DISPLAY_LOCALE)
+        format.currency = Currency.getInstance(currencyCode)
+        return format.format(
+            BigDecimal(minor).movePointLeft(defaultFractionDigits(currencyCode)),
+        )
+    }
+
+    /**
+     * Compact display: drops the fraction when it's exactly zero
+     * (₹45 instead of ₹45.00). ₹40.50 keeps its decimals.
+     */
+    fun formatMinorCompact(minor: Long, currencyCode: String): String {
+        val full = formatMinor(minor, currencyCode)
+        val separator = java.text.DecimalFormatSymbols(DISPLAY_LOCALE).decimalSeparator
+        val cut = full.lastIndexOf(separator)
+        return if (cut >= 0 && full.drop(cut + 1).all { it == '0' }) {
+            full.take(cut)
+        } else {
+            full
+        }
+    }
+
+    /**
+     * Convert an amount from a source currency to home-currency minor units
+     * using a manually entered rate (decimal text, up to 6dp), via BigDecimal.
+     * Rate semantics: 1 unit of source currency = [rate] units of home currency.
+     */
+    fun convertMinor(amountMinor: Long, sourceCurrencyCode: String, rate: String, homeCurrencyCode: String): Long {
+        require(amountMinor >= 0) { "amountMinor must be non-negative" }
+        val sourceDigits = defaultFractionDigits(sourceCurrencyCode)
+        val homeDigits = defaultFractionDigits(homeCurrencyCode)
+        val amountMajor = BigDecimal(amountMinor).movePointLeft(sourceDigits)
+        val homeMajor = amountMajor.multiply(BigDecimal(rate))
+        return homeMajor.movePointRight(homeDigits).setScale(0, RoundingMode.HALF_UP)
+            .longValueExact()
+    }
+}
+
+enum class TransactionType { EXPENSE, INCOME }

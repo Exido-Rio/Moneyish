@@ -1,0 +1,62 @@
+package com.aditya.moneyish.di
+
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import com.aditya.moneyish.core.data.BudgetRepository
+import com.aditya.moneyish.core.data.CategoryRepository
+import com.aditya.moneyish.core.data.SettingsRepository
+import com.aditya.moneyish.core.data.TransactionRepository
+import com.aditya.moneyish.core.database.BudgetDao
+import com.aditya.moneyish.core.database.CategoryDao
+import com.aditya.moneyish.core.database.CategorySeed
+import com.aditya.moneyish.core.database.DbPassphraseManager
+import com.aditya.moneyish.core.database.MoneyishDatabase
+import com.aditya.moneyish.core.database.SettingsDao
+import com.aditya.moneyish.core.database.TransactionDao
+import com.aditya.moneyish.core.export.BackupManager
+import com.aditya.moneyish.feature.home.AddEditViewModel
+import com.aditya.moneyish.feature.home.HomeViewModel
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.module
+
+/**
+ * Phase 1 wiring: encrypted database (SQLCipher, passphrase wrapped by
+ * Android Keystore), DAOs, repositories, backup, view models.
+ */
+val appModule = module {
+
+    single { DbPassphraseManager(androidContext()) }
+
+    single {
+        System.loadLibrary("sqlcipher")
+        Room.databaseBuilder(androidContext(), MoneyishDatabase::class.java, MoneyishDatabase.NAME)
+            .openHelperFactory(SupportOpenHelperFactory(get<DbPassphraseManager>().getOrCreatePassphrase()))
+            .addMigrations(*MoneyishDatabase.ALL_MIGRATIONS)
+            .addCallback(
+                object : RoomDatabase.Callback() {
+                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        CategorySeed.onCreate(db)
+                    }
+                },
+            )
+            .build()
+    }
+
+    single<TransactionDao> { get<MoneyishDatabase>().transactionDao() }
+    single<CategoryDao> { get<MoneyishDatabase>().categoryDao() }
+    single<BudgetDao> { get<MoneyishDatabase>().budgetDao() }
+    single<SettingsDao> { get<MoneyishDatabase>().settingsDao() }
+
+    single { TransactionRepository(get()) }
+    single { CategoryRepository(get()) }
+    single { BudgetRepository(get()) }
+    single { SettingsRepository(get()) }
+    single { BackupManager(get()) }
+
+    viewModel { HomeViewModel(get(), get(), get(), get(), get()) }
+    viewModel { AddEditViewModel(get(), get(), get(), get()) }
+    viewModel { com.aditya.moneyish.feature.activity.ActivityViewModel(get(), get(), get()) }
+    viewModel { com.aditya.moneyish.feature.insights.InsightsViewModel(get(), get()) }
+}
