@@ -34,6 +34,14 @@ data class ActivityUiState(
     val maxDaySpendMinor: Long = 0L,
     val noSpendDays: Int = 0,
     val firstSpendDate: LocalDate? = null,
+    val recentDays: List<RecentDay> = emptyList(),
+)
+
+/** One past day's summary for the "recent days" cards under the calendar. */
+data class RecentDay(
+    val date: LocalDate,
+    val totalMinor: Long,
+    val rows: List<TransactionWithCategory>,
 )
 
 /**
@@ -109,6 +117,20 @@ class ActivityViewModel(
                 TransactionWithCategory(txn, cat)
             }
 
+        // All past days in the month (most recent first) with activity.
+        val recentDays = spendByDay.keys
+            .sortedDescending()
+            .mapNotNull { d ->
+                val rows = data.expenses
+                    .filter { Periods.toLocalDate(it.timestamp, zone) == d }
+                    .sortedByDescending { it.timestamp }
+                    .mapNotNull { txn ->
+                        val cat = data.categoriesById[txn.categoryId] ?: return@mapNotNull null
+                        TransactionWithCategory(txn, cat)
+                    }
+                if (rows.isEmpty()) null else RecentDay(d, rows.sumOf { it.transaction.amountMinor }, rows)
+            }
+
         ActivityUiState(
             monthKey = ym.toString(),
             monthTitle = Periods.formatMonthTitle(ym.toString()),
@@ -123,6 +145,7 @@ class ActivityViewModel(
             maxDaySpendMinor = spendByDay.values.maxOrNull() ?: 0L,
             noSpendDays = noSpendDays,
             firstSpendDate = firstSpend,
+            recentDays = recentDays,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ActivityUiState())
 

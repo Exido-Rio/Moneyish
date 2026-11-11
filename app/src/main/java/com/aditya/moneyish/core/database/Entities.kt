@@ -34,6 +34,7 @@ data class TransactionEntity(
  * Categories are seeded with stable IDs in the database callback
  * (never hardcoded in the UI); users can add their own — user rows insert
  * with id=0 so SQLite auto-assigns the next id (always above the seeds).
+ * [icon] is an optional icon key ("food", "car", …) chosen at creation.
  */
 @Entity(tableName = "categories")
 data class CategoryEntity(
@@ -41,6 +42,7 @@ data class CategoryEntity(
     val name: String,
     val type: String, // TransactionType
     val isUserCreated: Boolean,
+    val icon: String? = null,
 )
 
 /** Monthly budget for the home currency, keyed "2026-11". */
@@ -62,4 +64,10 @@ object SettingKeys {
     const val HOME_CURRENCY = "home_currency_code"
     const val OPENING_BALANCE_MINOR = "opening_balance_minor"
     const val DEFAULT_HOME_CURRENCY = "INR"
+    const val HOME_RING_MODE = "home_ring_mode"
+    const val DEFAULT_HOME_RING_MODE = "LEFT_TO_SPEND"
+    const val AUTO_CAPTURE_ENABLED = "auto_capture_enabled"
+    const val READ_TEXT_ENABLED = "read_text_enabled"
+    const val REMINDERS_ENABLED = "reminders_enabled"
+    const val HIDE_AMOUNTS_WIDGETS = "hide_amounts_widgets"
 }

@@ -14,11 +14,18 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+
+data class MessageItem(
+    val message: String,
+    val categoryId: Long? = null,
+    val type: TransactionType = TransactionType.EXPENSE,
+)
 
 data class AddEditUiState(
     val editingId: Long? = null,
@@ -34,7 +41,7 @@ data class AddEditUiState(
         get() = Money.parseToMinor(amountText, homeCurrency)
 
     val isValid: Boolean
-        get() = (amountMinor ?: 0L) > 0L && categoryId != null
+        get() = (amountMinor ?: 0L) > 0L
 }
 
 class AddEditViewModel(
@@ -46,6 +53,82 @@ class AddEditViewModel(
 
     private val _uiState = MutableStateFlow(AddEditUiState())
     val uiState: StateFlow<AddEditUiState> = _uiState
+
+    private val customMessages = MutableStateFlow<List<MessageItem>>(emptyList())
+
+    private val defaultMessages = listOf(
+        MessageItem("Wifi", categoryId = 6L, type = TransactionType.EXPENSE),
+        MessageItem("Masala", categoryId = 1L, type = TransactionType.EXPENSE),
+        MessageItem("Coffee", categoryId = 1L, type = TransactionType.EXPENSE),
+        MessageItem("Groceries", categoryId = 1L, type = TransactionType.EXPENSE),
+        MessageItem("Uber", categoryId = 3L, type = TransactionType.EXPENSE),
+        MessageItem("Medicine", categoryId = 4L, type = TransactionType.EXPENSE),
+        MessageItem("Salary", categoryId = 100L, type = TransactionType.INCOME),
+        MessageItem("Freelance", categoryId = 100L, type = TransactionType.INCOME),
+        MessageItem("Gift", categoryId = 100L, type = TransactionType.INCOME),
+        MessageItem("Cashback", categoryId = 100L, type = TransactionType.INCOME),
+    )
+
+    fun messagesFor(type: TransactionType): Flow<List<MessageItem>> =
+        combine(
+            customMessages,
+            transactionRepository.observeRecentNotes(),
+        ) { customs, recents ->
+            val result = mutableListOf<MessageItem>()
+            val seen = mutableSetOf<String>()
+
+            // 1. Manually added custom messages (most recent first)
+            customs.filter { it.type == type }.reversed().forEach { item ->
+                val key = item.message.lowercase().trim()
+                if (seen.add(key)) result.add(item)
+            }
+
+            // 2. Historical transaction notes
+            recents.filter { it.type == type.name }.forEach { note ->
+                val key = note.note.lowercase().trim()
+                if (seen.add(key)) {
+                    result.add(
+                        MessageItem(
+                            message = note.note.trim(),
+                            categoryId = note.categoryId,
+                            type = type,
+                        ),
+                    )
+                }
+            }
+
+            // 3. Fallback curated defaults
+            defaultMessages.filter { it.type == type }.forEach { item ->
+                val key = item.message.lowercase().trim()
+                if (seen.add(key)) result.add(item)
+            }
+
+            result
+        }
+
+    fun selectMessage(item: MessageItem) {
+        if (_uiState.value.note == item.message) {
+            _uiState.value = _uiState.value.copy(note = "")
+        } else {
+            _uiState.value = _uiState.value.copy(
+                note = item.message,
+                categoryId = item.categoryId ?: _uiState.value.categoryId,
+            )
+        }
+    }
+
+    fun addCustomMessage(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val currentType = _uiState.value.type
+        val item = MessageItem(
+            message = trimmed,
+            categoryId = _uiState.value.categoryId,
+            type = currentType,
+        )
+        customMessages.value = customMessages.value + item
+        _uiState.value = _uiState.value.copy(note = trimmed)
+    }
 
     /** Live category list for the sheet's chip row (stable seeded IDs from DB). */
     fun categoriesFor(type: TransactionType): Flow<List<CategoryEntity>> =
@@ -74,7 +157,7 @@ class AddEditViewModel(
             val currency = settingsRepository.observeHomeCurrency().first()
             _uiState.value = AddEditUiState(
                 type = defaultType,
-                categoryId = defaultCategoryId(defaultType),
+                categoryId = null,
                 homeCurrency = currency,
             )
         }
@@ -97,9 +180,7 @@ class AddEditViewModel(
     }
 
     fun onTypeChange(type: TransactionType) {
-        // Mode switches always carry a sensible default category so a flick
-        // can save immediately ("Other" / "Other income"); chips override it.
-        _uiState.value = _uiState.value.copy(type = type, categoryId = defaultCategoryId(type))
+        _uiState.value = _uiState.value.copy(type = type, categoryId = null, note = "")
     }
 
     fun onAmountChange(text: String) {
@@ -127,8 +208,8 @@ class AddEditViewModel(
     fun save(onSaved: () -> Unit) {
         val state = _uiState.value
         val amount = state.amountMinor
-        val categoryId = state.categoryId
-        if (amount == null || amount <= 0L || categoryId == null) return
+        if (amount == null || amount <= 0L) return
+        val categoryId = state.categoryId ?: defaultCategoryId(state.type)
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val existing = state.editingId?.let { transactionRepository.byId(it) }
@@ -164,23 +245,23 @@ class AddEditViewModel(
         return decimal.toPlainString().removeSuffix(".")
     }
 
-    /** Creates a user category; null result = duplicate name, keep dialog open. */
-    fun addUserCategory(name: String, type: TransactionType, onResult: (Long?) -> Unit) {
+    /** Creates a user category; null result = duplicate name, keep sheet open. */
+    fun addUserCategory(name: String, type: TransactionType, icon: String?, onResult: (Long?) -> Unit) {
         viewModelScope.launch {
             val trimmed = name.trim()
             if (trimmed.isEmpty()) {
                 onResult(null)
                 return@launch
             }
-            val id = categoryRepository.addUserCategory(trimmed, type)
+            val id = categoryRepository.addUserCategory(trimmed, type, icon)
             onResult(id.takeIf { it > 0 })
         }
     }
 
     companion object {
         // Stable seeded IDs used as flick-safe defaults.
-        const val DEFAULT_EXPENSE_CATEGORY = 15L // Other
-        const val DEFAULT_INCOME_CATEGORY = 101L // Other income
+        const val DEFAULT_EXPENSE_CATEGORY = 8L // Miscellaneous
+        const val DEFAULT_INCOME_CATEGORY = 100L // Income
 
         fun defaultCategoryId(type: TransactionType): Long = when (type) {
             TransactionType.EXPENSE -> DEFAULT_EXPENSE_CATEGORY

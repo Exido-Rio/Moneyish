@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MonthlyBudgetEntity::class,
         AppSettingEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class MoneyishDatabase : RoomDatabase() {
@@ -46,7 +46,50 @@ abstract class MoneyishDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2)
+        /**
+         * v2 → v3: curated category set with icons. Old fine-grained seeds are
+         * merged into broad groups and existing transactions remapped:
+         * Food(1)←[Food&Dining 1, Groceries 2] · Lifestyle(2)←[Subscriptions 8,
+         * Entertainment 10] · Transport(3)←[Transport 3, Fuel 4, Travel 11] ·
+         * Health(4)←[9] · Shopping(5)←[5] · Housing(6)←[Bills 6, Rent 7] ·
+         * Financial(7)←[Transfers 13, Savings 14] · Miscellaneous(8)←[Education 12,
+         * Other 15] · Income(100)←[Salary 100, Other income 101]. User-created
+         * categories keep their ids; the table gains an `icon` column.
+         */
+        private val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `categories` ADD COLUMN `icon` TEXT")
+                db.execSQL(
+                    "UPDATE `transactions` SET `categoryId` = CASE `categoryId`" +
+                        " WHEN 1 THEN 1 WHEN 2 THEN 1" +
+                        " WHEN 3 THEN 3 WHEN 4 THEN 3 WHEN 11 THEN 3" +
+                        " WHEN 5 THEN 5" +
+                        " WHEN 6 THEN 6 WHEN 7 THEN 6" +
+                        " WHEN 8 THEN 2 WHEN 10 THEN 2" +
+                        " WHEN 9 THEN 4" +
+                        " WHEN 12 THEN 8 WHEN 15 THEN 8" +
+                        " WHEN 13 THEN 7 WHEN 14 THEN 7" +
+                        " WHEN 100 THEN 100 WHEN 101 THEN 100" +
+                        " ELSE `categoryId` END" +
+                        " WHERE `categoryId` IN (1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,100,101)",
+                )
+                db.execSQL("DELETE FROM `categories` WHERE `isUserCreated` = 0")
+                db.execSQL(
+                    "INSERT INTO `categories` (`id`,`name`,`type`,`isUserCreated`,`icon`) VALUES" +
+                        " (1,'Food','EXPENSE',0,'food')," +
+                        " (2,'Lifestyle','EXPENSE',0,'bubbles')," +
+                        " (3,'Transport','EXPENSE',0,'car')," +
+                        " (4,'Health','EXPENSE',0,'heart')," +
+                        " (5,'Shopping','EXPENSE',0,'bag')," +
+                        " (6,'Housing','EXPENSE',0,'home')," +
+                        " (7,'Financial','EXPENSE',0,'money')," +
+                        " (8,'Miscellaneous','EXPENSE',0,'drink')," +
+                        " (100,'Income','INCOME',0,'money')",
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2, MIGRATION_2_3)
     }
 }
 
@@ -57,35 +100,25 @@ abstract class MoneyishDatabase : RoomDatabase() {
  */
 object CategorySeed {
 
-    // Stable expense IDs 1..15, income IDs 100..101.
+    // Broad groups with stable ids: 1..8 spent, 100 earned. Icons are keys
+    // resolved by CategoryIcons.
     val ALL: List<CategoryEntity> = listOf(
-        seeded(1, "Food & Dining"),
-        seeded(2, "Groceries"),
-        seeded(3, "Transport"),
-        seeded(4, "Fuel"),
-        seeded(5, "Shopping"),
-        seeded(6, "Bills & Utilities"),
-        seeded(7, "Rent"),
-        seeded(8, "Subscriptions"),
-        seeded(9, "Health"),
-        seeded(10, "Entertainment"),
-        seeded(11, "Travel"),
-        seeded(12, "Education"),
-        seeded(13, "Transfers"),
-        seeded(14, "Savings & Investments"),
-        seeded(15, "Other"),
-        CategoryEntity(id = 100, name = "Salary", type = "INCOME", isUserCreated = false),
-        CategoryEntity(id = 101, name = "Other income", type = "INCOME", isUserCreated = false),
+        CategoryEntity(id = 1, name = "Food", type = "EXPENSE", isUserCreated = false, icon = "food"),
+        CategoryEntity(id = 2, name = "Lifestyle", type = "EXPENSE", isUserCreated = false, icon = "bubbles"),
+        CategoryEntity(id = 3, name = "Transport", type = "EXPENSE", isUserCreated = false, icon = "car"),
+        CategoryEntity(id = 4, name = "Health", type = "EXPENSE", isUserCreated = false, icon = "heart"),
+        CategoryEntity(id = 5, name = "Shopping", type = "EXPENSE", isUserCreated = false, icon = "bag"),
+        CategoryEntity(id = 6, name = "Housing", type = "EXPENSE", isUserCreated = false, icon = "home"),
+        CategoryEntity(id = 7, name = "Financial", type = "EXPENSE", isUserCreated = false, icon = "money"),
+        CategoryEntity(id = 8, name = "Miscellaneous", type = "EXPENSE", isUserCreated = false, icon = "drink"),
+        CategoryEntity(id = 100, name = "Income", type = "INCOME", isUserCreated = false, icon = "money"),
     )
-
-    private fun seeded(id: Long, name: String) =
-        CategoryEntity(id = id, name = name, type = "EXPENSE", isUserCreated = false)
 
     fun onCreate(db: SupportSQLiteDatabase) {
         ALL.forEach { c ->
             db.execSQL(
-                "INSERT INTO categories (id, name, type, isUserCreated) VALUES (?, ?, ?, ?)",
-                arrayOf(c.id, c.name, c.type, if (c.isUserCreated) 1 else 0),
+                "INSERT INTO categories (id, name, type, isUserCreated, icon) VALUES (?, ?, ?, ?, ?)",
+                arrayOf(c.id, c.name, c.type, if (c.isUserCreated) 1 else 0, c.icon),
             )
         }
     }

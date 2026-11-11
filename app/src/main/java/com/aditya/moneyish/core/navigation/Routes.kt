@@ -13,4 +13,10 @@ object Routes {
     const val TRAVEL = "travel"
     const val CAPTURE = "capture"
     const val SETTINGS = "settings"
+    const val SETTINGS_YOUR_MONEY = "settings/your_money"
+    const val SETTINGS_APPEARANCE = "settings/appearance"
+    const val SETTINGS_LOGGING = "settings/logging"
+    const val SETTINGS_REMINDERS = "settings/reminders"
+    const val SETTINGS_PRIVACY = "settings/privacy"
+    const val SETTINGS_HELP = "settings/help"
 }

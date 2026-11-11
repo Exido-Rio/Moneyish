@@ -18,6 +18,13 @@ data class CategoryTotal(
     val totalMinor: Long,
 )
 
+data class RecentNote(
+    val note: String,
+    val categoryId: Long,
+    val type: String,
+    val lastUsed: Long,
+)
+
 @Dao
 interface TransactionDao {
 
@@ -32,7 +39,7 @@ interface TransactionDao {
 
     @Query(
         """
-        SELECT t.*, c.id AS cat_id, c.name AS cat_name, c.type AS cat_type, c.isUserCreated AS cat_isUserCreated
+        SELECT t.*, c.id AS cat_id, c.name AS cat_name, c.type AS cat_type, c.isUserCreated AS cat_isUserCreated, c.icon AS cat_icon
         FROM transactions t INNER JOIN categories c ON c.id = t.categoryId
         ORDER BY t.timestamp DESC LIMIT :limit
         """,
@@ -70,6 +77,12 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun count(): Int
 
+    @Query("SELECT COUNT(*) FROM transactions")
+    fun observeCount(): Flow<Int>
+
+    @Query("SELECT MIN(timestamp) FROM transactions")
+    fun observeEarliestTimestamp(): Flow<Long?>
+
     @Query(
         """
         SELECT * FROM transactions
@@ -89,6 +102,18 @@ interface TransactionDao {
         """,
     )
     fun observeCategoryTotalsBetween(startMillis: Long, endMillis: Long): Flow<List<CategoryTotal>>
+
+    @Query(
+        """
+        SELECT note, categoryId, type, MAX(timestamp) AS lastUsed
+        FROM transactions
+        WHERE note IS NOT NULL AND TRIM(note) != ''
+        GROUP BY lower(trim(note)), type
+        ORDER BY lastUsed DESC
+        LIMIT 30
+        """,
+    )
+    fun observeRecentNotes(): Flow<List<RecentNote>>
 }
 
 @Dao

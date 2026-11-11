@@ -52,6 +52,7 @@ fun TransactionRow(
         ) {
             CategoryIcon(
                 categoryId = item.category.id,
+                iconKey = item.category.icon,
                 tint = if (isIncome) colors.income else colors.accent,
                 modifier = Modifier.size(18.dp),
             )

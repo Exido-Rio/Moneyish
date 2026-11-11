@@ -40,13 +40,15 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
+import com.aditya.moneyish.core.design.components.CategoryColors
+
 private val DayHeaderFormat = DateTimeFormatter.ofPattern("d MMM", Money.DISPLAY_LOCALE)
 
 /**
  * Activity calendar page (pager page 0), styled on the reference:
  * spend days are sized bubbles with the day number at the top-right,
- * no-spend days are green rings, and the selected-day card shows
- * amount-sized payment bubbles with category names.
+ * no-spend days are green rings, and each past day card shows
+ * amount-sized payment bubbles with note/category labels.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -175,69 +177,84 @@ fun ActivityScreen(
             }
         }
 
-        // Selected day detail with payment bubbles
-        val selected = state.selectedDate
-        Surface(shape = MaterialTheme.shapes.medium, color = colors.surface, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                // Big day number + weekday
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // Daily activity cards for the month
+        val daysToShow = if (state.selectedDayRows.isNotEmpty()) {
+            listOf(RecentDay(state.selectedDate, state.selectedDayTotalMinor, state.selectedDayRows)) +
+                state.recentDays.filter { it.date != state.selectedDate }
+        } else {
+            state.recentDays
+        }
+
+        if (daysToShow.isEmpty()) {
+            Surface(shape = MaterialTheme.shapes.medium, color = colors.surface, modifier = Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        text = selected.dayOfMonth.toString(),
-                        style = MaterialTheme.typography.displayLarge,
-                        color = colors.textPrimary,
-                    )
-                    Text(
-                        text = selected.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
-                            .uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "No spending recorded this month.",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = colors.textTertiary,
                     )
                 }
+            }
+        } else {
+            daysToShow.forEach { day ->
+                RecentDayCard(day = day, currency = currency, onEdit = onEditTransaction)
+            }
+        }
+    }
+}
 
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = Money.formatMinorCompact(state.selectedDayTotalMinor, currency) +
-                            " · " + state.selectedDayRows.size +
-                            if (state.selectedDayRows.size == 1) " payment" else " payments",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary,
-                    )
-                    if (state.selectedDayRows.isEmpty()) {
-                        Text(
-                            text = selected.format(DayHeaderFormat) + " — nothing spent.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textTertiary,
+@Composable
+private fun RecentDayCard(day: RecentDay, currency: String, onEdit: (Long) -> Unit) {
+    val colors = MoneyishTheme.colors
+    Surface(shape = MaterialTheme.shapes.medium, color = colors.surface, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = day.date.dayOfMonth.toString(),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.textPrimary,
+                )
+                Text(
+                    text = day.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textTertiary,
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = Money.formatMinorCompact(day.totalMinor, currency) +
+                        " · " + day.rows.size +
+                        if (day.rows.size == 1) " payment" else " payments",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary,
+                )
+                val maxAmount = day.rows.maxOf { it.transaction.amountMinor }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    day.rows.take(4).forEach { item ->
+                        val bubbleLabel = item.transaction.note?.takeIf { it.isNotBlank() } ?: item.category.name
+                        val bubbleColor = CategoryColors.tileColor(item.category.id, item.category.icon)
+                        PaymentBubble(
+                            amountText = Money.formatMinorCompact(item.transaction.amountMinor, item.transaction.currencyCode),
+                            label = bubbleLabel,
+                            bubbleColor = bubbleColor,
+                            fraction = if (maxAmount > 0) {
+                                item.transaction.amountMinor.toFloat() / maxAmount
+                            } else {
+                                0f
+                            },
+                            onClick = { onEdit(item.transaction.id) },
                         )
-                    } else {
-                        val maxAmount = state.selectedDayRows.maxOf { it.transaction.amountMinor }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            state.selectedDayRows.take(4).forEach { item ->
-                                PaymentBubble(
-                                    amountText = Money.formatMinorCompact(item.transaction.amountMinor, item.transaction.currencyCode),
-                                    categoryName = item.category.name,
-                                    fraction = if (maxAmount > 0) {
-                                        item.transaction.amountMinor.toFloat() / maxAmount
-                                    } else {
-                                        0f
-                                    },
-                                    onClick = { onEditTransaction(item.transaction.id) },
-                                )
-                            }
-                            if (state.selectedDayRows.size > 4) {
-                                Box(
-                                    Modifier.size(52.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        "+${state.selectedDayRows.size - 4}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = colors.textSecondary,
-                                    )
-                                }
-                            }
+                    }
+                    if (day.rows.size > 4) {
+                        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                "+${day.rows.size - 4}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.textSecondary,
+                            )
                         }
                     }
                 }
@@ -305,12 +322,13 @@ private fun DayCell(
 @Composable
 private fun PaymentBubble(
     amountText: String,
-    categoryName: String,
+    label: String,
+    bubbleColor: androidx.compose.ui.graphics.Color,
     fraction: Float,
     onClick: () -> Unit,
 ) {
     val colors = MoneyishTheme.colors
-    val size = (48f + 44f * fraction.coerceIn(0f, 1f)).dp
+    val size = (46f + 42f * fraction.coerceIn(0f, 1f)).dp
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -318,23 +336,24 @@ private fun PaymentBubble(
         Box(
             modifier = Modifier
                 .size(size)
-                .background(colors.accent, CircleShape)
+                .background(bubbleColor, CircleShape)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = amountText,
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.onCtaCream,
+                color = CategoryColors.TileIconDark,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
             )
         }
         Text(
-            text = categoryName,
+            text = label,
             style = MaterialTheme.typography.labelMedium,
             color = colors.textSecondary,
             maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
 }

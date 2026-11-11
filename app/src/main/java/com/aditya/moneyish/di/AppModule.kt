@@ -59,4 +59,5 @@ val appModule = module {
     viewModel { AddEditViewModel(get(), get(), get(), get()) }
     viewModel { com.aditya.moneyish.feature.activity.ActivityViewModel(get(), get(), get()) }
     viewModel { com.aditya.moneyish.feature.insights.InsightsViewModel(get(), get()) }
+    viewModel { com.aditya.moneyish.feature.settings.SettingsViewModel(get(), get(), get(), get(), get()) }
 }

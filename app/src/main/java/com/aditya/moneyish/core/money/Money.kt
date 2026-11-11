@@ -61,6 +61,11 @@ object Money {
         }
     }
 
+    /** Plain decimal string without symbol, e.g. "1234.50" or "500". */
+    fun formatDecimal(minor: Long, currencyCode: String): String {
+        return BigDecimal(minor).movePointLeft(defaultFractionDigits(currencyCode)).stripTrailingZeros().toPlainString()
+    }
+
     /**
      * Convert an amount from a source currency to home-currency minor units
      * using a manually entered rate (decimal text, up to 6dp), via BigDecimal.

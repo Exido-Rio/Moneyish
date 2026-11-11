@@ -32,7 +32,10 @@ import kotlinx.coroutines.launch
  * animate the pager on tap.
  */
 @Composable
-fun HomePager(modifier: Modifier = Modifier) {
+fun HomePager(
+    modifier: Modifier = Modifier,
+    onOpenSettings: () -> Unit = {},
+) {
     val colors = MoneyishTheme.colors
     val pagerState = rememberPagerState(initialPage = PAGE_HOME) { PAGE_COUNT }
     val scope = rememberCoroutineScope()
@@ -50,7 +53,7 @@ fun HomePager(modifier: Modifier = Modifier) {
                 PAGE_ACTIVITY -> ActivityScreen(
                     onEditTransaction = { id -> editFromActivity = id },
                 )
-                PAGE_HOME -> HomeScreen()
+                PAGE_HOME -> HomeScreen(onOpenSettings = onOpenSettings)
                 PAGE_INSIGHTS -> InsightsScreen()
             }
         }

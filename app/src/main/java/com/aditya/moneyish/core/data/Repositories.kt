@@ -35,6 +35,13 @@ class TransactionRepository(private val dao: TransactionDao) {
 
     fun observeCategoryTotals(startMillis: Long, endMillis: Long): Flow<List<CategoryTotal>> =
         dao.observeCategoryTotalsBetween(startMillis, endMillis)
+
+    fun observeRecentNotes(): Flow<List<com.aditya.moneyish.core.database.RecentNote>> =
+        dao.observeRecentNotes()
+
+    fun observeCount(): Flow<Int> = dao.observeCount()
+
+    fun observeEarliestTimestamp(): Flow<Long?> = dao.observeEarliestTimestamp()
 }
 
 class CategoryRepository(private val dao: CategoryDao) {
@@ -43,11 +50,16 @@ class CategoryRepository(private val dao: CategoryDao) {
 
     fun observeAll(): Flow<List<CategoryEntity>> = dao.observeAll()
 
+    suspend fun byNameForType(name: String, type: TransactionType): CategoryEntity? =
+        dao.byNameForType(name, type.name)
+
     /** Returns the new id, or -1 when a category with this name already exists. */
-    suspend fun addUserCategory(name: String, type: TransactionType): Long {
+    suspend fun addUserCategory(name: String, type: TransactionType, icon: String?): Long {
         val trimmed = name.trim()
         if (dao.byNameForType(trimmed, type.name) != null) return -1L
-        return dao.upsert(CategoryEntity(id = 0, name = trimmed, type = type.name, isUserCreated = true))
+        return dao.upsert(
+            CategoryEntity(id = 0, name = trimmed, type = type.name, isUserCreated = true, icon = icon),
+        )
     }
 }
 
@@ -71,6 +83,35 @@ class SettingsRepository(private val dao: SettingsDao) {
 
     suspend fun setOpeningBalanceMinor(minor: Long) =
         put(SettingKeys.OPENING_BALANCE_MINOR, minor.toString())
+
+    fun observeHomeRingMode(): Flow<String> =
+        dao.observeValue(SettingKeys.HOME_RING_MODE).map { it ?: SettingKeys.DEFAULT_HOME_RING_MODE }
+
+    suspend fun setHomeRingMode(mode: String) = put(SettingKeys.HOME_RING_MODE, mode)
+
+    fun observeAutoCaptureEnabled(): Flow<Boolean> =
+        dao.observeValue(SettingKeys.AUTO_CAPTURE_ENABLED).map { it?.toBooleanStrictOrNull() ?: false }
+
+    suspend fun setAutoCaptureEnabled(enabled: Boolean) =
+        put(SettingKeys.AUTO_CAPTURE_ENABLED, enabled.toString())
+
+    fun observeReadTextEnabled(): Flow<Boolean> =
+        dao.observeValue(SettingKeys.READ_TEXT_ENABLED).map { it?.toBooleanStrictOrNull() ?: false }
+
+    suspend fun setReadTextEnabled(enabled: Boolean) =
+        put(SettingKeys.READ_TEXT_ENABLED, enabled.toString())
+
+    fun observeRemindersEnabled(): Flow<Boolean> =
+        dao.observeValue(SettingKeys.REMINDERS_ENABLED).map { it?.toBooleanStrictOrNull() ?: false }
+
+    suspend fun setRemindersEnabled(enabled: Boolean) =
+        put(SettingKeys.REMINDERS_ENABLED, enabled.toString())
+
+    fun observeHideAmountsWidgets(): Flow<Boolean> =
+        dao.observeValue(SettingKeys.HIDE_AMOUNTS_WIDGETS).map { it?.toBooleanStrictOrNull() ?: false }
+
+    suspend fun setHideAmountsWidgets(hide: Boolean) =
+        put(SettingKeys.HIDE_AMOUNTS_WIDGETS, hide.toString())
 
     suspend fun snapshotSettings(): Map<String, String> = dao.all().associate { it.key to it.value }
 

@@ -12,6 +12,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.aditya.moneyish.core.design.MotionTokens
 import com.aditya.moneyish.feature.home.HomePager
+import com.aditya.moneyish.feature.settings.AppearanceScreen
+import com.aditya.moneyish.feature.settings.HelpAboutScreen
+import com.aditya.moneyish.feature.settings.LoggingFasterScreen
+import com.aditya.moneyish.feature.settings.PrivacyScreen
+import com.aditya.moneyish.feature.settings.RemindersScreen
+import com.aditya.moneyish.feature.settings.SettingsHubScreen
+import com.aditya.moneyish.feature.settings.SettingsViewModel
+import com.aditya.moneyish.feature.settings.YourMoneyScreen
+import org.koin.androidx.compose.koinViewModel
 
 /**
  * Single-activity navigation shell. Crisp fade + subtle horizontal shift
@@ -41,10 +50,64 @@ fun MoneyishNavHost(
         popExitTransition = { popExit },
     ) {
         composable(Routes.HOME) {
-            HomePager()
+            HomePager(
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+            )
         }
-        // Later phases wire these routes to their features:
-        // Routes.ACTIVITY (phase 3), Routes.INSIGHTS (4), Routes.OUTLOOK (5),
-        // Routes.CAPTURE (6), Routes.TRAVEL (7), Routes.SETTINGS (8).
+
+        composable(Routes.SETTINGS) {
+            val vm: SettingsViewModel = koinViewModel()
+            SettingsHubScreen(
+                viewModel = vm,
+                onBack = { navController.popBackStack() },
+                onNavigate = { route -> navController.navigate(route) },
+            )
+        }
+
+        composable(Routes.SETTINGS_YOUR_MONEY) {
+            val vm: SettingsViewModel = koinViewModel()
+            YourMoneyScreen(
+                viewModel = vm,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.SETTINGS_APPEARANCE) {
+            val vm: SettingsViewModel = koinViewModel()
+            AppearanceScreen(
+                viewModel = vm,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.SETTINGS_LOGGING) {
+            val vm: SettingsViewModel = koinViewModel()
+            LoggingFasterScreen(
+                viewModel = vm,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.SETTINGS_REMINDERS) {
+            val vm: SettingsViewModel = koinViewModel()
+            RemindersScreen(
+                viewModel = vm,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.SETTINGS_PRIVACY) {
+            val vm: SettingsViewModel = koinViewModel()
+            PrivacyScreen(
+                viewModel = vm,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.SETTINGS_HELP) {
+            HelpAboutScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
     }
 }

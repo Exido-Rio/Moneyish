@@ -132,6 +132,7 @@ fun AddEditSheet(
                             ) {
                                 com.aditya.moneyish.core.design.components.CategoryIcon(
                                     categoryId = category.id,
+                                    iconKey = category.icon,
                                     tint = if (state.categoryId == category.id) {
                                         colors.onCtaCream
                                     } else {

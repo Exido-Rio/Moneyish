@@ -21,7 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -48,7 +51,10 @@ import com.aditya.moneyish.core.money.Money
  * tethered to the ring) lands when the written spec arrives.
  */
 @Composable
-fun HomeScreen(modifier: Modifier = Modifier) {
+fun HomeScreen(
+    modifier: Modifier = Modifier,
+    onOpenSettings: () -> Unit = {},
+) {
     val colors = MoneyishTheme.colors
     val viewModel: HomeViewModel = org.koin.androidx.compose.koinViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -75,20 +81,41 @@ fun HomeScreen(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            com.aditya.moneyish.core.design.components.BrandMark(size = 22.dp)
-            Text(
-                text = "Moneyish",
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.textSecondary,
-            )
-            Text(
-                text = "· Your money, lowkey.",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.textTertiary,
-            )
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                com.aditya.moneyish.core.design.components.BrandMark(size = 22.dp)
+                Text(
+                    text = "Moneyish",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.textSecondary,
+                )
+                Text(
+                    text = "· Your money, lowkey.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textTertiary,
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = colors.surface,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clickable(onClick = onOpenSettings),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Settings",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
         }
 
         // Header
