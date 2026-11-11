@@ -1,0 +1,537 @@
+package com.aditya.moneyish.feature.home
+
+import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aditya.moneyish.core.database.CategoryEntity
+import com.aditya.moneyish.core.database.TransactionEntity
+import com.aditya.moneyish.core.database.TransactionWithCategory
+import com.aditya.moneyish.core.design.Dimens
+import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.BrandMark
+import com.aditya.moneyish.core.design.components.CategoryChipItem
+import com.aditya.moneyish.core.design.components.CategoryChipRow
+import com.aditya.moneyish.core.design.components.DateHeader
+import com.aditya.moneyish.core.design.components.PaceChip
+import com.aditya.moneyish.core.design.components.SafeSpendHeroCard
+import com.aditya.moneyish.core.design.components.SegmentedGauge
+import com.aditya.moneyish.core.design.components.SplitBentoCard
+import com.aditya.moneyish.core.design.components.TransactionRow
+import com.aditya.moneyish.core.money.Money
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * HomeScreenV2: Minimal, Apple-style premium dashboard.
+ * - Single hero number with 240° segmented tachometer gauge.
+ * - Position-based coloring (mint -> amber -> coral) + calendar pace notch.
+ * - Reactive pace status pill (spent% / elapsed%).
+ * - Category budget chip row (never colors gauge).
+ * - Safe-to-spend-today hero card (turns amber/coral at ₹0).
+ * - Calm secondary bento metrics (no alarming negative net worth).
+ * - Date-grouped recent ledger without stray punctuation.
+ * - Soft fade scrim behind the floating dock.
+ */
+@Composable
+fun HomeScreenV2(
+    modifier: Modifier = Modifier,
+    onOpenSettings: () -> Unit = {},
+    onNavigateToActivity: () -> Unit = {},
+) {
+    val colors = MoneyishTheme.colors
+    val viewModel: HomeViewModel = org.koin.androidx.compose.koinViewModel()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    var showAddSheet by remember { mutableStateOf(false) }
+    var editId by remember { mutableStateOf<Long?>(null) }
+    var showBudgetDialog by remember { mutableStateOf(false) }
+    var showKeypad by remember { mutableStateOf(false) }
+
+    HomeScreenV2Content(
+        state = state,
+        onOpenSettings = onOpenSettings,
+        onNavigateToActivity = onNavigateToActivity,
+        onOpenBudgetDialog = { showBudgetDialog = true },
+        onOpenKeypad = { showKeypad = true },
+        onEditTransaction = { id ->
+            editId = id
+            showAddSheet = true
+        },
+        modifier = modifier,
+    )
+
+    if (showKeypad) {
+        AnimatedVisibility(
+            visible = true,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+        ) {
+            AmountKeypad(onDismiss = { showKeypad = false })
+        }
+    }
+
+    if (showAddSheet) {
+        AddEditSheet(
+            editId = editId,
+            onDismiss = {
+                showAddSheet = false
+                editId = null
+            },
+        )
+    }
+
+    if (showBudgetDialog) {
+        var budgetInput by remember(state.budgetMinor) {
+            mutableStateOf(
+                state.budgetMinor?.let { Money.formatDecimal(it, state.homeCurrency) } ?: "",
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { showBudgetDialog = false },
+            title = { Text("Monthly budget (${state.homeCurrency})", color = colors.textPrimary) },
+            text = {
+                OutlinedTextField(
+                    value = budgetInput,
+                    onValueChange = { budgetInput = it.filter { c -> c.isDigit() || c == '.' } },
+                    label = { Text("Amount") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val minor = Money.parseToMinor(budgetInput, state.homeCurrency) ?: 0L
+                        viewModel.setBudget(state.monthKey, minor, state.homeCurrency) {
+                            showBudgetDialog = false
+                        }
+                    },
+                ) { Text("Save", color = colors.income) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBudgetDialog = false }) {
+                    Text("Cancel", color = colors.textTertiary)
+                }
+            },
+            containerColor = colors.surface,
+        )
+    }
+}
+
+@Composable
+fun HomeScreenV2Content(
+    state: HomeUiState,
+    onOpenSettings: () -> Unit = {},
+    onNavigateToActivity: () -> Unit = {},
+    onOpenBudgetDialog: () -> Unit = {},
+    onOpenKeypad: () -> Unit = {},
+    onEditTransaction: (Long) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val colors = MoneyishTheme.colors
+
+    val today = remember { LocalDate.now() }
+    val ym = remember { YearMonth.of(today.year, today.month) }
+    val daysInMonth = ym.lengthOfMonth()
+    val dayOfMonth = today.dayOfMonth
+
+    val left = state.leftToSpendMinor
+    val budget = state.budgetMinor
+    val spentFraction = state.budgetFraction ?: 0f
+    val elapsedFraction = (dayOfMonth.toFloat() / daysInMonth.toFloat()).coerceIn(0.01f, 1f)
+    val isOverBudget = (left ?: 0L) < 0L
+
+    val overAmount = if (isOverBudget && left != null) -left else 0L
+
+    val dailyAllowance = if (state.daysLeftInMonth > 0 && (left ?: 0L) > 0L) (left!! / state.daysLeftInMonth) else 0L
+    val safeToday = (dailyAllowance - state.spentTodayMinor).coerceAtLeast(0L)
+    val isSafeZero = safeToday <= 0L && state.budgetMinor != null
+    val spentFractionToday = if (dailyAllowance > 0) (state.spentTodayMinor.toFloat() / dailyAllowance) else 0f
+
+    // Category chips
+    val categoryChips = remember(state.recent) {
+        state.recent
+            .filter { it.transaction.type == "EXPENSE" }
+            .groupBy { it.category }
+            .map { (cat, list) ->
+                val total = list.sumOf { it.transaction.amountMinor }
+                CategoryChipItem(
+                    categoryId = cat.id,
+                    name = cat.name,
+                    spentText = Money.formatMinorCompact(total, state.homeCurrency),
+                    targetText = null,
+                    iconKey = cat.icon,
+                )
+            }
+            .sortedByDescending { it.spentText }
+            .take(6)
+    }
+
+    // Top expense category
+    val topCategory = categoryChips.firstOrNull()
+
+    // Date-grouped transactions
+    val groupedRecent = remember(state.recent) {
+        state.recent.take(8).groupBy { item ->
+            val itemDate = Instant.ofEpochMilli(item.transaction.timestamp)
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate()
+            when {
+                itemDate == today -> "Today"
+                itemDate == today.minusDays(1) -> "Yesterday"
+                else -> itemDate.format(DateTimeFormatter.ofPattern("d MMM, EEE", Money.DISPLAY_LOCALE))
+            }
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.background)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Dimens.space20)
+                .padding(top = Dimens.space12),
+            verticalArrangement = Arrangement.spacedBy(Dimens.space18),
+        ) {
+            // Brand Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = Dimens.space8),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.space10),
+                ) {
+                    BrandMark(size = Dimens.iconLg)
+                    Column {
+                        Text(
+                            text = "Moneyish",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                        )
+                        Text(
+                            text = state.monthTitle.ifBlank { "November 2026" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textTertiary,
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = colors.surface,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF23222D)),
+                    modifier = Modifier
+                        .size(Dimens.touchTargetMin)
+                        .clickable(onClick = onOpenSettings),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Settings",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(Dimens.iconMd),
+                        )
+                    }
+                }
+            }
+
+            // 1. Tachometer Segmented Gauge (Color by position + Pace notch)
+            SegmentedGauge(
+                spentFraction = spentFraction,
+                elapsedFraction = elapsedFraction,
+                amountText = if (left != null) Money.formatMinorCompact(left, state.homeCurrency) else "—",
+                budgetText = if (budget != null) "of ${Money.formatMinorCompact(budget, state.homeCurrency)} budget" else "Tap to set budget",
+                isOverBudget = isOverBudget,
+                overAmountText = Money.formatMinorCompact(overAmount, state.homeCurrency) + " over",
+                talkBackDescription = if (budget != null) {
+                    "${Money.formatMinorCompact(left ?: 0L, state.homeCurrency)} left of ${Money.formatMinorCompact(budget, state.homeCurrency)}, ${(spentFraction * 100).toInt()}% spent, ${(elapsedFraction * 100).toInt()}% of month elapsed."
+                } else "No budget set.",
+                onClick = onOpenBudgetDialog,
+            )
+
+            // 2. Pace Ratio Status Pill
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                PaceChip(
+                    spentFraction = if (budget != null) spentFraction else null,
+                    elapsedFraction = elapsedFraction,
+                )
+            }
+
+            // 3. Category Chips Row (Under Gauge)
+            if (categoryChips.isNotEmpty()) {
+                CategoryChipRow(
+                    items = categoryChips,
+                    modifier = Modifier.padding(top = Dimens.space2),
+                )
+            }
+
+            // 4. Safe-to-Spend-Today Hero Card
+            SafeSpendHeroCard(
+                safeTodayText = Money.formatMinor(safeToday, state.homeCurrency),
+                daysLeftText = "${state.daysLeftInMonth} days left",
+                spentTodayText = "${Money.formatMinorCompact(state.spentTodayMinor, state.homeCurrency)} spent today",
+                spentFraction = spentFractionToday,
+                isZeroOrNegative = isSafeZero,
+                onClick = onOpenKeypad,
+            )
+
+            // 5. Calm Split Bento Metrics
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space14),
+            ) {
+                SplitBentoCard(
+                    tag = "TOP SPEND",
+                    dotColor = colors.travel,
+                    amountText = topCategory?.spentText ?: "₹0",
+                    captionText = topCategory?.let { "${it.name} · highest" } ?: "No spends yet",
+                    modifier = Modifier.weight(1f),
+                )
+
+                SplitBentoCard(
+                    tag = "MONTH SPENT",
+                    dotColor = if (isOverBudget) colors.spend else colors.income,
+                    amountText = Money.formatMinorCompact(state.spentMinor, state.homeCurrency),
+                    captionText = if (budget != null) "${(spentFraction * 100).toInt()}% of budget" else "Total spent",
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenBudgetDialog,
+                )
+            }
+
+            // 6. Recent Transactions Grouped by Date
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = Dimens.space6),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Recent",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary,
+                )
+                TextButton(onClick = onNavigateToActivity) {
+                    Text("See all ›", style = MaterialTheme.typography.labelMedium, color = colors.income)
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(Dimens.radiusCard),
+                color = colors.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF23222D)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(horizontal = Dimens.space16, vertical = Dimens.space6)) {
+                    if (state.recent.isEmpty() && !state.loading) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = Dimens.space24),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "No transactions yet — tap + to log one.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textTertiary,
+                            )
+                        }
+                    }
+
+                    groupedRecent.forEach { (dateLabel, txns) ->
+                        DateHeader(text = dateLabel)
+                        txns.forEachIndexed { index, item ->
+                            TransactionRow(
+                                item = item,
+                                showDate = false,
+                                onClick = { onEditTransaction(item.transaction.id) },
+                            )
+                            if (index < txns.lastIndex) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = colors.surfaceHigh.copy(alpha = 0.5f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom breathing space for FloatingNavDock
+            Spacer(Modifier.height(Dimens.dockBottomPadding))
+        }
+
+        // Soft gradient fade scrim behind floating dock
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(110.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            colors.background.copy(alpha = 0.85f),
+                            colors.background,
+                        ),
+                    ),
+                ),
+        )
+    }
+}
+
+// ── PREVIEWS ───────────────────────────────────────────────────
+
+private fun mockState(
+    budget: Long? = 7_000_00L,
+    spent: Long = 2_500_00L,
+    safeToday: Long = 140_00L,
+): HomeUiState {
+    val catFood = CategoryEntity(id = 1, name = "Food", type = "EXPENSE", isUserCreated = false)
+    val catWifi = CategoryEntity(id = 6, name = "Housing", type = "EXPENSE", isUserCreated = false)
+
+    return HomeUiState(
+        loading = false,
+        monthKey = "2026-11",
+        monthTitle = "November 2026",
+        homeCurrency = "INR",
+        budgetMinor = budget,
+        spentMinor = spent,
+        spentTodayMinor = 350_00L,
+        balanceMinor = 3_507_00L,
+        daysLeftInMonth = 19,
+        recent = listOf(
+            TransactionWithCategory(
+                transaction = TransactionEntity(
+                    id = 1,
+                    type = "EXPENSE",
+                    amountMinor = 350_00L,
+                    currencyCode = "INR",
+                    categoryId = 1,
+                    note = "Dinner at Olive",
+                    timestamp = System.currentTimeMillis(),
+                    createdAt = System.currentTimeMillis(),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+                category = catFood,
+            ),
+            TransactionWithCategory(
+                transaction = TransactionEntity(
+                    id = 2,
+                    type = "EXPENSE",
+                    amountMinor = 746_00L,
+                    currencyCode = "INR",
+                    categoryId = 6,
+                    note = "Wifi Fiber",
+                    timestamp = System.currentTimeMillis() - 86_400_000L,
+                    createdAt = System.currentTimeMillis(),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+                category = catWifi,
+            ),
+        ),
+    )
+}
+
+@Preview(name = "1. On Pace", showBackground = true, backgroundColor = 0xFF08080A)
+@Composable
+fun OnPacePreview() {
+    MoneyishTheme {
+        HomeScreenV2Content(state = mockState(budget = 10_000_00L, spent = 2_500_00L))
+    }
+}
+
+@Preview(name = "2. Slightly Over Pace", showBackground = true, backgroundColor = 0xFF08080A)
+@Composable
+fun SlightlyOverPreview() {
+    MoneyishTheme {
+        HomeScreenV2Content(state = mockState(budget = 7_000_00L, spent = 3_500_00L))
+    }
+}
+
+@Preview(name = "3. Over Budget", showBackground = true, backgroundColor = 0xFF08080A)
+@Composable
+fun OverBudgetPreview() {
+    MoneyishTheme {
+        HomeScreenV2Content(state = mockState(budget = 5_000_00L, spent = 5_800_00L))
+    }
+}
+
+@Preview(name = "4. Empty State", showBackground = true, backgroundColor = 0xFF08080A)
+@Composable
+fun EmptyStatePreview() {
+    MoneyishTheme {
+        HomeScreenV2Content(state = HomeUiState(loading = false, budgetMinor = null, recent = emptyList()))
+    }
+}
+
+@Preview(
+    name = "5. Large Font Accessibility",
+    showBackground = true,
+    backgroundColor = 0xFF08080A,
+    fontScale = 1.5f,
+)
+@Composable
+fun LargeFontAccessibilityPreview() {
+    MoneyishTheme {
+        HomeScreenV2Content(state = mockState(budget = 7_000_00L, spent = 2_800_00L))
+    }
+}

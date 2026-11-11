@@ -1,15 +1,15 @@
 package com.aditya.moneyish.feature.home
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,18 +18,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.dp
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.FloatingNavDock
 import com.aditya.moneyish.feature.activity.ActivityScreen
 import com.aditya.moneyish.feature.insights.InsightsScreen
 import kotlinx.coroutines.launch
 
+private const val PAGE_ACTIVITY = 0
+private const val PAGE_HOME = 1
+private const val PAGE_INSIGHTS = 2
+private const val PAGE_COUNT = 3
+
 /**
- * The swipeable hub, like the reference Home: calendar on the LEFT,
- * Home in the center, Insights on the RIGHT. Vertical edge labels
- * ("ACTIVITY" / "INSIGHTS") sit on the Home page like the reference and
- * animate the pager on tap.
+ * Swipeable hub with docked floating navigation bar:
+ * - Activity (calendar, left)
+ * - Home (tachometer dashboard, center)
+ * - Insights (analytics, right)
+ * - (+) Center action launches the flick-to-save keypad from anywhere!
  */
 @Composable
 fun HomePager(
@@ -40,20 +45,28 @@ fun HomePager(
     val pagerState = rememberPagerState(initialPage = PAGE_HOME) { PAGE_COUNT }
     val scope = rememberCoroutineScope()
 
-    // Edit sheet shared with the Activity page (Home hosts its own).
     var editFromActivity by remember { mutableStateOf<Long?>(null) }
+    var showAddKeypad by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background),
     ) {
-        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
             when (page) {
                 PAGE_ACTIVITY -> ActivityScreen(
                     onEditTransaction = { id -> editFromActivity = id },
                 )
-                PAGE_HOME -> HomeScreen(onOpenSettings = onOpenSettings)
+                PAGE_HOME -> HomeScreenV2(
+                    onOpenSettings = onOpenSettings,
+                    onNavigateToActivity = {
+                        scope.launch { pagerState.animateScrollToPage(PAGE_ACTIVITY) }
+                    },
+                )
                 PAGE_INSIGHTS -> InsightsScreen()
             }
         }
@@ -62,66 +75,24 @@ fun HomePager(
             AddEditSheet(editId = editId, onDismiss = { editFromActivity = null })
         }
 
-        // Edge labels — visible on the Home page, fade out when swiped away.
-        val labelAlpha by animateFloatAsState(
-            targetValue = if (pagerState.currentPage == PAGE_HOME &&
-                pagerState.targetPage == PAGE_HOME
-            ) {
-                1f
-            } else {
-                0f
+        // Floating Pill Navigation Dock (Bottom centered)
+        FloatingNavDock(
+            currentPage = pagerState.currentPage,
+            onSelectPage = { page ->
+                scope.launch { pagerState.animateScrollToPage(page) }
             },
-            label = "edgeLabelAlpha",
+            onOpenAdd = { showAddKeypad = true },
+            onOpenSettings = onOpenSettings,
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
-        if (labelAlpha > 0.01f) {
-            EdgeLabel(
-                text = "ACTIVITY",
-                rotate = 270f,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = 2.dp),
-                alpha = labelAlpha,
-            ) {
-                scope.launch { pagerState.animateScrollToPage(PAGE_ACTIVITY) }
-            }
-            EdgeLabel(
-                text = "INSIGHTS",
-                rotate = 90f,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 2.dp),
-                alpha = labelAlpha,
-            ) {
-                scope.launch { pagerState.animateScrollToPage(PAGE_INSIGHTS) }
-            }
+
+        // Flick-to-save keypad overlay
+        AnimatedVisibility(
+            visible = showAddKeypad,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+        ) {
+            AmountKeypad(onDismiss = { showAddKeypad = false })
         }
     }
 }
-
-@Composable
-private fun EdgeLabel(
-    text: String,
-    rotate: Float,
-    modifier: Modifier = Modifier,
-    alpha: Float,
-    onClick: () -> Unit,
-) {
-    val colors = MoneyishTheme.colors
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = colors.textTertiary,
-        modifier = modifier
-            .graphicsLayer {
-                rotationZ = rotate
-                this.alpha = alpha
-            }
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-    )
-}
-
-private const val PAGE_COUNT = 3
-private const val PAGE_ACTIVITY = 0
-private const val PAGE_HOME = 1
-private const val PAGE_INSIGHTS = 2

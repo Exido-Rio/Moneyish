@@ -15,17 +15,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.database.TransactionWithCategory
+import com.aditya.moneyish.core.design.components.CategoryColors
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.core.money.TransactionType
 import java.time.format.DateTimeFormatter
 
 private val RowDateFormat = DateTimeFormatter.ofPattern("d MMM", Money.DISPLAY_LOCALE)
 
-/** One transaction line: category icon disc, name + note/date, signed amount. */
+/** One transaction line: category icon disc, title + note/category, signed amount. */
 @Composable
 fun TransactionRow(
     item: TransactionWithCategory,
@@ -36,48 +38,53 @@ fun TransactionRow(
     val colors = MoneyishTheme.colors
     val txn = item.transaction
     val isIncome = txn.type == TransactionType.INCOME.name
+
+    val tileBg = CategoryColors.tileColor(item.category.id, item.category.icon)
+    val hasNote = !txn.note.isNullOrBlank()
+    val primaryText = if (hasNote) txn.note!!.trim() else item.category.name
+    val secondaryText = if (hasNote) {
+        item.category.name
+    } else {
+        if (showDate) {
+            java.time.Instant.ofEpochMilli(txn.timestamp)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toLocalDate().format(RowDateFormat)
+        } else {
+            "Account"
+        }
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp, horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
-                .background(colors.surfaceHigh, CircleShape),
+                .size(40.dp)
+                .background(tileBg, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             CategoryIcon(
                 categoryId = item.category.id,
                 iconKey = item.category.icon,
-                tint = if (isIncome) colors.income else colors.accent,
-                modifier = Modifier.size(18.dp),
+                tint = CategoryColors.TileIconDark,
+                modifier = Modifier.size(20.dp),
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = item.category.name,
+                text = primaryText,
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val subtitle = buildString {
-                append(txn.note?.takeIf { it.isNotBlank() } ?: "·")
-                if (showDate) {
-                    append(" · ")
-                    append(
-                        java.time.Instant.ofEpochMilli(txn.timestamp)
-                            .atZone(java.time.ZoneId.systemDefault())
-                            .toLocalDate().format(RowDateFormat),
-                    )
-                }
-            }
             Text(
-                text = subtitle,
+                text = secondaryText,
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textTertiary,
                 maxLines = 1,
@@ -87,6 +94,7 @@ fun TransactionRow(
         Text(
             text = (if (isIncome) "+" else "−") + Money.formatMinorCompact(txn.amountMinor, txn.currencyCode),
             style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
             color = if (isIncome) colors.income else colors.textPrimary,
         )
     }

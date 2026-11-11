@@ -175,9 +175,8 @@ fun AmountKeypad(
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         fireConfetti(saveType == TransactionType.INCOME)
         scope.launch {
-            viewModel.onTypeChange(saveType)
             launch { exitTranslate.animateTo(direction * 1800f, tween(260, easing = FastOutSlowInEasing)) }
-            viewModel.save(onSaved = onDismiss)
+            viewModel.save(overrideType = saveType, onSaved = onDismiss)
         }
     }
 

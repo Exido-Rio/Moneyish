@@ -180,7 +180,9 @@ class AddEditViewModel(
     }
 
     fun onTypeChange(type: TransactionType) {
-        _uiState.value = _uiState.value.copy(type = type, categoryId = null, note = "")
+        if (_uiState.value.type != type) {
+            _uiState.value = _uiState.value.copy(type = type)
+        }
     }
 
     fun onAmountChange(text: String) {
@@ -205,18 +207,19 @@ class AddEditViewModel(
         _uiState.value = _uiState.value.copy(date = date)
     }
 
-    fun save(onSaved: () -> Unit) {
+    fun save(overrideType: TransactionType? = null, onSaved: () -> Unit) {
         val state = _uiState.value
         val amount = state.amountMinor
         if (amount == null || amount <= 0L) return
-        val categoryId = state.categoryId ?: defaultCategoryId(state.type)
+        val finalType = overrideType ?: state.type
+        val categoryId = state.categoryId ?: defaultCategoryId(finalType)
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val existing = state.editingId?.let { transactionRepository.byId(it) }
             transactionRepository.save(
                 TransactionEntity(
                     id = state.editingId ?: 0,
-                    type = state.type.name,
+                    type = finalType.name,
                     amountMinor = amount,
                     currencyCode = state.homeCurrency,
                     fxRate = existing?.fxRate,
