@@ -22,6 +22,8 @@ object PaymentNotificationParser {
         "in.org.npci.upiapp",                     // BHIM
         "com.samsung.android.spay",               // Samsung Pay
         "in.amazon.mShop.android.shopping",       // Amazon Pay
+        "com.kotak811mobilebankingapp.instantsavingsupiscanandpayrecharge", // Kotak 811
+        "com.msf.kbank.mobile",                   // Kotak Mobile Banking
     )
 
     // Match amount patterns like ₹746, ₹ 746.50, Rs. 746, Rs 746, INR 746.00
@@ -30,9 +32,15 @@ object PaymentNotificationParser {
         Pattern.CASE_INSENSITIVE,
     )
 
-    // Regex to extract merchant/recipient after "to", "at", "towards", "for"
+    // Regex to extract merchant/recipient for EXPENSES after "to", "at", "towards", "for"
     private val RECIPIENT_AFTER_KEYWORD = Pattern.compile(
-        """(?:to|at|towards)\s+([A-Za-z0-9\s&'.-]{2,30}?)(?:\s+(?:via|using|from|on|ref|is|successful|successful\.|has)|\.|$)""",
+        """(?:to|at|towards|for)\s+(?:vpa\s+)?([A-Za-z0-9\s&'@_.-]{2,35}?)(?:\s+(?:via|using|from|on|ref|is|successful|successful\.|has|ref\s*no|upi\s*ref|dated|a/c)|\.|$)""",
+        Pattern.CASE_INSENSITIVE,
+    )
+
+    // Regex to extract sender for INCOME after "from", "by"
+    private val SENDER_AFTER_KEYWORD = Pattern.compile(
+        """(?:from|by)\s+(?:vpa\s+)?([A-Za-z0-9\s&'@_.-]{2,35}?)(?:\s+(?:via|using|to|on|ref|is|successful|successful\.|has|ref\s*no|upi\s*ref|dated|a/c)|\.|$)""",
         Pattern.CASE_INSENSITIVE,
     )
 
@@ -45,7 +53,7 @@ object PaymentNotificationParser {
     fun isPaymentApp(packageName: String): Boolean {
         if (KNOWN_PAYMENT_PACKAGES.contains(packageName)) return true
         val lower = packageName.lowercase()
-        return lower.contains("upi") || lower.contains("pay") || lower.contains("bank")
+        return lower.contains("kotak") || lower.contains("upi") || lower.contains("pay") || lower.contains("bank")
     }
 
     fun parse(
@@ -71,7 +79,7 @@ object PaymentNotificationParser {
         val isIncome = INCOME_PATTERN.matcher(combined).find()
         val type = if (isIncome) TransactionType.INCOME else TransactionType.EXPENSE
 
-        // 3. Extract note / merchant name
+        // 3. Extract note (Receiver for Expense, Sender for Income)
         var note = extractNote(combined, safeTitle, safeText, isIncome)
         if (note.isBlank()) {
             note = if (isIncome) "Received" else "Payment"
@@ -91,21 +99,29 @@ object PaymentNotificationParser {
     }
 
     private fun extractNote(combined: String, title: String, text: String, isIncome: Boolean): String {
-        // Try recipient regex
-        val recipientMatcher = RECIPIENT_AFTER_KEYWORD.matcher(combined)
-        if (recipientMatcher.find()) {
-            val candidate = recipientMatcher.group(1)?.trim()
+        val pattern = if (isIncome) SENDER_AFTER_KEYWORD else RECIPIENT_AFTER_KEYWORD
+        val matcher = pattern.matcher(combined)
+        if (matcher.find()) {
+            val candidate = matcher.group(1)?.trim()
             if (!candidate.isNullOrBlank() && candidate.length > 1 && !candidate.equals("you", ignoreCase = true)) {
                 return cleanNote(candidate)
             }
         }
 
-        // Try extracting from title if title is e.g. "Paid to Coffee Day" or "Starbucks"
+        // Fallback: Try extracting from title if title contains the name
         val titleClean = title.replace(AMOUNT_PATTERN.toRegex(), "").trim()
-        if (titleClean.isNotBlank() && titleClean.length in 2..30) {
-            val stripped = titleClean
-                .replace(Regex("""^(?:paid|sent|payment|debited|received)\s+(?:to\s+|from\s+)?""", RegexOption.IGNORE_CASE), "")
-                .trim()
+        if (titleClean.isNotBlank() && titleClean.length in 2..35) {
+            val stripped = if (isIncome) {
+                titleClean
+                    .replace(Regex("""^(?:received|credited|refunded)\s+(?:from\s+|by\s+)?""", RegexOption.IGNORE_CASE), "")
+                    .replace(Regex("""\s+(?:sent you|credited to your|has sent).*$""", RegexOption.IGNORE_CASE), "")
+                    .trim()
+            } else {
+                titleClean
+                    .replace(Regex("""^(?:paid|sent|payment|debited|spent)\s+(?:to\s+|at\s+|for\s+)?""", RegexOption.IGNORE_CASE), "")
+                    .replace(Regex("""\s+(?:successful|completed|via upi).*$""", RegexOption.IGNORE_CASE), "")
+                    .trim()
+            }
             if (stripped.isNotBlank() && stripped.length > 1 && !stripped.equals("successful", ignoreCase = true)) {
                 return cleanNote(stripped)
             }
@@ -115,9 +131,28 @@ object PaymentNotificationParser {
     }
 
     private fun cleanNote(raw: String): String {
-        return raw.trim()
-            .replace(Regex("""[.,;:]+$"""), "")
+        var cleaned = raw.trim()
+            .replace(Regex("""[.,;:|#]+$"""), "")
             .replace(Regex("""\s+"""), " ")
+
+        // Handle VPA like swiggy@icici or rahul@okhdfcbank
+        if (cleaned.contains("@")) {
+            val prefix = cleaned.substringBefore("@").trim()
+            val strippedDigits = prefix.replace(Regex("""[0-9._-]+$"""), "").trim()
+            if (strippedDigits.length >= 2 && !strippedDigits.all { it.isDigit() }) {
+                cleaned = strippedDigits.replace(".", " ")
+            } else if (prefix.isNotBlank()) {
+                cleaned = prefix
+            }
+        }
+
+        // Strip "vpa" prefix if extracted
+        cleaned = cleaned.replace(Regex("""^(?:vpa\s+)""", RegexOption.IGNORE_CASE), "").trim()
+
+        return cleaned.split(" ")
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { word ->
+                word.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+            }
     }
 }
-

@@ -23,17 +23,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Contactless
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,9 +52,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aditya.moneyish.core.design.Dimens
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.notifications.CaptureStatus
+import com.aditya.moneyish.core.notifications.NotificationCaptureLogger
+import com.aditya.moneyish.core.notifications.PaymentNotificationParser
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 private fun isNotificationAccessGranted(context: Context): Boolean {
     return NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
@@ -59,13 +72,16 @@ private fun isNotificationAccessGranted(context: Context): Boolean {
 fun LoggingFasterScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
+    onNavigateToBankApps: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val colors = MoneyishTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val capturedLogs by NotificationCaptureLogger.logs.collectAsStateWithLifecycle()
 
     var hasPermission by remember { mutableStateOf(isNotificationAccessGranted(context)) }
+    var showTestDialog by remember { mutableStateOf(false) }
 
     // Recheck permission when returning to screen
     LaunchedEffect(Unit) {
@@ -93,13 +109,13 @@ fun LoggingFasterScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = "Ways to get a payment into Moneyish without typing it. Google Pay capture and Read text stay off until you turn them on.",
+                text = "Ways to get a payment into Moneyish without typing it. Google Pay, Kotak 811, and bank capture stay off until you turn them on.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
 
-            // Card 1: Google Pay and bank apps
+            // Card 1: Google Pay, Kotak 811 and bank apps
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
@@ -114,19 +130,7 @@ fun LoggingFasterScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                if (!hasPermission) {
-                                    val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                    context.startActivity(intent)
-                                    Toast.makeText(
-                                        context,
-                                        "Please allow Moneyish in Notification Access to auto-capture payments",
-                                        Toast.LENGTH_LONG,
-                                    ).show()
-                                } else {
-                                    viewModel.setAutoCaptureEnabled(!state.autoCaptureEnabled)
-                                }
-                            },
+                            .clickable { onNavigateToBankApps() },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -147,7 +151,7 @@ fun LoggingFasterScreen(
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Google Pay and bank apps",
+                                text = "Bank & UPI apps capture",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary,
                             )
@@ -181,13 +185,13 @@ fun LoggingFasterScreen(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    text = "Google Wallet • now",
+                                    text = "Kotak 811 / GPay • now",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.textTertiary,
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "₹746 at Wifi",
+                                    text = "Paid ₹350 at Olive",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.textPrimary,
@@ -211,7 +215,7 @@ fun LoggingFasterScreen(
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "Wifi • ₹746",
+                                    text = "Olive • ₹350",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.textPrimary,
@@ -221,14 +225,252 @@ fun LoggingFasterScreen(
                     }
 
                     Text(
-                        text = "You tap to pay, and the payment notice becomes an entry. Bank apps only if you pick them.",
+                        text = "You tap to pay or receive an SMS/UPI notice, and it automatically becomes an entry. Supports Private Space profiles on Android 15.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textTertiary,
                     )
                 }
             }
 
-            // Card 2: Read text & Quick Settings & Lock screen
+            // Card 2: In-App Notification Capture Viewer (Diagnostics)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = colors.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF23222D)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Recent notification logs",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary,
+                        )
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = colors.surfaceHigh,
+                                modifier = Modifier.clickable { showTestDialog = true },
+                            ) {
+                                Text(
+                                    text = "Test",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.income,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+
+                            if (capturedLogs.isNotEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = colors.surfaceHigh,
+                                    modifier = Modifier.clickable { NotificationCaptureLogger.clear() },
+                                ) {
+                                    Text(
+                                        text = "Clear",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textTertiary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (capturedLogs.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 20.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (!hasPermission) {
+                                    "Notification access not granted. Tap above to enable."
+                                } else {
+                                    "Waiting for notifications...\nMake a payment or send a test notification to see logs here."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textTertiary,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    } else {
+                        val timeFmt = remember { DateTimeFormatter.ofPattern("HH:mm:ss") }
+                        capturedLogs.take(15).forEach { log ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.surfaceHigh,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    val appDisplayName = remember(log.packageName) {
+                                        BankAppCatalog.getDisplayName(log.packageName, context.packageManager)
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        val timeStr = Instant.ofEpochMilli(log.timestamp)
+                                            .atZone(ZoneId.systemDefault())
+                                            .format(timeFmt)
+
+                                        Text(
+                                            text = appDisplayName,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.textPrimary,
+                                        )
+
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            // User Profile Tag
+                                            Surface(
+                                                shape = RoundedCornerShape(4.dp),
+                                                color = if (log.isPrivateSpace) Color(0xFF8B5CF6).copy(alpha = 0.25f) else colors.surface,
+                                            ) {
+                                                Text(
+                                                    text = if (log.isPrivateSpace) "Private Space" else "Personal",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 9.sp,
+                                                    color = if (log.isPrivateSpace) Color(0xFFC4B5FD) else colors.textTertiary,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+
+                                            Text(
+                                                text = timeStr,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.textTertiary,
+                                            )
+                                        }
+                                    }
+
+                                    if (log.title.isNotBlank()) {
+                                        Text(
+                                            text = log.title,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = colors.textSecondary,
+                                        )
+                                    }
+
+                                    if (log.text.isNotBlank()) {
+                                        Text(
+                                            text = log.text,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textTertiary,
+                                            maxLines = 2,
+                                        )
+                                    }
+
+                                    // Status Badge
+                                    val (statusColor, statusIcon) = when (log.status) {
+                                        CaptureStatus.CAPTURED -> colors.income to Icons.Rounded.CheckCircle
+                                        CaptureStatus.POSSIBLE_DUPLICATE -> Color(0xFFFBBF24) to Icons.Rounded.Info
+                                        CaptureStatus.DISABLED -> colors.travel to Icons.Rounded.Info
+                                        CaptureStatus.NOT_MATCHED -> colors.textTertiary to Icons.Rounded.Info
+                                        CaptureStatus.ERROR -> colors.spend to Icons.Rounded.ErrorOutline
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Icon(
+                                                imageVector = statusIcon,
+                                                contentDescription = null,
+                                                tint = statusColor,
+                                                modifier = Modifier.size(12.dp),
+                                            )
+                                            Text(
+                                                text = log.details,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = statusColor,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                        }
+
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            if (!state.capturedPackages.contains(log.packageName)) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = colors.income.copy(alpha = 0.15f),
+                                                    modifier = Modifier.clickable {
+                                                        viewModel.addCapturedPackage(log.packageName)
+                                                        Toast.makeText(
+                                                            context,
+                                                            "$appDisplayName enabled for auto-capture",
+                                                            Toast.LENGTH_SHORT,
+                                                        ).show()
+                                                    },
+                                                ) {
+                                                    Text(
+                                                        text = "+ Enable app",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = colors.income,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                    )
+                                                }
+                                            }
+
+                                            if (log.transactionId != null && !log.isDeleted) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = colors.spend.copy(alpha = 0.15f),
+                                                    modifier = Modifier.clickable {
+                                                        viewModel.deleteTransaction(log.transactionId)
+                                                    },
+                                                ) {
+                                                    Text(
+                                                        text = "Delete",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = colors.spend,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Card 3: Other settings (Read text, Quick Settings tile, Lock screen)
             SettingSectionCard {
                 SettingSwitchRow(
                     title = "Read text on this phone",
@@ -305,5 +547,65 @@ fun LoggingFasterScreen(
             }
         }
     }
-}
 
+    // Notification Parser Test Dialog
+    if (showTestDialog) {
+        var testText by remember { mutableStateOf("Paid Rs. 350 to Olive Bistro via UPI") }
+        var testResult by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { showTestDialog = false },
+            title = { Text("Test Notification Parser", color = colors.textPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Paste a sample notification text from Kotak 811 or GPay to verify how Moneyish extracts the amount and merchant:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                    OutlinedTextField(
+                        value = testText,
+                        onValueChange = {
+                            testText = it
+                            testResult = null
+                        },
+                        label = { Text("Notification Text") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 4,
+                    )
+
+                    if (testResult != null) {
+                        Text(
+                            text = testResult ?: "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (testResult?.startsWith("✓") == true) colors.income else colors.spend,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val parsed = PaymentNotificationParser.parse(
+                            packageName = "com.kotak811mobilebankingapp.instantsavingsupiscanandpayrecharge",
+                            title = "Kotak 811",
+                            text = testText,
+                        )
+                        if (parsed != null) {
+                            testResult = "✓ Extracted: ${parsed.type.name} of ₹${parsed.amountMinor / 100} for '${parsed.note}'"
+                        } else {
+                            testResult = "✗ Could not extract payment info from this text"
+                        }
+                    },
+                ) { Text("Parse", color = colors.income) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTestDialog = false }) {
+                    Text("Close", color = colors.textTertiary)
+                }
+            },
+            containerColor = colors.surface,
+        )
+    }
+}

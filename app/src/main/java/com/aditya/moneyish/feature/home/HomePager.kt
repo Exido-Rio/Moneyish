@@ -63,6 +63,7 @@ fun HomePager(
                 )
                 PAGE_HOME -> HomeScreenV2(
                     onOpenSettings = onOpenSettings,
+                    onEditTransaction = { id -> editFromActivity = id },
                     onNavigateToActivity = {
                         scope.launch { pagerState.animateScrollToPage(PAGE_ACTIVITY) }
                     },

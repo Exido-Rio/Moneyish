@@ -13,6 +13,7 @@ import androidx.navigation.compose.composable
 import com.aditya.moneyish.core.design.MotionTokens
 import com.aditya.moneyish.feature.home.HomePager
 import com.aditya.moneyish.feature.settings.AppearanceScreen
+import com.aditya.moneyish.feature.settings.BankAppsCaptureScreen
 import com.aditya.moneyish.feature.settings.HelpAboutScreen
 import com.aditya.moneyish.feature.settings.LoggingFasterScreen
 import com.aditya.moneyish.feature.settings.PrivacyScreen
@@ -83,6 +84,15 @@ fun MoneyishNavHost(
         composable(Routes.SETTINGS_LOGGING) {
             val vm: SettingsViewModel = koinViewModel()
             LoggingFasterScreen(
+                viewModel = vm,
+                onBack = { navController.popBackStack() },
+                onNavigateToBankApps = { navController.navigate(Routes.SETTINGS_BANK_APPS) },
+            )
+        }
+
+        composable(Routes.SETTINGS_BANK_APPS) {
+            val vm: SettingsViewModel = koinViewModel()
+            BankAppsCaptureScreen(
                 viewModel = vm,
                 onBack = { navController.popBackStack() },
             )

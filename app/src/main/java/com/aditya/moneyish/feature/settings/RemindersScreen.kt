@@ -1,5 +1,11 @@
 package com.aditya.moneyish.feature.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,30 +19,48 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarViewMonth
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.money.Money
+import com.aditya.moneyish.core.notifications.MoneyishNotifier
 
 @Composable
 fun RemindersScreen(
@@ -46,6 +70,32 @@ fun RemindersScreen(
 ) {
     val colors = MoneyishTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    var hasNotificationPermission by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
+        )
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { isGranted ->
+        hasNotificationPermission = isGranted
+        if (isGranted) {
+            viewModel.setRemindersEnabled(true)
+            Toast.makeText(context, "Notification permission granted", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    var showAddBillDialog by remember { mutableStateOf(false) }
+    var newBillTitle by remember { mutableStateOf("") }
+    var newBillAmount by remember { mutableStateOf("") }
+    var newBillDay by remember { mutableStateOf("") }
 
     Column(
         modifier = modifier
@@ -62,7 +112,57 @@ fun RemindersScreen(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Card 1: Bill reminders with preview
+            // Android 13+ Notification Permission Banner
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(0xFFF59E0B).copy(alpha = 0.15f),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFFF59E0B).copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Notifications,
+                                contentDescription = null,
+                                tint = Color(0xFFFBBF24),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Allow notifications",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Required to alert you 2 days before bills are due and confirm logged payments.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                            )
+                        }
+
+                        TextButton(
+                            onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                        ) {
+                            Text("Allow", color = Color(0xFFFBBF24), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            // Card 1: Bill reminders with switch & preview
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
@@ -75,9 +175,7 @@ fun RemindersScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { viewModel.setRemindersEnabled(!state.remindersEnabled) },
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -109,26 +207,70 @@ fun RemindersScreen(
                             )
                         }
 
-                        Text(
-                            text = if (state.remindersEnabled) "On" else "Off",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (state.remindersEnabled) colors.income else colors.textTertiary,
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = colors.textTertiary,
-                            modifier = Modifier.size(18.dp),
+                        Switch(
+                            checked = state.remindersEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    viewModel.setRemindersEnabled(enabled)
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = colors.ctaCream,
+                                checkedTrackColor = colors.ctaCream.copy(alpha = 0.35f),
+                            ),
                         )
                     }
 
-                    Text(
-                        text = "TURNED ON, THE NEXT ONE SAYS",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.income,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "TURNED ON, THE NEXT ONE SAYS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.income,
+                        )
+
+                        // Test Notification Button
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = colors.surfaceHigh,
+                            modifier = Modifier.clickable {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    MoneyishNotifier.sendTestReminder(context)
+                                    MoneyishNotifier.sendTestCapture(context)
+                                    Toast.makeText(context, "Test notifications sent! Look at your status bar.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "Send test",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.accent,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
 
                     // Simulated push notification card
+                    val upcoming = state.upcomingBill
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
@@ -146,38 +288,81 @@ fun RemindersScreen(
                                 color = colors.income,
                                 fontWeight = FontWeight.Bold,
                             )
-                            Text(
-                                text = "Recharge is due in 22 days",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.textPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = "₹349 from Bank • Thu, Dec 3",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = colors.surface,
-                                ) {
-                                    Text(
-                                        text = "Paid • ₹349",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.income,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    )
+                            if (upcoming != null) {
+                                val dueText = when (state.upcomingBillDaysLeft) {
+                                    0 -> "is due today!"
+                                    1 -> "is due tomorrow"
+                                    else -> "is due in ${state.upcomingBillDaysLeft} days"
                                 }
+                                Text(
+                                    text = "${upcoming.title} $dueText",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "${Money.formatDecimal(upcoming.amountMinor, state.homeCurrency)} from ${upcoming.accountName} • Due day ${upcoming.dueDayOfMonth}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = colors.surface,
+                                        modifier = Modifier.clickable {
+                                            viewModel.markRecurringBillPaid(upcoming)
+                                        },
+                                    ) {
+                                        Text(
+                                            text = "Paid • ${Money.formatDecimal(upcoming.amountMinor, state.homeCurrency)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.income,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = colors.surface,
+                                        modifier = Modifier.clickable {
+                                            showAddBillDialog = true
+                                        },
+                                    ) {
+                                        Text(
+                                            text = "+ Add bill",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "No upcoming bills this month",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "All recurring bills are paid or none added yet",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
+                                )
+                                Spacer(Modifier.height(4.dp))
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
                                     color = colors.surface,
+                                    modifier = Modifier.clickable { showAddBillDialog = true },
                                 ) {
                                     Text(
-                                        text = "Log amount...",
+                                        text = "+ Add a recurring bill",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = colors.textSecondary,
+                                        color = colors.accent,
+                                        fontWeight = FontWeight.Medium,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     )
                                 }
@@ -187,7 +372,117 @@ fun RemindersScreen(
                 }
             }
 
-            // Card 2: Monthly summary
+            // Card 2: Recurring Bills List
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = colors.surface,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.accent.copy(alpha = 0.2f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ReceiptLong,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Text(
+                                text = "Recurring bills (${state.recurringBills.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary,
+                            )
+                        }
+
+                        TextButton(onClick = { showAddBillDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = colors.income,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Add", color = colors.income)
+                        }
+                    }
+
+                    if (state.recurringBills.isEmpty()) {
+                        Text(
+                            text = "No recurring bills set up yet. Tap Add to add Recharge, Rent, Subscriptions, or Utilities.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textTertiary,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    } else {
+                        state.recurringBills.forEach { bill ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.surfaceHigh)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = bill.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.textPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = "Due day ${bill.dueDayOfMonth} of every month • ${bill.accountName}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.textTertiary,
+                                    )
+                                }
+
+                                Text(
+                                    text = Money.formatDecimal(bill.amountMinor, state.homeCurrency),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.income,
+                                    fontWeight = FontWeight.Bold,
+                                )
+
+                                IconButton(
+                                    onClick = { viewModel.deleteRecurringBill(bill.id) },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Delete",
+                                        tint = colors.textTertiary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Card 3: Monthly summary
             SettingSectionCard {
                 SettingRow(
                     title = "Monthly summary",
@@ -200,7 +495,7 @@ fun RemindersScreen(
                 )
             }
 
-            // Card 3: Widgets
+            // Card 4: Widgets
             SettingSectionCard {
                 Column(
                     modifier = Modifier
@@ -296,5 +591,72 @@ fun RemindersScreen(
             }
         }
     }
-}
 
+    if (showAddBillDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddBillDialog = false },
+            title = {
+                Text(
+                    text = "Add recurring bill",
+                    color = colors.textPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = newBillTitle,
+                        onValueChange = { newBillTitle = it },
+                        label = { Text("Bill title (e.g. WiFi, Recharge, Rent)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = newBillAmount,
+                        onValueChange = { newBillAmount = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Amount (${state.homeCurrency})") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = newBillDay,
+                        onValueChange = { newBillDay = it.filter { c -> c.isDigit() }.take(2) },
+                        label = { Text("Due day of month (1 - 31)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val title = newBillTitle.trim()
+                        val minor = Money.parseToMinor(newBillAmount, state.homeCurrency) ?: 0L
+                        val day = newBillDay.toIntOrNull() ?: 1
+                        if (title.isNotEmpty() && minor > 0) {
+                            viewModel.addRecurringBill(
+                                title = title,
+                                amountMinor = minor,
+                                dueDay = day,
+                            )
+                            newBillTitle = ""
+                            newBillAmount = ""
+                            newBillDay = ""
+                            showAddBillDialog = false
+                        }
+                    },
+                ) {
+                    Text("Save bill", color = colors.income, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddBillDialog = false }) {
+                    Text("Cancel", color = colors.textTertiary)
+                }
+            },
+            containerColor = colors.surface,
+        )
+    }
+}

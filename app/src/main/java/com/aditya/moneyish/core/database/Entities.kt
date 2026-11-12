@@ -53,6 +53,22 @@ data class MonthlyBudgetEntity(
     val currencyCode: String,
 )
 
+/**
+ * Recurring bill / subscription reminder entity.
+ * Tracks regular expenses like mobile recharge, broadband, rent, utilities.
+ */
+@Entity(tableName = "recurring_bills")
+data class RecurringBillEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val amountMinor: Long,
+    val dueDayOfMonth: Int,
+    val categoryId: Long = 6L,
+    val accountName: String = "Bank",
+    val lastPaidMonthKey: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
 /** Tiny key-value settings (home currency, opening balance, …). */
 @Entity(tableName = "app_settings")
 data class AppSettingEntity(
@@ -70,4 +86,10 @@ object SettingKeys {
     const val READ_TEXT_ENABLED = "read_text_enabled"
     const val REMINDERS_ENABLED = "reminders_enabled"
     const val HIDE_AMOUNTS_WIDGETS = "hide_amounts_widgets"
+    const val CAPTURED_PACKAGES = "captured_packages"
+    const val DEFAULT_CAPTURED_PACKAGES = ""
+    const val OLD_DEFAULT_PACKAGES =
+        "com.google.android.apps.nbu.paisa.user,com.phonepe.app,net.one97.paytm,com.kotak811mobilebankingapp.instantsavingsupiscanandpayrecharge,com.msf.kbank.mobile,com.dreamplug.androidapp,in.org.npci.upiapp,in.amazon.mShop.android.shopping"
+    const val DEFAULT_CAPTURE_ACCOUNT = "default_capture_account"
+    const val DEFAULT_CAPTURE_ACCOUNT_DEFAULT = "Bank"
 }

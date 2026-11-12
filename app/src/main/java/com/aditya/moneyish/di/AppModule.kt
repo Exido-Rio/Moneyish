@@ -48,16 +48,18 @@ val appModule = module {
     single<CategoryDao> { get<MoneyishDatabase>().categoryDao() }
     single<BudgetDao> { get<MoneyishDatabase>().budgetDao() }
     single<SettingsDao> { get<MoneyishDatabase>().settingsDao() }
+    single<com.aditya.moneyish.core.database.RecurringBillDao> { get<MoneyishDatabase>().recurringBillDao() }
 
     single { TransactionRepository(get()) }
     single { CategoryRepository(get()) }
     single { BudgetRepository(get()) }
     single { SettingsRepository(get()) }
+    single { com.aditya.moneyish.core.data.RecurringBillRepository(get(), get()) }
     single { BackupManager(get()) }
 
-    viewModel { HomeViewModel(get(), get(), get(), get(), get()) }
+    viewModel { HomeViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { AddEditViewModel(get(), get(), get(), get()) }
     viewModel { com.aditya.moneyish.feature.activity.ActivityViewModel(get(), get(), get()) }
     viewModel { com.aditya.moneyish.feature.insights.InsightsViewModel(get(), get()) }
-    viewModel { com.aditya.moneyish.feature.settings.SettingsViewModel(get(), get(), get(), get(), get()) }
+    viewModel { com.aditya.moneyish.feature.settings.SettingsViewModel(get(), get(), get(), get(), get(), get()) }
 }

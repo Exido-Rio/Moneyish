@@ -6,13 +6,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aditya.moneyish.core.data.BudgetRepository
 import com.aditya.moneyish.core.data.CategoryRepository
+import com.aditya.moneyish.core.data.RecurringBillRepository
 import com.aditya.moneyish.core.data.SettingsRepository
 import com.aditya.moneyish.core.data.TransactionRepository
 import com.aditya.moneyish.core.database.CategoryEntity
+import com.aditya.moneyish.core.database.RecurringBillEntity
 import com.aditya.moneyish.core.export.BackupCodec
 import com.aditya.moneyish.core.export.BackupManager
 import com.aditya.moneyish.core.money.Periods
 import com.aditya.moneyish.core.money.TransactionType
+import com.aditya.moneyish.core.notifications.NotificationCaptureLogger
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,9 +36,14 @@ data class SettingsUiState(
     val readTextEnabled: Boolean = false,
     val remindersEnabled: Boolean = false,
     val hideAmountsWidgets: Boolean = false,
+    val capturedPackages: Set<String> = emptySet(),
+    val defaultCaptureAccount: String = "Bank",
     val totalTransactions: Int = 0,
     val earliestTransactionTimestamp: Long? = null,
     val categories: List<CategoryEntity> = emptyList(),
+    val recurringBills: List<RecurringBillEntity> = emptyList(),
+    val upcomingBill: RecurringBillEntity? = null,
+    val upcomingBillDaysLeft: Int = 0,
 )
 
 class SettingsViewModel(
@@ -42,6 +52,7 @@ class SettingsViewModel(
     private val budgetRepository: BudgetRepository,
     private val settingsRepository: SettingsRepository,
     private val backupManager: BackupManager,
+    private val recurringBillRepository: RecurringBillRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -88,6 +99,20 @@ class SettingsViewModel(
 
         viewModelScope.launch {
             combine(
+                settingsRepository.observeCapturedPackages(),
+                settingsRepository.observeDefaultCaptureAccount(),
+            ) { packages, account ->
+                _uiState.update {
+                    it.copy(
+                        capturedPackages = packages,
+                        defaultCaptureAccount = account,
+                    )
+                }
+            }.collect {}
+        }
+
+        viewModelScope.launch {
+            combine(
                 transactionRepository.observeCount(),
                 transactionRepository.observeEarliestTimestamp(),
                 categoryRepository.observeAll(),
@@ -100,6 +125,36 @@ class SettingsViewModel(
                     )
                 }
             }.collect {}
+        }
+
+        viewModelScope.launch {
+            recurringBillRepository.observeAll().collect { bills ->
+                val today = LocalDate.now()
+                val dayNow = today.dayOfMonth
+                val ym = YearMonth.of(today.year, today.month)
+                val daysInMonth = ym.lengthOfMonth()
+
+                val unpaidBills = bills.filter { it.lastPaidMonthKey != currentMonthKey }
+                val sortedUpcoming = unpaidBills.sortedBy { bill ->
+                    val diff = bill.dueDayOfMonth - dayNow
+                    if (diff >= 0) diff else (diff + daysInMonth)
+                }
+                val next = sortedUpcoming.firstOrNull() ?: bills.firstOrNull()
+                val daysLeft = if (next != null) {
+                    val diff = next.dueDayOfMonth - dayNow
+                    if (diff >= 0) diff else (diff + daysInMonth)
+                } else {
+                    0
+                }
+
+                _uiState.update {
+                    it.copy(
+                        recurringBills = bills,
+                        upcomingBill = next,
+                        upcomingBillDaysLeft = daysLeft,
+                    )
+                }
+            }
         }
     }
 
@@ -149,6 +204,66 @@ class SettingsViewModel(
     fun setHideAmountsWidgets(hide: Boolean) {
         viewModelScope.launch {
             settingsRepository.setHideAmountsWidgets(hide)
+        }
+    }
+
+    fun addCapturedPackage(pkg: String) {
+        viewModelScope.launch {
+            settingsRepository.addCapturedPackage(pkg)
+        }
+    }
+
+    fun removeCapturedPackage(pkg: String) {
+        viewModelScope.launch {
+            settingsRepository.removeCapturedPackage(pkg)
+        }
+    }
+
+    fun setDefaultCaptureAccount(account: String) {
+        viewModelScope.launch {
+            settingsRepository.setDefaultCaptureAccount(account)
+        }
+    }
+
+    fun deleteTransaction(id: Long) {
+        viewModelScope.launch {
+            transactionRepository.delete(id)
+            NotificationCaptureLogger.markDeleted(id)
+        }
+    }
+
+    fun addRecurringBill(
+        title: String,
+        amountMinor: Long,
+        dueDay: Int,
+        categoryId: Long = 6L,
+        account: String = "Bank",
+    ) {
+        viewModelScope.launch {
+            recurringBillRepository.save(
+                RecurringBillEntity(
+                    id = 0,
+                    title = title.trim(),
+                    amountMinor = amountMinor,
+                    dueDayOfMonth = dueDay.coerceIn(1, 31),
+                    categoryId = categoryId,
+                    accountName = account,
+                ),
+            )
+        }
+    }
+
+    fun deleteRecurringBill(id: Long) {
+        viewModelScope.launch {
+            recurringBillRepository.delete(id)
+        }
+    }
+
+    fun markRecurringBillPaid(bill: RecurringBillEntity, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            val currency = _uiState.value.homeCurrency
+            recurringBillRepository.markPaid(bill, currentMonthKey, currency)
+            onDone()
         }
     }
 

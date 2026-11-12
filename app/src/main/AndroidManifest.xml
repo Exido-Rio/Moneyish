@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- No INTERNET permission, by design: Moneyish is 100% offline. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesCondition" />
 
     <application
         android:name=".MoneyishApp"
@@ -35,6 +39,46 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Bill Reminders Alarm Receiver -->
+        <receiver
+            android:name=".core.notifications.BillReminderReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Widget 1: Safe Spend & Left (2x1 / 2x2) -->
+        <receiver
+            android:name=".core.widget.SafeSpendWidgetProvider"
+            android:exported="true"
+            android:label="Safe Spend &amp; Left">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_safe_spend_info" />
+        </receiver>
+
+        <!-- Widget 2: Month Overview & Next Bill (4x2) -->
+        <receiver
+            android:name=".core.widget.MonthOverviewWidgetProvider"
+            android:exported="true"
+            android:label="Month Overview &amp; Next Bill">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_month_overview_info" />
+        </receiver>
+
+        <!-- Notification Action Receiver (Paid / Undo directly from notification) -->
+        <receiver
+            android:name=".core.notifications.NotificationActionReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

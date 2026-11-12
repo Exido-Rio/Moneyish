@@ -6,8 +6,10 @@ import com.aditya.moneyish.core.data.BudgetRepository
 import com.aditya.moneyish.core.data.CategoryRepository
 import com.aditya.moneyish.core.data.SettingsRepository
 import com.aditya.moneyish.core.data.TransactionRepository
+import com.aditya.moneyish.core.data.RecurringBillRepository
 import com.aditya.moneyish.core.database.CategoryEntity
 import com.aditya.moneyish.core.database.MonthlyBudgetEntity
+import com.aditya.moneyish.core.database.RecurringBillEntity
 import com.aditya.moneyish.core.database.TransactionWithCategory
 import com.aditya.moneyish.core.export.BackupCodec
 import com.aditya.moneyish.core.export.BackupManager
@@ -33,6 +35,8 @@ data class HomeUiState(
     val daysLeftInMonth: Int = 0,
     val recent: List<TransactionWithCategory> = emptyList(),
     val expenseCategories: List<CategoryEntity> = emptyList(),
+    val upcomingBill: RecurringBillEntity? = null,
+    val upcomingBillDaysLeft: Int = 0,
 ) {
     /** May go negative; the UI shows negative values in the spend (coral) token. */
     val leftToSpendMinor: Long? get() = budgetMinor?.minus(spentMinor)
@@ -52,6 +56,7 @@ class HomeViewModel(
     private val budgetRepository: BudgetRepository,
     settingsRepository: SettingsRepository,
     private val backupManager: BackupManager,
+    recurringBillRepository: RecurringBillRepository,
 ) : ViewModel() {
 
     private val monthKey = Periods.currentMonthKey()
@@ -70,8 +75,20 @@ class HomeViewModel(
         settingsRepository.observeOpeningBalanceMinor(),
         transactionRepository.observeMonthTotal(TransactionType.EXPENSE, todayStart, todayEnd),
         categoryRepository.observeByType(TransactionType.EXPENSE),
+        recurringBillRepository.observeAll(),
     ) { values: Array<*> ->
         val ym = YearMonth.of(today.year, today.month)
+        val bills = values[9] as List<RecurringBillEntity>
+        val unpaid = bills.filter { it.lastPaidMonthKey != monthKey }
+        val next = unpaid.minByOrNull {
+            val diff = it.dueDayOfMonth - today.dayOfMonth
+            if (diff >= 0) diff else (diff + ym.lengthOfMonth())
+        } ?: bills.firstOrNull()
+        val daysLeft = if (next != null) {
+            val diff = next.dueDayOfMonth - today.dayOfMonth
+            if (diff >= 0) diff else (diff + ym.lengthOfMonth())
+        } else 0
+
         HomeUiState(
             loading = false,
             monthKey = monthKey,
@@ -84,6 +101,8 @@ class HomeViewModel(
             spentTodayMinor = values[7] as Long,
             daysLeftInMonth = ym.lengthOfMonth() - today.dayOfMonth + 1,
             expenseCategories = values[8] as List<CategoryEntity>,
+            upcomingBill = next,
+            upcomingBillDaysLeft = daysLeft,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(loading = true))
 

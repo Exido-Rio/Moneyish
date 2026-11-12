@@ -181,3 +181,25 @@ interface SettingsDao {
     @Query("SELECT * FROM app_settings")
     suspend fun all(): List<AppSettingEntity>
 }
+
+@Dao
+interface RecurringBillDao {
+
+    @Query("SELECT * FROM recurring_bills ORDER BY dueDayOfMonth ASC")
+    fun observeAll(): Flow<List<RecurringBillEntity>>
+
+    @Query("SELECT * FROM recurring_bills WHERE id = :id")
+    suspend fun byId(id: Long): RecurringBillEntity?
+
+    @Upsert
+    suspend fun upsert(bill: RecurringBillEntity): Long
+
+    @Query("DELETE FROM recurring_bills WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("UPDATE recurring_bills SET lastPaidMonthKey = :monthKey WHERE id = :id")
+    suspend fun markPaidForMonth(id: Long, monthKey: String)
+
+    @Query("SELECT * FROM recurring_bills")
+    suspend fun all(): List<RecurringBillEntity>
+}

@@ -86,6 +86,7 @@ fun HomeScreenV2(
     modifier: Modifier = Modifier,
     onOpenSettings: () -> Unit = {},
     onNavigateToActivity: () -> Unit = {},
+    onEditTransaction: ((Long) -> Unit)? = null,
 ) {
     val colors = MoneyishTheme.colors
     val viewModel: HomeViewModel = org.koin.androidx.compose.koinViewModel()
@@ -103,8 +104,12 @@ fun HomeScreenV2(
         onOpenBudgetDialog = { showBudgetDialog = true },
         onOpenKeypad = { showKeypad = true },
         onEditTransaction = { id ->
-            editId = id
-            showAddSheet = true
+            if (onEditTransaction != null) {
+                onEditTransaction(id)
+            } else {
+                editId = id
+                showAddSheet = true
+            }
         },
         modifier = modifier,
     )
@@ -345,14 +350,31 @@ fun HomeScreenV2Content(
                     modifier = Modifier.weight(1f),
                 )
 
-                SplitBentoCard(
-                    tag = "MONTH SPENT",
-                    dotColor = if (isOverBudget) colors.spend else colors.income,
-                    amountText = Money.formatMinorCompact(state.spentMinor, state.homeCurrency),
-                    captionText = if (budget != null) "${(spentFraction * 100).toInt()}% of budget" else "Total spent",
-                    modifier = Modifier.weight(1f),
-                    onClick = onOpenBudgetDialog,
-                )
+                if (state.upcomingBill != null) {
+                    val bill = state.upcomingBill
+                    val daysText = when (state.upcomingBillDaysLeft) {
+                        0 -> "due today"
+                        1 -> "due tomorrow"
+                        else -> "in ${state.upcomingBillDaysLeft} days"
+                    }
+                    SplitBentoCard(
+                        tag = "NEXT BILL",
+                        dotColor = colors.accent,
+                        amountText = Money.formatMinorCompact(bill.amountMinor, state.homeCurrency),
+                        captionText = "${bill.title} · $daysText",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenSettings,
+                    )
+                } else {
+                    SplitBentoCard(
+                        tag = "MONTH SPENT",
+                        dotColor = if (isOverBudget) colors.spend else colors.income,
+                        amountText = Money.formatMinorCompact(state.spentMinor, state.homeCurrency),
+                        captionText = if (budget != null) "${(spentFraction * 100).toInt()}% of budget" else "Total spent",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenBudgetDialog,
+                    )
+                }
             }
 
             // 6. Recent Transactions Grouped by Date

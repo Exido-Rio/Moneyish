@@ -1,0 +1,198 @@
+package com.aditya.moneyish.core.notifications
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import com.aditya.moneyish.MainActivity
+import com.aditya.moneyish.R
+import com.aditya.moneyish.core.database.RecurringBillEntity
+import com.aditya.moneyish.core.money.Money
+import com.aditya.moneyish.core.money.TransactionType
+
+object MoneyishNotifier {
+
+    const val CHANNEL_BILL_REMINDERS = "bill_reminders_channel"
+    const val CHANNEL_PAYMENT_CAPTURES = "payment_captures_channel"
+
+    fun initChannels(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+            val reminderChannel = NotificationChannel(
+                CHANNEL_BILL_REMINDERS,
+                "Bill Reminders",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "Alerts for upcoming recurring bills, recharge, and rent"
+                enableVibration(true)
+            }
+
+            val captureChannel = NotificationChannel(
+                CHANNEL_PAYMENT_CAPTURES,
+                "Payment Captures",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "Status bar confirmation when a payment is automatically captured"
+            }
+
+            nm.createNotificationChannel(reminderChannel)
+            nm.createNotificationChannel(captureChannel)
+        }
+    }
+
+    fun notifyBillReminder(
+        context: Context,
+        bill: RecurringBillEntity,
+        daysLeft: Int,
+        isOverdue: Boolean = false,
+        overdueDays: Int = 0,
+    ) {
+        initChannels(context)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notificationId = 1000 + bill.id.toInt()
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        // Action: Mark as Paid
+        val paidIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_MARK_BILL_PAID
+            putExtra(NotificationActionReceiver.EXTRA_BILL_ID, bill.id)
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        val paidPendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId + 5000,
+            paidIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val formattedAmount = Money.formatDecimal(bill.amountMinor, "INR")
+        val title = when {
+            isOverdue -> "⚠️ ${bill.title} is OVERDUE by $overdueDays days"
+            daysLeft == 0 -> "🔔 ${bill.title} is due today!"
+            daysLeft == 1 -> "🔔 ${bill.title} is due tomorrow"
+            else -> "🔔 ${bill.title} is due in $daysLeft days"
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_BILL_REMINDERS)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText("$formattedAmount from ${bill.accountName} • Tap to view")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openPendingIntent)
+            .addAction(
+                0,
+                "Paid · $formattedAmount",
+                paidPendingIntent,
+            )
+            .build()
+
+        try {
+            nm.notify(notificationId, notification)
+        } catch (e: Exception) {
+            android.util.Log.e("MoneyishNotifier", "Failed to post bill reminder", e)
+        }
+    }
+
+    fun notifyPaymentCaptured(
+        context: Context,
+        transactionId: Long,
+        amountMinor: Long,
+        currencyCode: String,
+        type: TransactionType,
+        note: String,
+        categoryName: String,
+        isDuplicate: Boolean = false,
+    ) {
+        initChannels(context)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notificationId = (2000 + (transactionId % 5000)).toInt()
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val formattedAmount = Money.formatDecimal(amountMinor, currencyCode)
+        val title = when {
+            isDuplicate -> "⚠️ Possible duplicate · $formattedAmount"
+            type == TransactionType.INCOME -> "💰 Income received · $formattedAmount"
+            else -> "⚡ Payment logged · $formattedAmount"
+        }
+
+        val text = when {
+            isDuplicate -> "$note · Tap to review or Undo"
+            else -> "$note filed under $categoryName"
+        }
+
+        val undoIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_UNDO_CAPTURE
+            putExtra(NotificationActionReceiver.EXTRA_TRANSACTION_ID, transactionId)
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        val undoPendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId + 8000,
+            undoIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_PAYMENT_CAPTURES)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(openPendingIntent)
+            .addAction(0, "Undo", undoPendingIntent)
+
+        try {
+            nm.notify(notificationId, builder.build())
+        } catch (e: Exception) {
+            android.util.Log.e("MoneyishNotifier", "Failed to post payment capture notification", e)
+        }
+    }
+
+    fun sendTestReminder(context: Context) {
+        val sampleBill = RecurringBillEntity(
+            id = 999L,
+            title = "Recharge (Test)",
+            amountMinor = 349_00L,
+            dueDayOfMonth = 15,
+            accountName = "Bank",
+        )
+        notifyBillReminder(context, sampleBill, daysLeft = 2)
+    }
+
+    fun sendTestCapture(context: Context) {
+        notifyPaymentCaptured(
+            context = context,
+            transactionId = 9999L,
+            amountMinor = 140_00L,
+            currencyCode = "INR",
+            type = TransactionType.EXPENSE,
+            note = "Swiggy",
+            categoryName = "Food & Dining",
+            isDuplicate = false,
+        )
+    }
+}
+

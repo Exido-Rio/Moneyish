@@ -10,8 +10,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CategoryEntity::class,
         MonthlyBudgetEntity::class,
         AppSettingEntity::class,
+        RecurringBillEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class MoneyishDatabase : RoomDatabase() {
@@ -19,6 +20,7 @@ abstract class MoneyishDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun budgetDao(): BudgetDao
     abstract fun settingsDao(): SettingsDao
+    abstract fun recurringBillDao(): RecurringBillDao
 
     companion object {
         const val NAME = "moneyish.db"
@@ -89,7 +91,31 @@ abstract class MoneyishDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2, MIGRATION_2_3)
+        /**
+         * v3 → v4: recurring bills and subscription reminders.
+         */
+        private val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `recurring_bills` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`amountMinor` INTEGER NOT NULL, " +
+                        "`dueDayOfMonth` INTEGER NOT NULL, " +
+                        "`categoryId` INTEGER NOT NULL, " +
+                        "`accountName` TEXT NOT NULL, " +
+                        "`lastPaidMonthKey` TEXT, " +
+                        "`createdAt` INTEGER NOT NULL)",
+                )
+                val now = System.currentTimeMillis()
+                db.execSQL(
+                    "INSERT INTO `recurring_bills` (`title`, `amountMinor`, `dueDayOfMonth`, `categoryId`, `accountName`, `lastPaidMonthKey`, `createdAt`) " +
+                        "VALUES ('Recharge', 34900, 3, 6, 'Bank', NULL, $now)",
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
     }
 }
 
@@ -121,5 +147,10 @@ object CategorySeed {
                 arrayOf(c.id, c.name, c.type, if (c.isUserCreated) 1 else 0, c.icon),
             )
         }
+        val now = System.currentTimeMillis()
+        db.execSQL(
+            "INSERT INTO recurring_bills (title, amountMinor, dueDayOfMonth, categoryId, accountName, lastPaidMonthKey, createdAt) " +
+                "VALUES ('Recharge', 34900, 3, 6, 'Bank', NULL, $now)",
+        )
     }
 }

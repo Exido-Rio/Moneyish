@@ -3,6 +3,8 @@ package com.aditya.moneyish.core.data
 import com.aditya.moneyish.core.database.AppSettingEntity
 import com.aditya.moneyish.core.database.CategoryDao
 import com.aditya.moneyish.core.database.CategoryEntity
+import com.aditya.moneyish.core.database.RecurringBillDao
+import com.aditya.moneyish.core.database.RecurringBillEntity
 import com.aditya.moneyish.core.database.MonthlyBudgetEntity
 import com.aditya.moneyish.core.database.BudgetDao
 import com.aditya.moneyish.core.database.SettingKeys
@@ -13,6 +15,7 @@ import com.aditya.moneyish.core.database.TransactionEntity
 import com.aditya.moneyish.core.database.TransactionWithCategory
 import com.aditya.moneyish.core.money.TransactionType
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 class TransactionRepository(private val dao: TransactionDao) {
@@ -113,6 +116,39 @@ class SettingsRepository(private val dao: SettingsDao) {
     suspend fun setHideAmountsWidgets(hide: Boolean) =
         put(SettingKeys.HIDE_AMOUNTS_WIDGETS, hide.toString())
 
+    fun observeCapturedPackages(): Flow<Set<String>> =
+        dao.observeValue(SettingKeys.CAPTURED_PACKAGES).map { raw ->
+            val effective = if (raw == null || raw == SettingKeys.OLD_DEFAULT_PACKAGES) {
+                ""
+            } else {
+                raw
+            }
+            effective.split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        }
+
+    suspend fun setCapturedPackages(packages: Set<String>) =
+        put(SettingKeys.CAPTURED_PACKAGES, packages.joinToString(","))
+
+    suspend fun addCapturedPackage(pkg: String) {
+        val current = observeCapturedPackages().first()
+        setCapturedPackages(current + pkg.trim())
+    }
+
+    suspend fun removeCapturedPackage(pkg: String) {
+        val current = observeCapturedPackages().first()
+        setCapturedPackages(current - pkg.trim())
+    }
+
+    fun observeDefaultCaptureAccount(): Flow<String> =
+        dao.observeValue(SettingKeys.DEFAULT_CAPTURE_ACCOUNT)
+            .map { it ?: SettingKeys.DEFAULT_CAPTURE_ACCOUNT_DEFAULT }
+
+    suspend fun setDefaultCaptureAccount(account: String) =
+        put(SettingKeys.DEFAULT_CAPTURE_ACCOUNT, account)
+
     suspend fun snapshotSettings(): Map<String, String> = dao.all().associate { it.key to it.value }
 
     suspend fun restoreSettings(values: Map<String, String>) {
@@ -120,4 +156,38 @@ class SettingsRepository(private val dao: SettingsDao) {
     }
 
     private suspend fun put(key: String, value: String) = dao.put(AppSettingEntity(key, value))
+}
+
+class RecurringBillRepository(
+    private val dao: RecurringBillDao,
+    private val transactionRepository: TransactionRepository,
+) {
+    fun observeAll(): Flow<List<RecurringBillEntity>> = dao.observeAll()
+
+    suspend fun byId(id: Long): RecurringBillEntity? = dao.byId(id)
+
+    suspend fun save(bill: RecurringBillEntity): Long = dao.upsert(bill)
+
+    suspend fun delete(id: Long) = dao.deleteById(id)
+
+    suspend fun markPaid(bill: RecurringBillEntity, monthKey: String, currencyCode: String): Long {
+        dao.markPaidForMonth(bill.id, monthKey)
+        val now = System.currentTimeMillis()
+        return transactionRepository.save(
+            TransactionEntity(
+                id = 0,
+                type = TransactionType.EXPENSE.name,
+                amountMinor = bill.amountMinor,
+                currencyCode = currencyCode,
+                categoryId = bill.categoryId,
+                note = bill.title,
+                timestamp = now,
+                createdAt = now,
+                updatedAt = now,
+                source = "RECURRING_BILL",
+            ),
+        )
+    }
+
+    suspend fun all(): List<RecurringBillEntity> = dao.all()
 }
