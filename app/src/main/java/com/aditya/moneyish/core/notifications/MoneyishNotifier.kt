@@ -78,13 +78,25 @@ object MoneyishNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val formattedAmount = Money.formatDecimal(bill.amountMinor, "INR")
+        val formattedAmount = Money.formatMinorCompact(bill.amountMinor, "INR")
         val title = when {
             isOverdue -> "⚠️ ${bill.title} is OVERDUE by $overdueDays days"
             daysLeft == 0 -> "🔔 ${bill.title} is due today!"
             daysLeft == 1 -> "🔔 ${bill.title} is due tomorrow"
             else -> "🔔 ${bill.title} is due in $daysLeft days"
         }
+
+        // Action: OK / Dismiss
+        val okIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_DISMISS_NOTIFICATION
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        val okPendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId + 6000,
+            okIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_BILL_REMINDERS)
             .setSmallIcon(R.mipmap.ic_launcher)
@@ -93,11 +105,8 @@ object MoneyishNotifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openPendingIntent)
-            .addAction(
-                0,
-                "Paid · $formattedAmount",
-                paidPendingIntent,
-            )
+            .addAction(0, "Paid · $formattedAmount", paidPendingIntent)
+            .addAction(0, "OK", okPendingIntent)
             .build()
 
         try {
@@ -131,7 +140,7 @@ object MoneyishNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val formattedAmount = Money.formatDecimal(amountMinor, currencyCode)
+        val formattedAmount = Money.formatMinorCompact(amountMinor, currencyCode)
         val title = when {
             isDuplicate -> "⚠️ Possible duplicate · $formattedAmount"
             type == TransactionType.INCOME -> "💰 Income received · $formattedAmount"
@@ -142,6 +151,17 @@ object MoneyishNotifier {
             isDuplicate -> "$note · Tap to review or Undo"
             else -> "$note filed under $categoryName"
         }
+
+        val doneIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_CONFIRM_CAPTURE
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        val donePendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId + 7000,
+            doneIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
         val undoIntent = Intent(context, NotificationActionReceiver::class.java).apply {
             action = NotificationActionReceiver.ACTION_UNDO_CAPTURE
@@ -162,6 +182,7 @@ object MoneyishNotifier {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(openPendingIntent)
+            .addAction(0, "Done", donePendingIntent)
             .addAction(0, "Undo", undoPendingIntent)
 
         try {

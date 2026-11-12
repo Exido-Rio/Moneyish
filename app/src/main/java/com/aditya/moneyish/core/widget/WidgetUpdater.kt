@@ -122,31 +122,40 @@ object WidgetUpdater : KoinComponent {
 
             // 2. Update Month Overview Widgets
             if (monthOverviewIds.isNotEmpty()) {
+                val budgetStatus = if (budget != null && budget.amountMinor > 0) {
+                    val pctLeft = (((budget.amountMinor - spentMinor).toDouble() / budget.amountMinor) * 100).toInt().coerceIn(0, 100)
+                    "$pctLeft% left"
+                } else {
+                    "${daysLeftInMonth}d left"
+                }
+
                 val views = RemoteViews(context.packageName, R.layout.widget_month_overview).apply {
                     setOnClickPendingIntent(R.id.widget_root, pendingIntent)
                     if (hideAmounts) {
                         setTextViewText(R.id.widget_month_left, "••••")
                         setTextViewText(R.id.widget_month_spent, "••••")
+                        setTextViewText(R.id.widget_month_budget_status, "")
                     } else {
                         setTextViewText(R.id.widget_month_left, Money.formatMinorCompact(leftMinor, homeCurrency))
                         setTextViewText(R.id.widget_month_spent, Money.formatMinorCompact(spentMinor, homeCurrency))
+                        setTextViewText(R.id.widget_month_budget_status, budgetStatus)
                     }
 
                     if (nextBill != null) {
                         setTextViewText(R.id.widget_bill_title, nextBill.title)
                         setTextViewText(
                             R.id.widget_bill_amount,
-                            if (hideAmounts) "••••" else Money.formatDecimal(nextBill.amountMinor, homeCurrency),
+                            if (hideAmounts) "••••" else Money.formatMinorCompact(nextBill.amountMinor, homeCurrency),
                         )
                         val statusText = when (nextBillDays) {
-                            0 -> "due today!"
-                            1 -> "due tomorrow"
-                            else -> "in $nextBillDays days"
+                            0 -> "Due today!"
+                            1 -> "Due tomorrow"
+                            else -> "In $nextBillDays days"
                         }
                         setTextViewText(R.id.widget_bill_status, statusText)
                     } else {
                         setTextViewText(R.id.widget_bill_title, "No bills")
-                        setTextViewText(R.id.widget_bill_amount, "₹0")
+                        setTextViewText(R.id.widget_bill_amount, Money.formatMinorCompact(0L, homeCurrency))
                         setTextViewText(R.id.widget_bill_status, "All paid")
                     }
                 }

@@ -6,13 +6,13 @@
     android:background="@drawable/widget_bg"
     android:baselineAligned="false"
     android:orientation="horizontal"
-    android:padding="12dp">
+    android:padding="10dp">
 
-    <!-- Left Box: Left & Spent -->
+    <!-- Left Box: Remaining & Spent -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_marginEnd="6dp"
+        android:layout_marginEnd="5dp"
         android:layout_weight="1"
         android:background="@drawable/widget_sub_card"
         android:gravity="center_vertical"
@@ -23,7 +23,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:letterSpacing="0.08"
-            android:text="LEFT"
+            android:text="● REMAINING"
             android:textColor="#FE8B77"
             android:textSize="10sp"
             android:textStyle="bold" />
@@ -34,8 +34,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:text="₹0"
-            android:textColor="#F6F6F8"
-            android:textSize="20sp"
+            android:textColor="#FFFFFF"
+            android:textSize="23sp"
             android:textStyle="bold" />
 
         <ImageView
@@ -46,14 +46,30 @@
             android:src="@drawable/widget_divider"
             android:contentDescription="@null" />
 
-        <TextView
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:letterSpacing="0.08"
-            android:text="SPENT"
-            android:textColor="#A78BFA"
-            android:textSize="10sp"
-            android:textStyle="bold" />
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:letterSpacing="0.08"
+                android:text="SPENT"
+                android:textColor="#A78BFA"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_month_budget_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text=""
+                android:textColor="#34D399"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/widget_month_spent"
@@ -61,8 +77,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:text="₹0"
-            android:textColor="#9E9EA8"
-            android:textSize="15sp"
+            android:textColor="#F6F6F8"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
     </LinearLayout>
@@ -71,7 +87,7 @@
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_marginStart="6dp"
+        android:layout_marginStart="5dp"
         android:layout_weight="1"
         android:background="@drawable/widget_sub_card"
         android:gravity="center_vertical"
@@ -82,7 +98,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:letterSpacing="0.08"
-            android:text="NEXT BILL"
+            android:text="● NEXT BILL"
             android:textColor="#34D399"
             android:textSize="10sp"
             android:textStyle="bold" />
@@ -91,12 +107,12 @@
             android:id="@+id/widget_bill_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="3dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:text="No bills"
-            android:textColor="#F6F6F8"
-            android:textSize="18sp"
+            android:textColor="#FFFFFF"
+            android:textSize="19sp"
             android:textStyle="bold" />
 
         <TextView
@@ -117,13 +133,14 @@
             android:background="@drawable/widget_pill_accent"
             android:ellipsize="end"
             android:maxLines="1"
-            android:paddingLeft="8dp"
-            android:paddingTop="3dp"
-            android:paddingRight="8dp"
-            android:paddingBottom="3dp"
+            android:paddingLeft="9dp"
+            android:paddingTop="4dp"
+            android:paddingRight="9dp"
+            android:paddingBottom="4dp"
             android:text="All paid"
             android:textColor="#C4B5FD"
-            android:textSize="11sp" />
+            android:textSize="11sp"
+            android:textStyle="bold" />
 
     </LinearLayout>
 

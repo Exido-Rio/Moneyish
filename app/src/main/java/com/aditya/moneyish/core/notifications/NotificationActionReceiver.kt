@@ -69,12 +69,22 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
                     }
                 }
             }
+
+            ACTION_CONFIRM_CAPTURE -> {
+                Log.i("NotificationAction", "User confirmed payment capture (Done).")
+            }
+
+            ACTION_DISMISS_NOTIFICATION -> {
+                Log.i("NotificationAction", "User dismissed bill notification (OK).")
+            }
         }
     }
 
     companion object {
         const val ACTION_MARK_BILL_PAID = "com.aditya.moneyish.ACTION_MARK_BILL_PAID"
         const val ACTION_UNDO_CAPTURE = "com.aditya.moneyish.ACTION_UNDO_CAPTURE"
+        const val ACTION_CONFIRM_CAPTURE = "com.aditya.moneyish.ACTION_CONFIRM_CAPTURE"
+        const val ACTION_DISMISS_NOTIFICATION = "com.aditya.moneyish.ACTION_DISMISS_NOTIFICATION"
 
         const val EXTRA_BILL_ID = "extra_bill_id"
         const val EXTRA_TRANSACTION_ID = "extra_transaction_id"
