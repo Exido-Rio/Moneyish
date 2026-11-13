@@ -64,7 +64,11 @@ object CategoryIcons {
 
     private val BY_KEY: Map<String, ImageVector> = CHOICES.toMap()
 
-    fun forKey(key: String?): ImageVector? = key?.let { BY_KEY[it] }
+    fun forKey(key: String?): ImageVector? {
+        if (key == null) return null
+        val cleanKey = if (key.contains(":")) key.substringBefore(":") else key
+        return BY_KEY[cleanKey]
+    }
 
     fun forId(categoryId: Long): ImageVector = when (categoryId) {
         1L -> Icons.Rounded.Restaurant       // Food
@@ -81,27 +85,64 @@ object CategoryIcons {
 }
 
 object CategoryColors {
-    fun tileColor(categoryId: Long, iconKey: String? = null): Color = when (categoryId) {
-        1L -> Color(0xFFFFB4A2)       // Food (Peach/Coral)
-        2L -> Color(0xFFE9D5FF)       // Lifestyle (Soft Orchid)
-        3L -> Color(0xFFDDD6FE)       // Transport (Soft Violet)
-        4L -> Color(0xFFFEF08A)       // Health (Soft Amber)
-        5L -> Color(0xFFD8B4FE)       // Shopping (Soft Purple)
-        6L -> Color(0xFFCBD5E1)       // Housing (Slate Blue-Gray)
-        7L -> Color(0xFFBAE6FD)       // Financial (Soft Sky Blue)
-        8L -> Color(0xFFC4B5FD)       // Miscellaneous (Lavender)
-        100L -> Color(0xFFDDD6FE)     // Income (Soft Lavender)
-        else -> when (iconKey) {
-            "teal" -> Color(0xFF5EEAD4)
-            "blue" -> Color(0xFF93C5FD)
-            "green" -> Color(0xFF86EFAC)
-            "lime" -> Color(0xFFBEF264)
-            "purple" -> Color(0xFFC4B5FD)
-            else -> Color(0xFFC4B5FD)
+    val Palette = listOf(
+        Color(0xFF38BDF8), // 0. Cyan / Sky (Food)
+        Color(0xFFA855F7), // 1. Purple (Lifestyle / Shopping)
+        Color(0xFF34D399), // 2. Emerald Mint (Health / Income)
+        Color(0xFFF97316), // 3. Vivid Orange (Transport)
+        Color(0xFFF59E0B), // 4. Warm Amber (Education / Books)
+        Color(0xFFEC4899), // 5. Pink (Entertainment)
+        Color(0xFF6366F1), // 6. Indigo (Housing / Utilities)
+        Color(0xFF14B8A6), // 7. Teal (Personal Care)
+        Color(0xFFF43F5E), // 8. Rose / Coral (Dining Out)
+        Color(0xFF84CC16), // 9. Lime Green (Fitness)
+        Color(0xFF3B82F6), // 10. Royal Blue (Subscriptions)
+        Color(0xFF94A3B8), // 11. Slate Silver (Miscellaneous)
+    )
+
+    fun tileColor(categoryId: Long, iconKey: String? = null, categoryName: String? = null): Color {
+        when (categoryId) {
+            1L -> return Palette[0]  // Food: Cyan / Sky
+            2L -> return Palette[1]  // Lifestyle: Purple
+            3L -> return Palette[3]  // Transport: Orange
+            4L -> return Palette[2]  // Health: Mint
+            5L -> return Palette[5]  // Shopping: Pink
+            6L -> return Palette[6]  // Housing: Indigo
+            7L -> return Palette[4]  // Financial: Amber
+            8L -> return Palette[11] // Miscellaneous: Slate
+            100L -> return Palette[2] // Income: Mint
         }
+
+        val colorToken = if (iconKey != null && iconKey.contains(":")) {
+            iconKey.substringAfter(":").lowercase()
+        } else {
+            iconKey?.lowercase()
+        }
+
+        when (colorToken) {
+            "cyan", "sky", "blue" -> return Palette[0]
+            "purple", "violet" -> return Palette[1]
+            "emerald", "mint", "green" -> return Palette[2]
+            "orange" -> return Palette[3]
+            "amber", "yellow" -> return Palette[4]
+            "pink" -> return Palette[5]
+            "indigo" -> return Palette[6]
+            "teal" -> return Palette[7]
+            "rose", "red", "coral" -> return Palette[8]
+            "lime" -> return Palette[9]
+            "royal", "blue_dark" -> return Palette[10]
+            "slate", "grey", "gray" -> return Palette[11]
+        }
+
+        val seed = if (!categoryName.isNullOrBlank()) {
+            categoryName.trim().lowercase().hashCode().and(0x7FFFFFFF)
+        } else {
+            categoryId.toInt().and(0x7FFFFFFF)
+        }
+        return Palette[seed % Palette.size]
     }
 
-    val TileIconDark = Color(0xFF1E1E24)
+    val TileIconDark = Color(0xFF121216)
 }
 
 @Composable

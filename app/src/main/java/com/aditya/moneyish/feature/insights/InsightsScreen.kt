@@ -1,7 +1,9 @@
 package com.aditya.moneyish.feature.insights
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,12 +14,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,7 +33,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.design.MotionTokens
@@ -35,10 +48,14 @@ import org.koin.androidx.compose.koinViewModel
 
 /**
  * Insights page (pager page 2): W/M/Y period toggle, spent headline,
- * income/balance cards, WHERE IT WENT animated category bars.
+ * income/balance cards, Money Flow hero card, and WHERE IT WENT animated category bars.
  */
 @Composable
-fun InsightsScreen(modifier: Modifier = Modifier, viewModel: InsightsViewModel = koinViewModel()) {
+fun InsightsScreen(
+    modifier: Modifier = Modifier,
+    onOpenMoneyFlow: () -> Unit = {},
+    viewModel: InsightsViewModel = koinViewModel(),
+) {
     val colors = MoneyishTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -111,6 +128,9 @@ fun InsightsScreen(modifier: Modifier = Modifier, viewModel: InsightsViewModel =
             )
         }
 
+        // Money Flow Featured Hero Card (Option A)
+        MoneyFlowHeroCard(onClick = onOpenMoneyFlow)
+
         // Where it went
         Text("WHERE IT WENT", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
         Surface(shape = MaterialTheme.shapes.medium, color = colors.surface, modifier = Modifier.fillMaxWidth()) {
@@ -179,4 +199,91 @@ private fun periodCaption(period: InsightsPeriod): String = when (period) {
     InsightsPeriod.WEEK -> "last 7 days"
     InsightsPeriod.MONTH -> "this calendar month"
     InsightsPeriod.YEAR -> "this calendar year"
+}
+
+@Composable
+fun MoneyFlowHeroCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, Color(0x332DD4BF)),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF0F2B2E), Color(0xFF07191B)),
+                    ),
+                )
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Petroleum icon badge
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(Color(0x221FA898), CircleShape)
+                        .border(BorderStroke(1.dp, Color(0x2B2DD4BF)), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AccountTree,
+                        contentDescription = "Money Flow",
+                        tint = Color(0xFF2DD4BF),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Money Flow",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0x332DD4BF))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = "Sankey",
+                                color = Color(0xFF2DD4BF),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                    Text(
+                        text = "See how your money moves ›",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF8FA9A5),
+                    )
+                }
+            }
+
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = Color(0xFF2DD4BF),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
 }

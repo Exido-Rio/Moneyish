@@ -39,15 +39,15 @@ fun SplitBentoCard(
     Surface(
         modifier = modifier
             .then(clickableModifier),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = colors.surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF23222D)),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

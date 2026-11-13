@@ -34,6 +34,7 @@ data class ActivityUiState(
     val maxDaySpendMinor: Long = 0L,
     val noSpendDays: Int = 0,
     val firstSpendDate: LocalDate? = null,
+    val dominantCategoryByDay: Map<LocalDate, CategoryEntity?> = emptyMap(),
     val recentDays: List<RecentDay> = emptyList(),
 )
 
@@ -131,6 +132,15 @@ class ActivityViewModel(
                 if (rows.isEmpty()) null else RecentDay(d, rows.sumOf { it.transaction.amountMinor }, rows)
             }
 
+        // Dominant category per active day for colored calendar bubbles
+        val dominantCategoryByDay = spendByDay.keys.associateWith { d ->
+            data.expenses
+                .filter { Periods.toLocalDate(it.timestamp, zone) == d }
+                .groupBy { it.categoryId }
+                .maxByOrNull { (_, txns) -> txns.sumOf { it.amountMinor } }
+                ?.let { (catId, _) -> data.categoriesById[catId] }
+        }
+
         ActivityUiState(
             monthKey = ym.toString(),
             monthTitle = Periods.formatMonthTitle(ym.toString()),
@@ -145,6 +155,7 @@ class ActivityViewModel(
             maxDaySpendMinor = spendByDay.values.maxOrNull() ?: 0L,
             noSpendDays = noSpendDays,
             firstSpendDate = firstSpend,
+            dominantCategoryByDay = dominantCategoryByDay,
             recentDays = recentDays,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ActivityUiState())

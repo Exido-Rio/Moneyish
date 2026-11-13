@@ -9,6 +9,7 @@ object Routes {
     const val HOME = "home"
     const val ACTIVITY = "activity"
     const val INSIGHTS = "insights"
+    const val MONEY_FLOW = "money_flow"
     const val OUTLOOK = "outlook"
     const val TRAVEL = "travel"
     const val CAPTURE = "capture"

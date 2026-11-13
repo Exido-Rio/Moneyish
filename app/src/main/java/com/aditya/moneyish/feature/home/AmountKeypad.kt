@@ -1223,7 +1223,8 @@ fun NewCategorySheet(
 
             Button(
                 onClick = {
-                    viewModel.addUserCategory(name, type, iconKey) { newId ->
+                    val combinedIconKey = "$iconKey:${selectedColorName.lowercase()}"
+                    viewModel.addUserCategory(name, type, combinedIconKey) { newId ->
                         if (newId == null) {
                             duplicate = true
                         } else {

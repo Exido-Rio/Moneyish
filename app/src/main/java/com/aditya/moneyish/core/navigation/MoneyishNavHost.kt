@@ -12,6 +12,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.aditya.moneyish.core.design.MotionTokens
 import com.aditya.moneyish.feature.home.HomePager
+import com.aditya.moneyish.feature.moneyflow.MoneyFlowScreen
 import com.aditya.moneyish.feature.settings.AppearanceScreen
 import com.aditya.moneyish.feature.settings.BankAppsCaptureScreen
 import com.aditya.moneyish.feature.settings.HelpAboutScreen
@@ -52,7 +53,13 @@ fun MoneyishNavHost(
     ) {
         composable(Routes.HOME) {
             HomePager(
-                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                onOpenSettingsRoute = { route -> navController.navigate(route) },
+            )
+        }
+
+        composable(Routes.MONEY_FLOW) {
+            MoneyFlowScreen(
+                onClose = { navController.popBackStack() },
             )
         }
 

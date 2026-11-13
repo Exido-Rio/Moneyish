@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aditya.moneyish.core.database.CategoryEntity
 import com.aditya.moneyish.core.database.TransactionEntity
@@ -55,12 +55,14 @@ import com.aditya.moneyish.core.database.TransactionWithCategory
 import com.aditya.moneyish.core.design.Dimens
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.design.components.BrandMark
-import com.aditya.moneyish.core.design.components.CategoryChipItem
-import com.aditya.moneyish.core.design.components.CategoryChipRow
+import com.aditya.moneyish.core.design.components.CategoryArcSlice
+import com.aditya.moneyish.core.design.components.CategoryChipsGrid
+import com.aditya.moneyish.core.design.components.CategoryColors
+import com.aditya.moneyish.core.design.components.CategoryGridItem
 import com.aditya.moneyish.core.design.components.DateHeader
 import com.aditya.moneyish.core.design.components.PaceChip
+import com.aditya.moneyish.core.design.components.PremiumFanGauge
 import com.aditya.moneyish.core.design.components.SafeSpendHeroCard
-import com.aditya.moneyish.core.design.components.SegmentedGauge
 import com.aditya.moneyish.core.design.components.SplitBentoCard
 import com.aditya.moneyish.core.design.components.TransactionRow
 import com.aditya.moneyish.core.money.Money
@@ -202,27 +204,41 @@ fun HomeScreenV2Content(
     val isSafeZero = safeToday <= 0L && state.budgetMinor != null
     val spentFractionToday = if (dailyAllowance > 0) (state.spentTodayMinor.toFloat() / dailyAllowance) else 0f
 
-    // Category chips
-    val categoryChips = remember(state.recent) {
+    var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
+
+    // Category slices for the fan gauge
+    val categorySlices = remember(state.recent) {
         state.recent
             .filter { it.transaction.type == "EXPENSE" }
             .groupBy { it.category }
             .map { (cat, list) ->
                 val total = list.sumOf { it.transaction.amountMinor }
-                CategoryChipItem(
+                val color = CategoryColors.tileColor(cat.id, cat.icon, cat.name)
+                CategoryArcSlice(
                     categoryId = cat.id,
                     name = cat.name,
-                    spentText = Money.formatMinorCompact(total, state.homeCurrency),
-                    targetText = null,
-                    iconKey = cat.icon,
+                    amountMinor = total,
+                    color = color,
                 )
             }
-            .sortedByDescending { it.spentText }
-            .take(6)
+            .sortedByDescending { it.amountMinor }
+    }
+
+    // Category chips for the 2-column wrapping FlowRow
+    val categoryGridItems = remember(categorySlices) {
+        categorySlices.map { slice ->
+            CategoryGridItem(
+                categoryId = slice.categoryId,
+                name = slice.name,
+                spentText = Money.formatMinorCompact(slice.amountMinor, state.homeCurrency),
+                limitText = null,
+                dotColor = slice.color,
+            )
+        }
     }
 
     // Top expense category
-    val topCategory = categoryChips.firstOrNull()
+    val topCategory = categoryGridItems.firstOrNull()
 
     // Date-grouped transactions
     val groupedRecent = remember(state.recent) {
@@ -246,69 +262,54 @@ fun HomeScreenV2Content(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = Dimens.space20)
-                .padding(top = Dimens.space12),
-            verticalArrangement = Arrangement.spacedBy(Dimens.space18),
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Brand Bar
+            // Sleek single-row header (Settings button removed to free up space; already in dock)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = Dimens.space8),
+                    .padding(top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.space10),
-                ) {
-                    BrandMark(size = Dimens.iconLg)
-                    Column {
-                        Text(
-                            text = "Moneyish",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary,
-                        )
-                        Text(
-                            text = state.monthTitle.ifBlank { "November 2026" },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textTertiary,
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = CircleShape,
-                    color = colors.surface,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF23222D)),
-                    modifier = Modifier
-                        .size(Dimens.touchTargetMin)
-                        .clickable(onClick = onOpenSettings),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Settings",
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(Dimens.iconMd),
-                        )
-                    }
-                }
+                BrandMark(size = 24.dp)
+                Text(
+                    text = "Moneyish",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                    fontSize = 17.sp,
+                )
+                Text(
+                    text = "•",
+                    color = colors.textTertiary.copy(alpha = 0.5f),
+                    fontSize = 12.sp,
+                )
+                Text(
+                    text = state.monthTitle.ifBlank { "November 2026" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textTertiary,
+                    fontSize = 13.sp,
+                )
             }
 
-            // 1. Tachometer Segmented Gauge (Color by position + Pace notch)
-            SegmentedGauge(
+            // 1. Apple-style Tachometer Fan Gauge (Category slices + Variable tick length)
+            PremiumFanGauge(
                 spentFraction = spentFraction,
                 elapsedFraction = elapsedFraction,
                 amountText = if (left != null) Money.formatMinorCompact(left, state.homeCurrency) else "—",
                 budgetText = if (budget != null) "of ${Money.formatMinorCompact(budget, state.homeCurrency)} budget" else "Tap to set budget",
+                categorySlices = categorySlices,
+                selectedCategoryId = selectedCategoryId,
                 isOverBudget = isOverBudget,
                 overAmountText = Money.formatMinorCompact(overAmount, state.homeCurrency) + " over",
                 talkBackDescription = if (budget != null) {
                     "${Money.formatMinorCompact(left ?: 0L, state.homeCurrency)} left of ${Money.formatMinorCompact(budget, state.homeCurrency)}, ${(spentFraction * 100).toInt()}% spent, ${(elapsedFraction * 100).toInt()}% of month elapsed."
                 } else "No budget set.",
-                onClick = onOpenBudgetDialog,
+                onCenterClick = onOpenBudgetDialog,
+                height = 185.dp,
             )
 
             // 2. Pace Ratio Status Pill
@@ -319,17 +320,21 @@ fun HomeScreenV2Content(
                 )
             }
 
-            // 3. Category Chips Row (Under Gauge)
-            if (categoryChips.isNotEmpty()) {
-                CategoryChipRow(
-                    items = categoryChips,
-                    modifier = Modifier.padding(top = Dimens.space2),
+            // 3. Capped 2-Column Category Grid with interactive tick highlight
+            if (categoryGridItems.isNotEmpty()) {
+                CategoryChipsGrid(
+                    items = categoryGridItems,
+                    selectedCategoryId = selectedCategoryId,
+                    onCategoryClick = { clickedId ->
+                        selectedCategoryId = if (selectedCategoryId == clickedId) null else clickedId
+                    },
+                    onMoreClick = onNavigateToActivity,
                 )
             }
 
-            // 4. Safe-to-Spend-Today Hero Card
+            // 4. Sleek Purple Summary Card
             SafeSpendHeroCard(
-                safeTodayText = Money.formatMinor(safeToday, state.homeCurrency),
+                safeTodayText = Money.formatMinorCompact(safeToday, state.homeCurrency),
                 daysLeftText = "${state.daysLeftInMonth} days left",
                 spentTodayText = "${Money.formatMinorCompact(state.spentTodayMinor, state.homeCurrency)} spent today",
                 spentFraction = spentFractionToday,
@@ -337,10 +342,10 @@ fun HomeScreenV2Content(
                 onClick = onOpenKeypad,
             )
 
-            // 5. Calm Split Bento Metrics
+            // 5. Compact Split Bento Metrics
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.space14),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SplitBentoCard(
                     tag = "TOP SPEND",
@@ -381,7 +386,7 @@ fun HomeScreenV2Content(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = Dimens.space6),
+                    .padding(top = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -397,12 +402,12 @@ fun HomeScreenV2Content(
             }
 
             Surface(
-                shape = RoundedCornerShape(Dimens.radiusCard),
+                shape = RoundedCornerShape(20.dp),
                 color = colors.surface,
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF23222D)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(horizontal = Dimens.space16, vertical = Dimens.space6)) {
+                Column(Modifier.padding(horizontal = Dimens.space14, vertical = Dimens.space6)) {
                     if (state.recent.isEmpty() && !state.loading) {
                         Box(
                             modifier = Modifier
@@ -437,8 +442,8 @@ fun HomeScreenV2Content(
                 }
             }
 
-            // Bottom breathing space for FloatingNavDock
-            Spacer(Modifier.height(Dimens.dockBottomPadding))
+            // Bottom clearance so content scrolls completely above floating navigation dock
+            Spacer(Modifier.height(115.dp))
         }
 
         // Soft gradient fade scrim behind floating dock
@@ -446,13 +451,15 @@ fun HomeScreenV2Content(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(110.dp)
+                .height(150.dp)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            colors.background.copy(alpha = 0.85f),
-                            colors.background,
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.30f to colors.background.copy(alpha = 0.35f),
+                            0.60f to colors.background.copy(alpha = 0.80f),
+                            0.85f to colors.background.copy(alpha = 0.96f),
+                            1.0f to colors.background,
                         ),
                     ),
                 ),

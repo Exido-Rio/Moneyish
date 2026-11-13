@@ -98,11 +98,14 @@ fun FloatingNavDock(
                     onClick = { onSelectPage(2) },
                 )
 
-                // 5. Settings
+                // 5. Settings (page 3)
                 DockItem(
                     icon = Icons.Rounded.Settings,
-                    isSelected = false,
-                    onClick = onOpenSettings,
+                    isSelected = currentPage == 3,
+                    onClick = {
+                        onSelectPage(3)
+                        onOpenSettings()
+                    },
                 )
             }
         }

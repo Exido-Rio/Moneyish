@@ -1,14 +1,12 @@
 package com.aditya.moneyish.feature.activity
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,37 +19,41 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aditya.moneyish.core.database.CategoryEntity
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.CategoryColors
 import com.aditya.moneyish.core.money.Money
 import org.koin.androidx.compose.koinViewModel
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
-import com.aditya.moneyish.core.design.components.CategoryColors
-
-private val DayHeaderFormat = DateTimeFormatter.ofPattern("d MMM", Money.DISPLAY_LOCALE)
-
 /**
- * Activity calendar page (pager page 0), styled on the reference:
- * spend days are sized bubbles with the day number at the top-right,
- * no-spend days are green rings, and each past day card shows
- * amount-sized payment bubbles with note/category labels.
+ * Premium Activity Calendar Screen matching the Apple-style reference:
+ * - Compact top header with month/year & total spent
+ * - Complete 1..31 day numbers with category jewel spend bubbles & green no-spend rings
+ * - Visual streak banner for no-spending days
+ * - Daily activity breakdown with coin-sized payment badges
+ * - Dock clearance for the floating bottom navigation bar
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ActivityScreen(
     modifier: Modifier = Modifier,
@@ -69,63 +71,106 @@ fun ActivityScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = 16.dp)
+            .padding(top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Title
-        Text(
-            text = "Activity",
-            style = MaterialTheme.typography.headlineMedium,
-            color = colors.textPrimary,
-            modifier = Modifier.padding(top = 20.dp),
-        )
-
-        // Calendar card
-        Surface(shape = MaterialTheme.shapes.medium, color = colors.surface, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                // Month header with total
+        // 1. Calendar Card
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, Color(0xFF22212E)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Month Header: ‹ November 2026 › + spent total
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = viewModel::previousMonth) {
-                        Text("‹", style = MaterialTheme.typography.headlineMedium, color = colors.textSecondary)
+                    IconButton(
+                        onClick = viewModel::previousMonth,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Text(
+                            text = "‹",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textSecondary,
+                            fontSize = 22.sp,
+                        )
                     }
+
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = state.monthTitle.ifBlank { "Activity" },
+                            text = state.monthTitle.ifBlank { "November 2026" },
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
                             color = colors.textPrimary,
+                            fontSize = 17.sp,
                         )
+                        Spacer(Modifier.height(1.dp))
                         Text(
                             text = Money.formatMinorCompact(state.monthTotalMinor, currency) + " spent",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary,
+                            fontSize = 12.sp,
                         )
                     }
-                    TextButton(onClick = viewModel::nextMonth) {
-                        Text("›", style = MaterialTheme.typography.headlineMedium, color = colors.textSecondary)
+
+                    IconButton(
+                        onClick = viewModel::nextMonth,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Text(
+                            text = "›",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textSecondary,
+                            fontSize = 22.sp,
+                        )
                     }
                 }
 
-                // Weekday header, Sunday-first
-                Row(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height(4.dp))
+
+                // Weekday Headers (Sunday-first, matching reference)
+                Row(modifier = Modifier.fillMaxWidth()) {
                     listOf("S", "M", "T", "W", "T", "F", "S").forEach { day ->
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Text(
                                 text = day,
                                 style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
                                 color = colors.textTertiary,
+                                fontSize = 11.5.sp,
                             )
                         }
                     }
                 }
 
+                Spacer(Modifier.height(2.dp))
+
+                // Calendar Days Grid
                 state.gridCells.chunked(7).forEach { week ->
-                    Row(Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         week.forEach { cell ->
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 if (cell != null) {
                                     DayCell(
                                         date = cell,
@@ -133,6 +178,7 @@ fun ActivityScreen(
                                         isSelected = cell == state.selectedDate,
                                         spent = state.spendByDay[cell] ?: 0L,
                                         maxSpend = state.maxDaySpendMinor,
+                                        dominantCategory = state.dominantCategoryByDay[cell],
                                         firstSpendDate = state.firstSpendDate,
                                         onClick = { viewModel.selectDay(cell) },
                                     )
@@ -142,43 +188,49 @@ fun ActivityScreen(
                     }
                 }
 
+                Spacer(Modifier.height(4.dp))
+
                 // Legend
                 Row(
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LegendBubble(color = colors.spend, label = "Spent")
+                    LegendItem(color = Color(0xFFF87171), label = "Spent")
+                    LegendRing(color = Color(0xFFC084FC), label = "Bill paid")
                     LegendRing(color = colors.income, label = "No spending")
                 }
             }
         }
 
-        // No-spend banner
+        // 2. No-Spend Streak Banner
         if (state.noSpendDays > 0) {
             Surface(
-                shape = MaterialTheme.shapes.small,
+                shape = RoundedCornerShape(14.dp),
                 color = colors.income.copy(alpha = 0.10f),
+                border = BorderStroke(1.dp, colors.income.copy(alpha = 0.22f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RingDot(color = colors.income, size = 10.dp)
+                    RingDot(color = colors.income, size = 11.dp)
                     Text(
                         text = "${state.noSpendDays} days with no spending this month",
                         style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
                         color = colors.textPrimary,
+                        fontSize = 13.5.sp,
                     )
                 }
             }
         }
 
-        // Daily activity cards for the month
+        // 3. Daily Activity Breakdown Cards
         val daysToShow = if (state.selectedDayRows.isNotEmpty()) {
             listOf(RecentDay(state.selectedDate, state.selectedDayTotalMinor, state.selectedDayRows)) +
                 state.recentDays.filter { it.date != state.selectedDate }
@@ -187,8 +239,18 @@ fun ActivityScreen(
         }
 
         if (daysToShow.isEmpty()) {
-            Surface(shape = MaterialTheme.shapes.medium, color = colors.surface, modifier = Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.surface,
+                border = BorderStroke(1.dp, Color(0xFF22212E)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
                         text = "No spending recorded this month.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -202,43 +264,193 @@ fun ActivityScreen(
             }
         }
 
-        Spacer(Modifier.height(84.dp))
+        // Bottom clearance for FloatingNavDock
+        Spacer(Modifier.height(120.dp))
     }
 }
 
+/**
+ * Calendar day cell with day numbers on all days:
+ * - Spent days: Sized bubble in category jewel color with day number inside
+ * - No-spend streak days: Day number above crisp green ring
+ * - Other/future days: Day number with subtle dot
+ * - Today: Surrounded by white circle border
+ * - Selected: Surrounded by accent border
+ */
+@Composable
+private fun DayCell(
+    date: LocalDate,
+    isToday: Boolean,
+    isSelected: Boolean,
+    spent: Long,
+    maxSpend: Long,
+    dominantCategory: CategoryEntity?,
+    firstSpendDate: LocalDate?,
+    onClick: () -> Unit,
+) {
+    val colors = MoneyishTheme.colors
+    val today = LocalDate.now()
+
+    val isNoSpend = spent == 0L &&
+        firstSpendDate != null &&
+        date.isAfter(firstSpendDate) &&
+        date.isBefore(today)
+
+    val bubbleFraction = if (maxSpend > 0) (spent.toFloat() / maxSpend).coerceIn(0f, 1f) else 0f
+
+    val bubbleColor = if (dominantCategory != null) {
+        CategoryColors.tileColor(dominantCategory.id, dominantCategory.icon, dominantCategory.name)
+    } else {
+        Color(0xFFF87171)
+    }
+
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .then(
+                when {
+                    isSelected -> Modifier.border(1.5.dp, colors.income, CircleShape)
+                    isToday -> Modifier.border(1.2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                    else -> Modifier
+                },
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            spent > 0L -> {
+                // Sized spend bubble in category jewel color with day number centered inside
+                val bubbleSize = (26f + 9f * bubbleFraction).dp
+                Box(
+                    modifier = Modifier
+                        .size(bubbleSize)
+                        .clip(CircleShape)
+                        .background(bubbleColor),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = date.dayOfMonth.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = CategoryColors.TileIconDark,
+                        fontSize = 11.5.sp,
+                    )
+                }
+            }
+
+            isNoSpend -> {
+                // Day number above crisp green ring
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = date.dayOfMonth.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.textPrimary,
+                        fontSize = 11.sp,
+                    )
+                    Spacer(Modifier.height(1.dp))
+                    RingDot(color = colors.income, size = 8.dp)
+                }
+            }
+
+            else -> {
+                // Regular/future day number with subtle dot
+                val isFuture = date.isAfter(today)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = date.dayOfMonth.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Normal,
+                        color = if (isFuture) colors.textTertiary.copy(alpha = 0.40f) else colors.textTertiary,
+                        fontSize = 11.sp,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(3.dp)
+                            .background(colors.textTertiary.copy(alpha = 0.25f), CircleShape),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Activity day card matching the reference:
+ * - Bold day number and day-of-week header
+ * - Currency total + payment count
+ * - Sized coin badges in category colors with compact labels below
+ */
 @Composable
 private fun RecentDayCard(day: RecentDay, currency: String, onEdit: (Long) -> Unit) {
     val colors = MoneyishTheme.colors
-    Surface(shape = MaterialTheme.shapes.medium, color = colors.surface, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, Color(0xFF22212E)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            // Day number + Day of week
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.width(36.dp),
+            ) {
                 Text(
                     text = day.date.dayOfMonth.toString(),
                     style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
                     color = colors.textPrimary,
+                    fontSize = 24.sp,
                 )
                 Text(
                     text = day.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
                     color = colors.textTertiary,
+                    fontSize = 10.sp,
                 )
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+
+            // Right side: Payment summary and badges
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     text = Money.formatMinorCompact(day.totalMinor, currency) +
                         " · " + day.rows.size +
                         if (day.rows.size == 1) " payment" else " payments",
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = colors.textPrimary,
+                    fontSize = 14.5.sp,
                 )
+
                 val maxAmount = day.rows.maxOf { it.transaction.amountMinor }
-                FlowRow(
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
                     day.rows.take(4).forEach { item ->
                         val bubbleLabel = item.transaction.note?.takeIf { it.isNotBlank() } ?: item.category.name
-                        val bubbleColor = CategoryColors.tileColor(item.category.id, item.category.icon)
+                        val bubbleColor = CategoryColors.tileColor(item.category.id, item.category.icon, item.category.name)
+
                         PaymentBubble(
                             amountText = Money.formatMinorCompact(item.transaction.amountMinor, item.transaction.currencyCode),
                             label = bubbleLabel,
@@ -251,11 +463,19 @@ private fun RecentDayCard(day: RecentDay, currency: String, onEdit: (Long) -> Un
                             onClick = { onEdit(item.transaction.id) },
                         )
                     }
+
                     if (day.rows.size > 4) {
-                        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(colors.surfaceHigh),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Text(
-                                "+${day.rows.size - 4}",
-                                style = MaterialTheme.typography.labelLarge,
+                                text = "+${day.rows.size - 4}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
                                 color = colors.textSecondary,
                             )
                         }
@@ -266,124 +486,98 @@ private fun RecentDayCard(day: RecentDay, currency: String, onEdit: (Long) -> Un
     }
 }
 
-/** Sized spend bubble for a calendar day; day number sits at the top-right. */
-@Composable
-private fun DayCell(
-    date: LocalDate,
-    isToday: Boolean,
-    isSelected: Boolean,
-    spent: Long,
-    maxSpend: Long,
-    firstSpendDate: LocalDate?,
-    onClick: () -> Unit,
-) {
-    val colors = MoneyishTheme.colors
-    // Green rings only AFTER the month's first spend (and not today/future).
-    val isNoSpend = spent == 0L &&
-        firstSpendDate != null &&
-        date.isAfter(firstSpendDate) &&
-        date.isBefore(LocalDate.now())
-    val bubbleFraction = if (maxSpend > 0) (spent.toFloat() / maxSpend) else 0f
-
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .then(if (isToday || isSelected) Modifier.border(1.dp, colors.textTertiary, CircleShape) else Modifier)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        when {
-            spent > 0L -> {
-                val bubbleSize = (30f + 14f * bubbleFraction).dp
-                Box(
-                    modifier = Modifier
-                        .size(bubbleSize)
-                        .background(colors.spend, CircleShape),
-                )
-                Text(
-                    text = date.dayOfMonth.toString(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.textPrimary,
-                    modifier = Modifier.align(Alignment.TopEnd),
-                )
-            }
-            isNoSpend -> {
-                RingDot(color = colors.income, size = 14.dp)
-            }
-            else -> {
-                Box(
-                    Modifier
-                        .size(4.dp)
-                        .background(colors.textTertiary.copy(alpha = 0.4f), CircleShape),
-                )
-            }
-        }
-    }
-}
-
-/** Amount-sized payment bubble in the day-detail card. */
+/** Amount-sized payment coin badge in the day-detail card. */
 @Composable
 private fun PaymentBubble(
     amountText: String,
     label: String,
-    bubbleColor: androidx.compose.ui.graphics.Color,
+    bubbleColor: Color,
     fraction: Float,
     onClick: () -> Unit,
 ) {
     val colors = MoneyishTheme.colors
-    val size = (46f + 42f * fraction.coerceIn(0f, 1f)).dp
+    val size = (42f + 12f * fraction.coerceIn(0f, 1f)).dp
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.width(56.dp),
     ) {
         Box(
             modifier = Modifier
                 .size(size)
-                .background(bubbleColor, CircleShape)
+                .clip(CircleShape)
+                .background(bubbleColor)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = amountText,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
                 color = CategoryColors.TileIconDark,
                 textAlign = TextAlign.Center,
+                fontSize = 11.sp,
                 maxLines = 1,
             )
         }
+
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = colors.textSecondary,
+            fontSize = 10.5.sp,
             maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
 
 @Composable
-private fun RingDot(color: androidx.compose.ui.graphics.Color, size: androidx.compose.ui.unit.Dp) {
+private fun RingDot(color: Color, size: androidx.compose.ui.unit.Dp) {
     Box(
-        Modifier
+        modifier = Modifier
             .size(size)
-            .border(width = 2.dp, color = color, shape = CircleShape),
+            .border(width = 1.6.dp, color = color, shape = CircleShape),
     )
 }
 
 @Composable
-private fun LegendBubble(color: androidx.compose.ui.graphics.Color, label: String) {
+private fun LegendItem(color: Color, label: String) {
     val colors = MoneyishTheme.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(10.dp).background(color.copy(alpha = 0.5f), CircleShape))
-        Text(label, style = MaterialTheme.typography.bodySmall, color = colors.textTertiary)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .background(color, CircleShape),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textTertiary,
+            fontSize = 11.5.sp,
+        )
     }
 }
 
 @Composable
-private fun LegendRing(color: androidx.compose.ui.graphics.Color, label: String) {
+private fun LegendRing(color: Color, label: String) {
     val colors = MoneyishTheme.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        RingDot(color = color, size = 10.dp)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = colors.textTertiary)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        RingDot(color = color, size = 9.dp)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textTertiary,
+            fontSize = 11.5.sp,
+        )
     }
 }

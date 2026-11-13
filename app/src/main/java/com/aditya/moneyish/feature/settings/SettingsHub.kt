@@ -159,7 +159,7 @@ fun SettingsHubScreen(
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(115.dp))
         }
     }
 }
