@@ -46,6 +46,16 @@ interface TransactionDao {
     )
     fun observeRecentWithCategory(limit: Int): Flow<List<TransactionWithCategory>>
 
+    @Query(
+        """
+        SELECT t.*, c.id AS cat_id, c.name AS cat_name, c.type AS cat_type, c.isUserCreated AS cat_isUserCreated, c.icon AS cat_icon
+        FROM transactions t INNER JOIN categories c ON c.id = t.categoryId
+        WHERE t.timestamp BETWEEN :startMillis AND :endMillis
+        ORDER BY t.timestamp DESC
+        """,
+    )
+    fun observeBetweenWithCategory(startMillis: Long, endMillis: Long): Flow<List<TransactionWithCategory>>
+
     @Query("SELECT * FROM transactions WHERE id = :id")
     fun observeById(id: Long): Flow<TransactionEntity?>
 

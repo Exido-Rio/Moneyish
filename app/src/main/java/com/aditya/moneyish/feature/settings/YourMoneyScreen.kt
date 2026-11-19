@@ -154,11 +154,11 @@ fun YourMoneyScreen(
                 SettingDivider()
                 SettingRow(
                     title = "Net worth",
-                    subtitle = "What you have, less what you owe",
+                    subtitle = "Opening balance + Income − Expenses",
                     icon = Icons.Rounded.BarChart,
                     iconBgColor = Color(0xFF8B5CF6).copy(alpha = 0.2f),
                     iconTint = Color(0xFFC4B5FD),
-                    trailingText = Money.formatMinor(state.openingBalanceMinor, state.homeCurrency),
+                    trailingText = Money.formatMinor(state.netWorthMinor, state.homeCurrency),
                     showChevron = false,
                     onClick = null,
                 )

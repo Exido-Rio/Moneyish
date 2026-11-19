@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+
+    <!-- Mint Coin Base: Centered at (144, 144), radius 80dp (160dp diameter) -->
+    <path
+        android:fillColor="#74DC9D"
+        android:pathData="M 144,64 a 80,80 0 1,0 0,160 a 80,80 0 1,0 0,-160 Z" />
+
+    <!-- Thin Inner Ring: radius 66dp (66/80), stroke 3dp (3/160), #0B0A0C at 22% alpha (#380B0A0C) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#380B0A0C"
+        android:strokeWidth="3"
+        android:pathData="M 144,78 a 66,66 0 1,0 0,132 a 66,66 0 1,0 0,-132 Z" />
+
+</vector>
+

@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.core.navigation.Routes
 import java.time.Instant
 import java.time.ZoneId
@@ -80,9 +81,15 @@ fun SettingsHubScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                val moneySubtitle = if (state.budgetMinor != null) {
+                    "Budget: " + Money.formatMinorCompact(state.budgetMinor!!, state.homeCurrency)
+                } else {
+                    "${state.homeCurrency} • Target unbudgeted"
+                }
+
                 SettingsHubCard(
                     title = "Your money",
-                    subtitle = "${state.homeCurrency} • ${if (state.budgetMinor != null) "Budget set" else "1 account"}",
+                    subtitle = moneySubtitle,
                     icon = Icons.Rounded.AccountBalanceWallet,
                     iconBgColor = Color(0xFF8B5CF6).copy(alpha = 0.25f),
                     iconTint = Color(0xFFC4B5FD),
@@ -91,7 +98,7 @@ fun SettingsHubScreen(
                 )
                 SettingsHubCard(
                     title = "How it looks",
-                    subtitle = "${state.homeCurrency} • Dark",
+                    subtitle = "${state.homeCurrency} • AMOLED Dark",
                     icon = Icons.Rounded.AutoAwesome,
                     iconBgColor = Color(0xFF06B6D4).copy(alpha = 0.25f),
                     iconTint = Color(0xFF67E8F9),
@@ -105,18 +112,32 @@ fun SettingsHubScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                val activeApps = state.capturedPackages.size
+                val loggingSubtitle = if (state.autoCaptureEnabled) {
+                    if (activeApps > 0) "$activeApps apps active • On" else "Auto-capture active • On"
+                } else {
+                    "Auto-capture • Off"
+                }
+
                 SettingsHubCard(
                     title = "Logging faster",
-                    subtitle = if (state.autoCaptureEnabled) "Auto-capture Google Pay • On" else "Auto-capture Google Pay • Off",
+                    subtitle = loggingSubtitle,
                     icon = Icons.Rounded.Contactless,
                     iconBgColor = Color(0xFFF97316).copy(alpha = 0.25f),
                     iconTint = Color(0xFFFDBA74),
                     modifier = Modifier.weight(1f),
                     onClick = { onNavigate(Routes.SETTINGS_LOGGING) },
                 )
+
+                val remindersSubtitle = if (state.remindersEnabled) {
+                    "${state.recurringBills.size} bills • Alerts On"
+                } else {
+                    "Alerts & widgets • Off"
+                }
+
                 SettingsHubCard(
                     title = "Reminders & widgets",
-                    subtitle = if (state.remindersEnabled) "Notifications • On" else "Notifications • Off",
+                    subtitle = remindersSubtitle,
                     icon = Icons.Rounded.NotificationsNone,
                     iconBgColor = Color(0xFFF43F5E).copy(alpha = 0.25f),
                     iconTint = Color(0xFFFDA4AF),
@@ -130,9 +151,15 @@ fun SettingsHubScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                val privacySubtitle = if (state.totalTransactions > 0) {
+                    "${state.totalTransactions} entries · 100% offline"
+                } else {
+                    "Encrypted SQLCipher · Offline"
+                }
+
                 SettingsHubCard(
                     title = "Privacy & your data",
-                    subtitle = "${state.totalTransactions} entries since $earliestDateStr",
+                    subtitle = privacySubtitle,
                     icon = Icons.Rounded.Lock,
                     iconBgColor = Color(0xFF10B981).copy(alpha = 0.25f),
                     iconTint = Color(0xFF6EE7B7),
@@ -141,7 +168,7 @@ fun SettingsHubScreen(
                 )
                 SettingsHubCard(
                     title = "Help & about",
-                    subtitle = "Version 0.1.0",
+                    subtitle = "Moneyish v0.1.0",
                     icon = Icons.Rounded.HelpOutline,
                     iconBgColor = Color(0xFF6366F1).copy(alpha = 0.25f),
                     iconTint = Color(0xFFA5B4FC),

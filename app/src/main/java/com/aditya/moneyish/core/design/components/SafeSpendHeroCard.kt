@@ -70,11 +70,13 @@ fun SafeSpendHeroCard(
     )
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable { onClick?.invoke() },
         shape = RoundedCornerShape(20.dp),
         color = Color(0xFF16122C),
         border = purpleBorder,
-        onClick = { onClick?.invoke() },
     ) {
         Column(
             modifier = Modifier
@@ -196,13 +198,21 @@ fun SafeSpendHeroCard(
                     fontSize = 11.5.sp,
                 )
 
-                Text(
-                    text = "Tap to log spend ›",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFD4C8FA),
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onClick?.invoke() }
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Tap to log spend ›",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFD4C8FA),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }

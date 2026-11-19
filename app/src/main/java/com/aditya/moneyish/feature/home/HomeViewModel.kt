@@ -18,10 +18,18 @@ import com.aditya.moneyish.core.money.TransactionType
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
+
+data class CategorySpendingSummary(
+    val category: CategoryEntity,
+    val totalMinor: Long,
+    val count: Int,
+    val fraction: Float,
+)
 
 data class HomeUiState(
     val loading: Boolean = true,
@@ -34,6 +42,7 @@ data class HomeUiState(
     val balanceMinor: Long = 0L,
     val daysLeftInMonth: Int = 0,
     val recent: List<TransactionWithCategory> = emptyList(),
+    val monthTransactions: List<TransactionWithCategory> = emptyList(),
     val expenseCategories: List<CategoryEntity> = emptyList(),
     val upcomingBill: RecurringBillEntity? = null,
     val upcomingBillDaysLeft: Int = 0,
@@ -44,6 +53,28 @@ data class HomeUiState(
     /** spent/budget; null when no budget set. May exceed 1f. */
     val budgetFraction: Float?
         get() = budgetMinor?.takeIf { it > 0 }?.let { spentMinor.toFloat() / it }
+
+    val monthExpenses: List<TransactionWithCategory>
+        get() = monthTransactions.filter { it.transaction.type == TransactionType.EXPENSE.name && it.transaction.amountMinor > 0 }
+
+    val categorySummaries: List<CategorySpendingSummary>
+        get() {
+            val total = spentMinor.toFloat().coerceAtLeast(1f)
+            return monthExpenses.groupBy { it.category.id }
+                .map { (_, items) ->
+                    val sum = items.sumOf { it.transaction.amountMinor }
+                    CategorySpendingSummary(
+                        category = items.first().category,
+                        totalMinor = sum,
+                        count = items.size,
+                        fraction = (sum.toFloat() / total).coerceIn(0f, 1f),
+                    )
+                }
+                .sortedByDescending { it.totalMinor }
+        }
+
+    val biggestExpenses: List<TransactionWithCategory>
+        get() = monthExpenses.sortedByDescending { it.transaction.amountMinor }
 }
 
 /**
@@ -76,6 +107,7 @@ class HomeViewModel(
         transactionRepository.observeMonthTotal(TransactionType.EXPENSE, todayStart, todayEnd),
         categoryRepository.observeByType(TransactionType.EXPENSE),
         recurringBillRepository.observeAll(),
+        transactionRepository.observeBetweenWithCategory(monthRange.first, monthRange.second),
     ) { values: Array<*> ->
         val ym = YearMonth.of(today.year, today.month)
         val bills = values[9] as List<RecurringBillEntity>
@@ -103,8 +135,14 @@ class HomeViewModel(
             expenseCategories = values[8] as List<CategoryEntity>,
             upcomingBill = next,
             upcomingBillDaysLeft = daysLeft,
+            monthTransactions = values[10] as List<TransactionWithCategory>,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(loading = true))
+
+    /** True once the initial local Room database snapshot has emitted. */
+    val isDataReady: StateFlow<Boolean> = uiState
+        .map { !it.loading }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     fun setBudget(monthKey: String, amountMinor: Long, currencyCode: String, onDone: () -> Unit = {}) {
         viewModelScope.launch {

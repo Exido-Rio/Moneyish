@@ -37,6 +37,14 @@ data class MoneyishColors(
     // Special travel surfaces
     val travelBanner: Color,
     val travelPill: Color,
+    // Drain gauge category rim tokens (non-conflicting with green/amber/red, ~70% opacity)
+    val gaugeRimLavender: Color,
+    val gaugeRimTeal: Color,
+    val gaugeRimOrchid: Color,
+    val gaugeRimSky: Color,
+    val gaugeRimSand: Color,
+    val gaugeRimOther: Color,
+    val gaugeRimTrack: Color,
 )
 
 val DarkMoneyishColors = MoneyishColors(
@@ -58,6 +66,13 @@ val DarkMoneyishColors = MoneyishColors(
     textTertiary = Color(0xFF6B6B76),
     travelBanner = Color(0xFF382E15),
     travelPill = Color(0xFF28200D),
+    gaugeRimLavender = Color(0xB3B0A6F7),
+    gaugeRimTeal = Color(0xB36FD6C8),
+    gaugeRimOrchid = Color(0xB3D49AEE),
+    gaugeRimSky = Color(0xB37FB2F0),
+    gaugeRimSand = Color(0xB3E4D597),
+    gaugeRimOther = Color(0x66808088),
+    gaugeRimTrack = Color(0x22808088),
 )
 
 val LocalMoneyishColors = staticCompositionLocalOf { DarkMoneyishColors }

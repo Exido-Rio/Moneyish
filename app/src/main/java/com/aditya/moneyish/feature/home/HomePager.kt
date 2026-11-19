@@ -80,6 +80,7 @@ fun HomePager(
                     onNavigateToActivity = {
                         scope.launch { pagerState.animateScrollToPage(PAGE_ACTIVITY) }
                     },
+                    onOpenKeypad = { showAddKeypad = true },
                 )
                 PAGE_INSIGHTS -> InsightsScreen(
                     onOpenMoneyFlow = { onOpenSettingsRoute(Routes.MONEY_FLOW) },

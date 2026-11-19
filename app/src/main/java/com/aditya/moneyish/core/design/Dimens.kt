@@ -38,6 +38,8 @@ object Dimens {
     val discMd: Dp = 40.dp
     val fabSize: Dp = 48.dp
     val gaugeHeight: Dp = 230.dp
+    val gaugeHeightCompact: Dp = 190.dp
+    val gaugeRimStroke: Dp = 3.5.dp
     val dockBottomPadding: Dp = 96.dp
     val progressHeight: Dp = 6.dp
 }

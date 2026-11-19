@@ -33,10 +33,15 @@ data class AddEditUiState(
     val amountText: String = "",
     val categoryId: Long? = null,
     val note: String = "",
-    val date: LocalDate = LocalDate.now(),
+    val originalTimestamp: Long? = null,
+    val selectedDateTime: java.time.LocalDateTime = java.time.LocalDateTime.now(),
+    val useCurrentDateTime: Boolean = true,
     val homeCurrency: String = "INR",
     val loaded: Boolean = true,
 ) {
+    val date: LocalDate
+        get() = selectedDateTime.toLocalDate()
+
     val amountMinor: Long?
         get() = Money.parseToMinor(amountText, homeCurrency)
 
@@ -155,25 +160,32 @@ class AddEditViewModel(
     fun startNew(defaultType: TransactionType) {
         viewModelScope.launch {
             val currency = settingsRepository.observeHomeCurrency().first()
+            val now = java.time.LocalDateTime.now()
             _uiState.value = AddEditUiState(
                 type = defaultType,
                 categoryId = null,
+                originalTimestamp = null,
+                selectedDateTime = now,
+                useCurrentDateTime = true,
                 homeCurrency = currency,
             )
         }
     }
 
-    /** Load an existing transaction for editing. */
+    /** Load an existing transaction for editing. Defaults to updating current date and time! */
     fun startEdit(id: Long) {
         viewModelScope.launch {
             val entity = transactionRepository.byId(id) ?: return@launch
+            val now = java.time.LocalDateTime.now()
             _uiState.value = AddEditUiState(
                 editingId = id,
                 type = TransactionType.valueOf(entity.type),
                 amountText = formatForEdit(entity.amountMinor, entity.currencyCode),
                 categoryId = entity.categoryId,
                 note = entity.note.orEmpty(),
-                date = Periods.toLocalDate(entity.timestamp),
+                originalTimestamp = entity.timestamp,
+                selectedDateTime = now, // Defaults to current date and time
+                useCurrentDateTime = true, // By default updates to now!
                 homeCurrency = entity.currencyCode,
             )
         }
@@ -203,8 +215,58 @@ class AddEditViewModel(
         _uiState.value = _uiState.value.copy(note = note.take(200))
     }
 
+    fun setUseCurrentDateTime(useCurrent: Boolean) {
+        if (useCurrent) {
+            _uiState.value = _uiState.value.copy(
+                useCurrentDateTime = true,
+                selectedDateTime = java.time.LocalDateTime.now(),
+            )
+        } else {
+            val orig = _uiState.value.originalTimestamp
+            val restored = if (orig != null) {
+                java.time.LocalDateTime.ofInstant(
+                    java.time.Instant.ofEpochMilli(orig),
+                    java.time.ZoneId.systemDefault(),
+                )
+            } else {
+                _uiState.value.selectedDateTime
+            }
+            _uiState.value = _uiState.value.copy(
+                useCurrentDateTime = false,
+                selectedDateTime = restored,
+            )
+        }
+    }
+
     fun onDateChange(date: LocalDate) {
-        _uiState.value = _uiState.value.copy(date = date)
+        val current = _uiState.value.selectedDateTime
+        _uiState.value = _uiState.value.copy(
+            useCurrentDateTime = false,
+            selectedDateTime = current.withYear(date.year).withMonth(date.monthValue).withDayOfMonth(date.dayOfMonth),
+        )
+    }
+
+    fun onTimeChange(hour: Int, minute: Int) {
+        val current = _uiState.value.selectedDateTime
+        _uiState.value = _uiState.value.copy(
+            useCurrentDateTime = false,
+            selectedDateTime = current.withHour(hour).withMinute(minute),
+        )
+    }
+
+    fun onDateTimeChange(dateTime: java.time.LocalDateTime) {
+        _uiState.value = _uiState.value.copy(
+            useCurrentDateTime = false,
+            selectedDateTime = dateTime,
+        )
+    }
+
+    fun addNudgeAmount(deltaRupees: Long) {
+        val currentMinor = _uiState.value.amountMinor ?: 0L
+        val newMinor = currentMinor + (deltaRupees * 100L)
+        _uiState.value = _uiState.value.copy(
+            amountText = formatForEdit(newMinor, _uiState.value.homeCurrency),
+        )
     }
 
     fun save(overrideType: TransactionType? = null, onSaved: () -> Unit) {
@@ -216,6 +278,14 @@ class AddEditViewModel(
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val existing = state.editingId?.let { transactionRepository.byId(it) }
+
+            // By default use current date & time (now); if editing an old record and user kept original or custom, use that.
+            val effectiveTimestamp = if (state.useCurrentDateTime) {
+                now
+            } else {
+                state.selectedDateTime.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            }
+
             transactionRepository.save(
                 TransactionEntity(
                     id = state.editingId ?: 0,
@@ -225,7 +295,7 @@ class AddEditViewModel(
                     fxRate = existing?.fxRate,
                     categoryId = categoryId,
                     note = state.note.ifBlank { null },
-                    timestamp = Periods.toMillis(state.date),
+                    timestamp = effectiveTimestamp,
                     createdAt = existing?.createdAt ?: now,
                     updatedAt = now,
                 ),

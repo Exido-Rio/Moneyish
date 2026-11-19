@@ -27,6 +27,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +66,7 @@ fun ActivityScreen(
     val colors = MoneyishTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currency = state.currency
+    var selectedTimelineDay by remember { mutableStateOf<RecentDay?>(null) }
 
     Column(
         modifier = modifier
@@ -180,7 +184,17 @@ fun ActivityScreen(
                                         maxSpend = state.maxDaySpendMinor,
                                         dominantCategory = state.dominantCategoryByDay[cell],
                                         firstSpendDate = state.firstSpendDate,
-                                        onClick = { viewModel.selectDay(cell) },
+                                        onClick = {
+                                            if (cell == state.selectedDate && (state.spendByDay[cell] ?: 0L) > 0L) {
+                                                val targetDay = state.recentDays.firstOrNull { it.date == cell }
+                                                    ?: if (state.selectedDayRows.isNotEmpty()) RecentDay(cell, state.selectedDayTotalMinor, state.selectedDayRows) else null
+                                                if (targetDay != null) {
+                                                    selectedTimelineDay = targetDay
+                                                }
+                                            } else {
+                                                viewModel.selectDay(cell)
+                                            }
+                                        },
                                     )
                                 }
                             }
@@ -260,12 +274,33 @@ fun ActivityScreen(
             }
         } else {
             daysToShow.forEach { day ->
-                RecentDayCard(day = day, currency = currency, onEdit = onEditTransaction)
+                RecentDayCard(
+                    day = day,
+                    currency = currency,
+                    onEdit = onEditTransaction,
+                    onOpenTimeline = { selectedTimelineDay = it },
+                )
             }
         }
 
         // Bottom clearance for FloatingNavDock
         Spacer(Modifier.height(120.dp))
+    }
+
+    selectedTimelineDay?.let { day ->
+        DayTimelineSheet(
+            day = day,
+            currency = currency,
+            onDismiss = { selectedTimelineDay = null },
+            onEditTransaction = { txnId ->
+                selectedTimelineDay = null
+                onEditTransaction(txnId)
+            },
+            onNavigateDay = { newDay ->
+                selectedTimelineDay = newDay
+            },
+            allDays = state.recentDays.ifEmpty { listOf(day) },
+        )
     }
 }
 
@@ -390,7 +425,12 @@ private fun DayCell(
  * - Sized coin badges in category colors with compact labels below
  */
 @Composable
-private fun RecentDayCard(day: RecentDay, currency: String, onEdit: (Long) -> Unit) {
+private fun RecentDayCard(
+    day: RecentDay,
+    currency: String,
+    onEdit: (Long) -> Unit,
+    onOpenTimeline: (RecentDay) -> Unit,
+) {
     val colors = MoneyishTheme.colors
 
     Surface(
@@ -404,10 +444,13 @@ private fun RecentDayCard(day: RecentDay, currency: String, onEdit: (Long) -> Un
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            // Day number + Day of week
+            // Day number + Day of week (Clickable to open Day Timeline Sheet)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.width(36.dp),
+                modifier = Modifier
+                    .width(36.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onOpenTimeline(day) },
             ) {
                 Text(
                     text = day.date.dayOfMonth.toString(),
@@ -438,6 +481,7 @@ private fun RecentDayCard(day: RecentDay, currency: String, onEdit: (Long) -> Un
                     fontWeight = FontWeight.SemiBold,
                     color = colors.textPrimary,
                     fontSize = 14.5.sp,
+                    modifier = Modifier.clickable { onOpenTimeline(day) },
                 )
 
                 val maxAmount = day.rows.maxOf { it.transaction.amountMinor }
@@ -469,7 +513,8 @@ private fun RecentDayCard(day: RecentDay, currency: String, onEdit: (Long) -> Un
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
-                                .background(colors.surfaceHigh),
+                                .background(colors.surfaceHigh)
+                                .clickable { onOpenTimeline(day) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(

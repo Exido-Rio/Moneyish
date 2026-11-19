@@ -40,9 +40,12 @@ object Money {
     /** Format minor units as currency text, e.g. ₹1,23,456.78 / ¥123,456. */
     fun formatMinor(minor: Long, currencyCode: String): String {
         val format = NumberFormat.getCurrencyInstance(DISPLAY_LOCALE)
+        val scale = defaultFractionDigits(currencyCode)
         format.currency = Currency.getInstance(currencyCode)
+        format.minimumFractionDigits = scale
+        format.maximumFractionDigits = scale
         return format.format(
-            BigDecimal(minor).movePointLeft(defaultFractionDigits(currencyCode)),
+            BigDecimal(minor).movePointLeft(scale),
         )
     }
 

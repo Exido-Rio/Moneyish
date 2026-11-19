@@ -60,8 +60,9 @@ import com.aditya.moneyish.core.design.components.CategoryChipsGrid
 import com.aditya.moneyish.core.design.components.CategoryColors
 import com.aditya.moneyish.core.design.components.CategoryGridItem
 import com.aditya.moneyish.core.design.components.DateHeader
+import com.aditya.moneyish.core.design.components.DrainGauge
 import com.aditya.moneyish.core.design.components.PaceChip
-import com.aditya.moneyish.core.design.components.PremiumFanGauge
+import com.aditya.moneyish.core.design.components.RimSlice
 import com.aditya.moneyish.core.design.components.SafeSpendHeroCard
 import com.aditya.moneyish.core.design.components.SplitBentoCard
 import com.aditya.moneyish.core.design.components.TransactionRow
@@ -89,6 +90,7 @@ fun HomeScreenV2(
     onOpenSettings: () -> Unit = {},
     onNavigateToActivity: () -> Unit = {},
     onEditTransaction: ((Long) -> Unit)? = null,
+    onOpenKeypad: (() -> Unit)? = null,
 ) {
     val colors = MoneyishTheme.colors
     val viewModel: HomeViewModel = org.koin.androidx.compose.koinViewModel()
@@ -98,13 +100,17 @@ fun HomeScreenV2(
     var editId by remember { mutableStateOf<Long?>(null) }
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showKeypad by remember { mutableStateOf(false) }
+    var showBreakdownSheet by remember { mutableStateOf(false) }
+
+    val handleOpenKeypad = onOpenKeypad ?: { showKeypad = true }
 
     HomeScreenV2Content(
         state = state,
         onOpenSettings = onOpenSettings,
+        onOpenBreakdown = { showBreakdownSheet = true },
         onNavigateToActivity = onNavigateToActivity,
         onOpenBudgetDialog = { showBudgetDialog = true },
-        onOpenKeypad = { showKeypad = true },
+        onOpenKeypad = handleOpenKeypad,
         onEditTransaction = { id ->
             if (onEditTransaction != null) {
                 onEditTransaction(id)
@@ -115,6 +121,22 @@ fun HomeScreenV2(
         },
         modifier = modifier,
     )
+
+    if (showBreakdownSheet) {
+        MonthBreakdownSheet(
+            state = state,
+            onDismiss = { showBreakdownSheet = false },
+            onEditTransaction = { id ->
+                showBreakdownSheet = false
+                if (onEditTransaction != null) {
+                    onEditTransaction(id)
+                } else {
+                    editId = id
+                    showAddSheet = true
+                }
+            },
+        )
+    }
 
     if (showKeypad) {
         AnimatedVisibility(
@@ -178,6 +200,7 @@ fun HomeScreenV2(
 fun HomeScreenV2Content(
     state: HomeUiState,
     onOpenSettings: () -> Unit = {},
+    onOpenBreakdown: () -> Unit = {},
     onNavigateToActivity: () -> Unit = {},
     onOpenBudgetDialog: () -> Unit = {},
     onOpenKeypad: () -> Unit = {},
@@ -196,6 +219,10 @@ fun HomeScreenV2Content(
     val spentFraction = state.budgetFraction ?: 0f
     val elapsedFraction = (dayOfMonth.toFloat() / daysInMonth.toFloat()).coerceIn(0.01f, 1f)
     val isOverBudget = (left ?: 0L) < 0L
+
+    val remainingFraction = if (budget != null && budget > 0L) {
+        ((budget - state.spentMinor).toFloat() / budget.toFloat()).coerceIn(0f, 1f)
+    } else 0f
 
     val overAmount = if (isOverBudget && left != null) -left else 0L
 
@@ -222,6 +249,20 @@ fun HomeScreenV2Content(
                 )
             }
             .sortedByDescending { it.amountMinor }
+    }
+
+    // Category rim arc slices: top 4 (>=3% spend) + neutral grey "Other"
+    val rimPalette = remember(colors) {
+        listOf(
+            colors.gaugeRimLavender,
+            colors.gaugeRimTeal,
+            colors.gaugeRimOrchid,
+            colors.gaugeRimSky,
+            colors.gaugeRimSand,
+        )
+    }
+    val categoryRimSlices = remember(categorySlices, rimPalette, colors.gaugeRimOther) {
+        buildCategoryRimSlices(categorySlices, rimPalette, colors.gaugeRimOther)
     }
 
     // Category chips for the 2-column wrapping FlowRow
@@ -295,21 +336,36 @@ fun HomeScreenV2Content(
                 )
             }
 
-            // 1. Apple-style Tachometer Fan Gauge (Category slices + Variable tick length)
-            PremiumFanGauge(
-                spentFraction = spentFraction,
+            val talkBackDesc = if (budget != null) {
+                if (isOverBudget) {
+                    "${Money.formatMinorCompact(overAmount, state.homeCurrency)} over budget of ${Money.formatMinorCompact(budget, state.homeCurrency)}, day $dayOfMonth of $daysInMonth, over pace"
+                } else {
+                    val remainPct = (remainingFraction * 100).toInt()
+                    val paceRatio = if (elapsedFraction > 0.001f) spentFraction / elapsedFraction else 0f
+                    val paceDesc = when {
+                        paceRatio <= 1.0f -> "on pace"
+                        paceRatio <= 1.25f -> "slightly over"
+                        else -> "over pace"
+                    }
+                    "${Money.formatMinorCompact(left ?: 0L, state.homeCurrency)} left of ${Money.formatMinorCompact(budget, state.homeCurrency)}, $remainPct% remaining, day $dayOfMonth of $daysInMonth, $paceDesc"
+                }
+            } else "No budget set."
+
+            // 1. Drain-style Tachometer Gauge (Remaining budget lights ticks, pace notch, category rim arc)
+            DrainGauge(
+                remainingFraction = remainingFraction,
                 elapsedFraction = elapsedFraction,
                 amountText = if (left != null) Money.formatMinorCompact(left, state.homeCurrency) else "—",
                 budgetText = if (budget != null) "of ${Money.formatMinorCompact(budget, state.homeCurrency)} budget" else "Tap to set budget",
-                categorySlices = categorySlices,
-                selectedCategoryId = selectedCategoryId,
                 isOverBudget = isOverBudget,
                 overAmountText = Money.formatMinorCompact(overAmount, state.homeCurrency) + " over",
-                talkBackDescription = if (budget != null) {
-                    "${Money.formatMinorCompact(left ?: 0L, state.homeCurrency)} left of ${Money.formatMinorCompact(budget, state.homeCurrency)}, ${(spentFraction * 100).toInt()}% spent, ${(elapsedFraction * 100).toInt()}% of month elapsed."
-                } else "No budget set.",
+                categoryRimSlices = categoryRimSlices,
+                selectedCategoryId = selectedCategoryId,
+                talkBackDescription = talkBackDesc,
                 onCenterClick = onOpenBudgetDialog,
                 height = 185.dp,
+                amountMinor = if (!isOverBudget) left else null,
+                currencyCode = state.homeCurrency,
             )
 
             // 2. Pace Ratio Status Pill
@@ -396,7 +452,7 @@ fun HomeScreenV2Content(
                     fontWeight = FontWeight.SemiBold,
                     color = colors.textPrimary,
                 )
-                TextButton(onClick = onNavigateToActivity) {
+                TextButton(onClick = onOpenBreakdown) {
                     Text("See all ›", style = MaterialTheme.typography.labelMedium, color = colors.income)
                 }
             }
@@ -465,6 +521,59 @@ fun HomeScreenV2Content(
                 ),
         )
     }
+}
+
+/**
+ * Builds category rim arc segments:
+ * - Top 4 categories with at least 3% share of total spend.
+ * - Group the rest (including any category under 3%) into a neutral grey "Other".
+ */
+private fun buildCategoryRimSlices(
+    expenses: List<CategoryArcSlice>,
+    palette: List<Color>,
+    otherColor: Color,
+): List<RimSlice> {
+    val totalSpend = expenses.sumOf { it.amountMinor }
+    if (totalSpend <= 0L) return emptyList()
+
+    val totalFloat = totalSpend.toFloat()
+    val withFractions = expenses.map { slice ->
+        slice to (slice.amountMinor.toFloat() / totalFloat)
+    }.sortedByDescending { it.second }
+
+    // Slices with >= 3% share
+    val qualified = withFractions.filter { it.second >= 0.03f }
+    val top4 = qualified.take(4)
+    val top4Ids = top4.map { it.first.categoryId }.toSet()
+
+    val remainder = withFractions.filter { it.first.categoryId !in top4Ids }
+    val remainderFraction = remainder.sumOf { it.second.toDouble() }.toFloat()
+
+    val result = mutableListOf<RimSlice>()
+    top4.forEachIndexed { index, (slice, fraction) ->
+        val color = palette[index % palette.size]
+        result.add(
+            RimSlice(
+                categoryId = slice.categoryId,
+                name = slice.name,
+                fraction = fraction,
+                color = color,
+            ),
+        )
+    }
+
+    if (remainderFraction > 0f) {
+        result.add(
+            RimSlice(
+                categoryId = null,
+                name = "Other",
+                fraction = remainderFraction,
+                color = otherColor,
+            ),
+        )
+    }
+
+    return result
 }
 
 // ── PREVIEWS ───────────────────────────────────────────────────

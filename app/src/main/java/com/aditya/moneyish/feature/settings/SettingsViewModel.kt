@@ -31,6 +31,7 @@ data class SettingsUiState(
     val homeCurrency: String = "INR",
     val budgetMinor: Long? = null,
     val openingBalanceMinor: Long = 0L,
+    val netWorthMinor: Long = 0L,
     val homeRingMode: String = "LEFT_TO_SPEND",
     val autoCaptureEnabled: Boolean = false,
     val readTextEnabled: Boolean = false,
@@ -77,6 +78,18 @@ class SettingsViewModel(
                     )
                 }
             }.collect {}
+        }
+
+        viewModelScope.launch {
+            combine(
+                transactionRepository.observeAllTimeTotal(TransactionType.INCOME),
+                transactionRepository.observeAllTimeTotal(TransactionType.EXPENSE),
+                settingsRepository.observeOpeningBalanceMinor(),
+            ) { income, expense, opening ->
+                income - expense + opening
+            }.collect { netWorth ->
+                _uiState.update { it.copy(netWorthMinor = netWorth) }
+            }
         }
 
         viewModelScope.launch {

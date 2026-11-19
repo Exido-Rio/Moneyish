@@ -25,7 +25,7 @@ import java.util.Currency
 private data class FlowOptions(
     val isPercentage: Boolean = false,
     val selectedId: String? = null,
-    val forcedSample: Boolean? = null,
+    val isDemoMode: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -39,14 +39,14 @@ class MoneyFlowViewModel(
     private val currentMonth = MutableStateFlow(YearMonth.now(zone))
     private val isPercentageMode = MutableStateFlow(false)
     private val selectedNodeId = MutableStateFlow<String?>(null)
-    private val forceSampleData = MutableStateFlow<Boolean?>(null)
+    private val isDemoMode = MutableStateFlow(false)
 
     private val flowOptions = combine(
         isPercentageMode,
         selectedNodeId,
-        forceSampleData,
-    ) { isPercent, selectedId, forcedSample ->
-        FlowOptions(isPercent, selectedId, forcedSample)
+        isDemoMode,
+    ) { isPercent, selectedId, demo ->
+        FlowOptions(isPercent, selectedId, demo)
     }
 
     val uiState: StateFlow<MoneyFlowState> = currentMonth.flatMapLatest { ym ->
@@ -69,13 +69,7 @@ class MoneyFlowViewModel(
             val expenses = transactions.filter { it.type == TransactionType.EXPENSE.name && it.amountMinor > 0 }
             val incomes = transactions.filter { it.type == TransactionType.INCOME.name && it.amountMinor > 0 }
 
-            val shouldShowSample = when (options.forcedSample) {
-                true -> true
-                false -> false
-                else -> expenses.size < 2
-            }
-
-            if (shouldShowSample) {
+            if (options.isDemoMode) {
                 SampleMoneyFlow.createSample(currencySymbol = currencySymbol).copy(
                     monthTitle = monthTitle,
                     isPercentageMode = options.isPercentage,
@@ -97,7 +91,15 @@ class MoneyFlowViewModel(
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
-        SampleMoneyFlow.createSample(),
+        MoneyFlowState(
+            monthTitle = Periods.formatMonthTitle(YearMonth.now(zone).toString()),
+            currencySymbol = "₹",
+            totalIncome = 0f,
+            totalExpense = 0f,
+            nodes = emptyList(),
+            links = emptyList(),
+            useSampleData = false,
+        ),
     )
 
     private fun buildRealFlowState(
@@ -109,12 +111,27 @@ class MoneyFlowViewModel(
         isPercentageMode: Boolean,
         selectedNodeId: String?,
     ): MoneyFlowState {
-        val catMap = categories.associateBy { it.id }
         val totalExpenseMinor = expenses.sumOf { it.amountMinor }
         val totalIncomeMinor = incomes.sumOf { it.amountMinor }
 
         val totalExpenseFloat = (totalExpenseMinor / 100.0).toFloat()
         val totalIncomeFloat = if (totalIncomeMinor > 0) (totalIncomeMinor / 100.0).toFloat() else totalExpenseFloat
+
+        if (expenses.isEmpty()) {
+            return MoneyFlowState(
+                monthTitle = monthTitle,
+                currencySymbol = currencySymbol,
+                totalIncome = totalIncomeFloat,
+                totalExpense = 0f,
+                nodes = emptyList(),
+                links = emptyList(),
+                isPercentageMode = isPercentageMode,
+                useSampleData = false,
+                selectedNodeId = null,
+            )
+        }
+
+        val catMap = categories.associateBy { it.id }
 
         val nodes = mutableListOf<FlowNode>()
         val links = mutableListOf<FlowLink>()
@@ -239,8 +256,11 @@ class MoneyFlowViewModel(
     }
 
     fun toggleSampleData() {
-        val current = forceSampleData.value
-        forceSampleData.value = !(current ?: false)
+        isDemoMode.value = !isDemoMode.value
+    }
+
+    fun setDemoMode(enabled: Boolean) {
+        isDemoMode.value = enabled
     }
 
     fun previousMonth() {

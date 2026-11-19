@@ -36,6 +36,9 @@ class TransactionRepository(private val dao: TransactionDao) {
     fun observeBetween(startMillis: Long, endMillis: Long): Flow<List<TransactionEntity>> =
         dao.observeBetween(startMillis, endMillis)
 
+    fun observeBetweenWithCategory(startMillis: Long, endMillis: Long): Flow<List<TransactionWithCategory>> =
+        dao.observeBetweenWithCategory(startMillis, endMillis)
+
     fun observeCategoryTotals(startMillis: Long, endMillis: Long): Flow<List<CategoryTotal>> =
         dao.observeCategoryTotalsBetween(startMillis, endMillis)
 

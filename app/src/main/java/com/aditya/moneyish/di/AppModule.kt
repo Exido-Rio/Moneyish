@@ -54,13 +54,14 @@ val appModule = module {
     single { CategoryRepository(get()) }
     single { BudgetRepository(get()) }
     single { SettingsRepository(get()) }
+    single { com.aditya.moneyish.core.data.GoalRepository(get()) }
     single { com.aditya.moneyish.core.data.RecurringBillRepository(get(), get()) }
     single { BackupManager(get()) }
 
     viewModel { HomeViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { AddEditViewModel(get(), get(), get(), get()) }
     viewModel { com.aditya.moneyish.feature.activity.ActivityViewModel(get(), get(), get()) }
-    viewModel { com.aditya.moneyish.feature.insights.InsightsViewModel(get(), get()) }
+    viewModel { com.aditya.moneyish.feature.insights.InsightsViewModel(get(), get(), get(), get()) }
     viewModel { com.aditya.moneyish.feature.moneyflow.MoneyFlowViewModel(get(), get(), get()) }
     viewModel { com.aditya.moneyish.feature.settings.SettingsViewModel(get(), get(), get(), get(), get(), get()) }
 }
