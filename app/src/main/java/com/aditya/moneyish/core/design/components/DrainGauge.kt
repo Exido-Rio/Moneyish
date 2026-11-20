@@ -358,11 +358,18 @@ fun DrainGauge(
             }
         }
 
+        val amountFontSize = when {
+            displayedAmountText.length > 10 -> 21.sp
+            displayedAmountText.length > 8 -> 25.sp
+            displayedAmountText.length > 6 -> 28.sp
+            else -> 32.sp
+        }
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
-                .padding(top = 10.dp)
+                .padding(top = 10.dp, start = 20.dp, end = 20.dp)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -385,8 +392,10 @@ fun DrainGauge(
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
                 color = if (isOverBudget) colors.spend else Color(0xFFF6F6F8),
-                fontSize = 32.sp,
+                fontSize = amountFontSize,
                 letterSpacing = (-0.5).sp,
+                maxLines = 1,
+                softWrap = false,
             )
 
             Spacer(Modifier.height(2.dp))

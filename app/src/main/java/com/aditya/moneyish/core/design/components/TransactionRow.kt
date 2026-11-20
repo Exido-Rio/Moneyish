@@ -50,7 +50,7 @@ fun TransactionRow(
 
     val tileBg = CategoryColors.tileColor(item.category.id, item.category.icon)
     val hasNote = !txn.note.isNullOrBlank()
-    val primaryText = if (hasNote) txn.note!!.trim() else item.category.name
+    val primaryText = toTitleCase(if (hasNote) txn.note!!.trim() else item.category.name)
     val secondaryText = if (hasNote) item.category.name else "Expense"
 
     val zonedDateTime = Instant.ofEpochMilli(txn.timestamp).atZone(ZoneId.systemDefault())
@@ -95,7 +95,7 @@ fun TransactionRow(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.textPrimary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -127,4 +127,12 @@ fun TransactionRow(
             )
         }
     }
+}
+
+private fun toTitleCase(raw: String): String {
+    return raw.split(" ")
+        .filter { it.isNotBlank() }
+        .joinToString(" ") { word ->
+            word.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+        }
 }

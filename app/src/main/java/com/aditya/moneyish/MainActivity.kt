@@ -55,8 +55,12 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(SplashColors.Background),
                 ) {
-                    // Main navigation host initializes underneath so Home data and UI are warm
-                    MoneyishNavHost(navController = rememberNavController())
+                // Main navigation host initializes underneath so Home data and UI are warm
+                val initialPage = intent?.getIntExtra("target_page", 2) ?: 2
+                MoneyishNavHost(
+                    navController = rememberNavController(),
+                    initialPage = if (initialPage in 0..4) initialPage else 2,
+                )
 
                     // In-app animated logo splash overlay (cold start only)
                     AnimatedVisibility(

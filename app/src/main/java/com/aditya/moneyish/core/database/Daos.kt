@@ -213,3 +213,25 @@ interface RecurringBillDao {
     @Query("SELECT * FROM recurring_bills")
     suspend fun all(): List<RecurringBillEntity>
 }
+
+@Dao
+interface PinnedItemDao {
+
+    @Query("SELECT * FROM pinned_items ORDER BY position ASC")
+    fun observeAll(): Flow<List<PinnedItemEntity>>
+
+    @Query("SELECT * FROM pinned_items WHERE type = :type AND refId = :refId LIMIT 1")
+    suspend fun get(type: String, refId: String): PinnedItemEntity?
+
+    @Upsert
+    suspend fun upsert(item: PinnedItemEntity)
+
+    @Query("DELETE FROM pinned_items WHERE type = :type AND refId = :refId")
+    suspend fun delete(type: String, refId: String)
+
+    @Query("DELETE FROM pinned_items")
+    suspend fun clearAll()
+
+    @Query("SELECT COUNT(*) FROM pinned_items")
+    fun observeCount(): Flow<Int>
+}

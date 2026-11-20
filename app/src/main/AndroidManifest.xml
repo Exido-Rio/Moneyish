@@ -75,6 +75,32 @@
                 android:resource="@xml/widget_month_overview_info" />
         </receiver>
 
+        <!-- Widget 3: Focus Daily Momentum (3-in-1 Combined) -->
+        <receiver
+            android:name=".core.widget.FocusCombinedWidgetProvider"
+            android:exported="true"
+            android:label="Focus · Daily Momentum (3-in-1)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_focus_combined_info" />
+        </receiver>
+
+        <!-- Widget 4: Duolingo-style Quit Streak Flame (2x2) -->
+        <receiver
+            android:name=".core.widget.QuitStreakWidgetProvider"
+            android:exported="true"
+            android:label="Focus · Clean Streak Flame">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quit_streak_info" />
+        </receiver>
+
         <!-- Notification Action Receiver (Paid / Undo directly from notification) -->
         <receiver
             android:name=".core.notifications.NotificationActionReceiver"

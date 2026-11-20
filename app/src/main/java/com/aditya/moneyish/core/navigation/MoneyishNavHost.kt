@@ -31,6 +31,7 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun MoneyishNavHost(
     navController: NavHostController,
+    initialPage: Int = 2,
     modifier: Modifier = Modifier,
 ) {
     val enter = fadeIn(tween(MotionTokens.DurationBase, easing = MotionTokens.EaseEmphasized)) +
@@ -53,6 +54,7 @@ fun MoneyishNavHost(
     ) {
         composable(Routes.HOME) {
             HomePager(
+                initialPage = initialPage,
                 onOpenSettingsRoute = { route -> navController.navigate(route) },
             )
         }

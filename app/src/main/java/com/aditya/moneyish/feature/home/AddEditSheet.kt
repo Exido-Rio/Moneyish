@@ -782,7 +782,7 @@ fun AddEditSheet(
 
             // 7. Primary Action Button ("Update Payment" / "Save Payment")
             Button(
-                onClick = { viewModel.save(onSaved = onDismiss) },
+                onClick = { viewModel.save { onDismiss() } },
                 enabled = state.isValid,
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(

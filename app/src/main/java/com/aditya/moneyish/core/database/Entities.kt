@@ -76,6 +76,17 @@ data class AppSettingEntity(
     val value: String,
 )
 
+/**
+ * Pinned item entity for Phase 2: pinned_item(type, refId, position).
+ * Pins selected goals, caps, habits, or quit trackers onto Insights (max 3).
+ */
+@Entity(tableName = "pinned_items", primaryKeys = ["type", "refId"])
+data class PinnedItemEntity(
+    val type: String, // "GOAL", "CAP", "QUIT", "HABIT"
+    val refId: String,
+    val position: Int = 0,
+)
+
 object SettingKeys {
     const val HOME_CURRENCY = "home_currency_code"
     const val OPENING_BALANCE_MINOR = "opening_balance_minor"

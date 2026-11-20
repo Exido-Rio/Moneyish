@@ -41,6 +41,7 @@ data class InsightsUiState(
     val isNotePinned: Boolean = true,
     val caps: List<CategoryCap> = emptyList(),
     val quitTrackers: List<QuitTracker> = emptyList(),
+    val habits: List<FinancialHabit> = emptyList(),
 ) {
     val maxCategoryMinor: Long get() = categoryTotals.maxOfOrNull { it.totalMinor } ?: 0L
 }
@@ -59,6 +60,7 @@ private data class GoalsState(
     val goals: List<SavingsGoal>,
     val caps: List<CategoryCap>,
     val quitTrackers: List<QuitTracker>,
+    val habits: List<FinancialHabit>,
     val pinnedTab: InsightsTabType,
     val isNotePinned: Boolean,
 )
@@ -105,16 +107,15 @@ class InsightsViewModel(
     }
 
     private val goalsFlow = combine(
-        goalRepository.observeGoals(),
-        goalRepository.observeCaps(),
-        goalRepository.observeQuitTrackers(),
-        goalRepository.observePinnedTab(),
-        goalRepository.observeNotePinned(),
-    ) { goals, caps, quit, pinnedTab, isNotePinned ->
+        combine(goalRepository.observeGoals(), goalRepository.observeCaps(), ::Pair),
+        combine(goalRepository.observeQuitTrackers(), goalRepository.observeHabits(), ::Pair),
+        combine(goalRepository.observePinnedTab(), goalRepository.observeNotePinned(), ::Pair),
+    ) { (goals, caps), (quit, habits), (pinnedTab, isNotePinned) ->
         GoalsState(
             goals = goals,
             caps = caps,
             quitTrackers = quit,
+            habits = habits,
             pinnedTab = pinnedTab,
             isNotePinned = isNotePinned,
         )
@@ -183,6 +184,7 @@ class InsightsViewModel(
                 isNotePinned = gs.isNotePinned,
                 caps = liveCaps,
                 quitTrackers = gs.quitTrackers,
+                habits = gs.habits,
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsUiState())
@@ -211,9 +213,15 @@ class InsightsViewModel(
         }
     }
 
-    fun createGoal(name: String, targetMinor: Long, monthlyPaceMinor: Long, targetDate: String) {
+    fun createGoal(
+        name: String,
+        targetMinor: Long,
+        monthlyPaceMinor: Long,
+        targetDate: String,
+        savedMinor: Long = 0L,
+    ) {
         viewModelScope.launch {
-            goalRepository.createGoal(name, targetMinor, monthlyPaceMinor, targetDate)
+            goalRepository.createGoal(name, targetMinor, monthlyPaceMinor, targetDate, savedMinor)
         }
     }
 
@@ -229,6 +237,18 @@ class InsightsViewModel(
         }
     }
 
+    fun reorderGoals(fromIndex: Int, toIndex: Int) {
+        viewModelScope.launch {
+            goalRepository.reorderGoals(fromIndex, toIndex)
+        }
+    }
+
+    fun reorderGoals(fromId: String, toId: String) {
+        viewModelScope.launch {
+            goalRepository.reorderGoals(fromId, toId)
+        }
+    }
+
     // Category Cap Actions
     fun createCategoryCap(categoryId: Long, name: String, limitMinor: Long) {
         viewModelScope.launch {
@@ -236,9 +256,27 @@ class InsightsViewModel(
         }
     }
 
+    fun togglePinCap(capId: String) {
+        viewModelScope.launch {
+            goalRepository.togglePinCap(capId)
+        }
+    }
+
     fun deleteCategoryCap(capId: String) {
         viewModelScope.launch {
             goalRepository.deleteCap(capId)
+        }
+    }
+
+    fun reorderCaps(fromIndex: Int, toIndex: Int) {
+        viewModelScope.launch {
+            goalRepository.reorderCaps(fromIndex, toIndex)
+        }
+    }
+
+    fun reorderCaps(fromId: String, toId: String) {
+        viewModelScope.launch {
+            goalRepository.reorderCaps(fromId, toId)
         }
     }
 
@@ -249,9 +287,70 @@ class InsightsViewModel(
         }
     }
 
+    fun resetQuitTracker(trackerId: String) {
+        viewModelScope.launch {
+            goalRepository.resetQuitTracker(trackerId)
+        }
+    }
+
+    fun togglePinQuit(trackerId: String) {
+        viewModelScope.launch {
+            goalRepository.togglePinQuit(trackerId)
+        }
+    }
+
     fun deleteQuitTracker(trackerId: String) {
         viewModelScope.launch {
             goalRepository.deleteQuitTracker(trackerId)
+        }
+    }
+
+    fun reorderQuitTrackers(fromIndex: Int, toIndex: Int) {
+        viewModelScope.launch {
+            goalRepository.reorderQuitTrackers(fromIndex, toIndex)
+        }
+    }
+
+    fun reorderQuitTrackers(fromId: String, toId: String) {
+        viewModelScope.launch {
+            goalRepository.reorderQuitTrackers(fromId, toId)
+        }
+    }
+
+    // Financial Habits (Money Pills)
+    fun createHabit(title: String, targetPillAmountMinor: Long) {
+        viewModelScope.launch {
+            goalRepository.addHabit(title, targetPillAmountMinor)
+        }
+    }
+
+    fun toggleHabitToday(habitId: String) {
+        viewModelScope.launch {
+            goalRepository.toggleHabitToday(habitId)
+        }
+    }
+
+    fun togglePinHabit(habitId: String) {
+        viewModelScope.launch {
+            goalRepository.togglePinHabit(habitId)
+        }
+    }
+
+    fun deleteHabit(habitId: String) {
+        viewModelScope.launch {
+            goalRepository.deleteHabit(habitId)
+        }
+    }
+
+    fun reorderHabits(fromIndex: Int, toIndex: Int) {
+        viewModelScope.launch {
+            goalRepository.reorderHabits(fromIndex, toIndex)
+        }
+    }
+
+    fun reorderHabits(fromId: String, toId: String) {
+        viewModelScope.launch {
+            goalRepository.reorderHabits(fromId, toId)
         }
     }
 

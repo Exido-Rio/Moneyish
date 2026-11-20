@@ -1,0 +1,1635 @@
+package com.aditya.moneyish.feature.control
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.aditya.moneyish.core.design.components.CategoryIcon
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.aditya.moneyish.R
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.aditya.moneyish.core.widget.WidgetUpdater
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.money.Money
+import com.aditya.moneyish.feature.insights.CategoryCap
+import com.aditya.moneyish.feature.insights.FinancialHabit
+import com.aditya.moneyish.feature.insights.InsightsViewModel
+import com.aditya.moneyish.feature.insights.QuitTracker
+import com.aditya.moneyish.feature.insights.SavingsGoal
+import org.koin.androidx.compose.koinViewModel
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+/**
+ * Phase 2 Interactive Control Pinboard:
+ * - 2-column or organic responsive layout of tearable paper notes.
+ * - Authentic paper details: torn jagged edge, ~5% procedural grain, ±1° tilt,
+ *   translucent top tape strip, ticket perforation stub, and folded corner when pinned.
+ * - Interactive Disciplines:
+ *   1. Savings Goal: Ring progress, amount, "DONE" stamp, quick "Add money" chips.
+ *   2. Category Cap: Speedometer meter, limit status, over-budget warning.
+ *   3. Quit Tracker: Days clean stamp, money saved, streak reset confirmation.
+ *   4. Financial Habit: Money pill tracker with one-tap daily completion.
+ * - Rearrange mode: Reorder notes with Move Up / Move Down controls.
+ * - Add/Edit via Apple-style Modal Bottom Sheet with 4 tabs.
+ * - Enforces max 3 pinned notes sync with Insights dashboard.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ControlScreen(
+    modifier: Modifier = Modifier,
+    onOpenGoals: () -> Unit = {},
+    onOpenCaps: () -> Unit = {},
+    onOpenQuit: () -> Unit = {},
+    onOpenHabits: () -> Unit = {},
+    viewModel: InsightsViewModel = koinViewModel(),
+) {
+    val context = LocalContext.current
+    val colors = MoneyishTheme.colors
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val currency = state.currency
+
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+
+    var isArrangeMode by remember { mutableStateOf(false) }
+    var creatingType by remember { mutableStateOf<String?>(null) }
+    var selectedGoalForAddMoney by remember { mutableStateOf<SavingsGoal?>(null) }
+    var quitToReset by remember { mutableStateOf<QuitTracker?>(null) }
+
+    var selectedGoalForDetail by remember { mutableStateOf<SavingsGoal?>(null) }
+    var selectedCapForDetail by remember { mutableStateOf<CategoryCap?>(null) }
+    var selectedQuitForDetail by remember { mutableStateOf<QuitTracker?>(null) }
+    var selectedHabitForDetail by remember { mutableStateOf<FinancialHabit?>(null) }
+    var activePillTab by remember { mutableStateOf<String?>(null) }
+
+    val pinnedCount = state.goals.count { it.isPinned } +
+        state.caps.count { it.isPinned } +
+        state.quitTrackers.count { it.isPinned } +
+        state.habits.count { it.isPinned }
+
+    // Section scroll indices
+    val goalsIndex = if (state.goals.isNotEmpty()) 1 else 0
+    val capsIndex = 1 + (if (state.goals.isNotEmpty()) 1 + state.goals.size else 0)
+    val habitsIndex = capsIndex + (if (state.caps.isNotEmpty()) 1 + state.caps.size else 0)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+        // 1. Top Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.surface),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_focus_target),
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                Column {
+                    Text(
+                        text = "Focus",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        text = if (pinnedCount > 0) "$pinnedCount active on board" else "0 active · Tap side pills to pin",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (pinnedCount > 0) colors.textSecondary else colors.textTertiary,
+                    )
+                }
+            }
+
+            // Action Button: Arrange Mode Toggle
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = if (isArrangeMode) colors.accent.copy(alpha = 0.2f) else colors.surface,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isArrangeMode) colors.accent else colors.surfaceHigh,
+                ),
+                modifier = Modifier.clickable { isArrangeMode = !isArrangeMode },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isArrangeMode) Icons.Rounded.Check else Icons.Rounded.SwapVert,
+                        contentDescription = "Arrange",
+                        tint = if (isArrangeMode) colors.accent else colors.textSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = if (isArrangeMode) "Done" else "Arrange",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isArrangeMode) colors.accent else colors.textSecondary,
+                    )
+                }
+            }
+        }
+
+        // 2. Main Notes Pinboard (Shows Pinned Controls)
+        val pinnedGoals = state.goals.filter { it.isPinned }
+        val pinnedCaps = state.caps.filter { it.isPinned }
+        val pinnedQuit = state.quitTrackers.filter { it.isPinned }
+        val pinnedHabits = state.habits.filter { it.isPinned }
+
+        val allPinnedEmpty = pinnedGoals.isEmpty() && pinnedCaps.isEmpty() &&
+            pinnedQuit.isEmpty() && pinnedHabits.isEmpty()
+
+        val hasAnyCreatedItems = state.goals.isNotEmpty() || state.caps.isNotEmpty() ||
+            state.quitTrackers.isNotEmpty() || state.habits.isNotEmpty()
+
+        if (allPinnedEmpty) {
+            FocusEmptyState(
+                hasAnyCreatedItems = hasAnyCreatedItems,
+                goals = state.goals,
+                caps = state.caps,
+                quitTrackers = state.quitTrackers,
+                onOpenGoal = { creatingType = "GOAL" },
+                onOpenCap = { creatingType = "CAP" },
+                onOpenQuit = { creatingType = "QUIT" },
+                onPinGoal = { viewModel.togglePinGoal(it) },
+                onPinCap = { viewModel.togglePinCap(it) },
+                onPinQuit = { viewModel.togglePinQuit(it) },
+            )
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                item {
+                    Spacer(Modifier.height(4.dp))
+                }
+
+                // A. Savings Goals (Pinned)
+                if (pinnedGoals.isNotEmpty()) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 6.dp, end = 6.dp, bottom = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "SAVINGS GOALS",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.tabGoals,
+                                letterSpacing = 1.sp,
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { creatingType = "GOAL" }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Add Goal", tint = colors.tabGoals, modifier = Modifier.size(14.dp))
+                                Text("Add", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.tabGoals)
+                            }
+                        }
+                    }
+                    itemsIndexed(pinnedGoals, key = { _, g -> "goal_${g.id}" }) { idx, goal ->
+                        GoalPaperCard(
+                            goal = goal,
+                            currency = currency,
+                            indexLabel = "${idx + 1}",
+                            onAddMoney = { amount ->
+                                viewModel.addMoneyToGoal(goal.id, amount)
+                            },
+                            onTogglePin = { viewModel.togglePinGoal(goal.id) },
+                            onDelete = { viewModel.togglePinGoal(goal.id) },
+                            onClick = { selectedGoalForDetail = goal },
+                            isArrangeMode = isArrangeMode,
+                            canMoveUp = idx > 0,
+                            canMoveDown = idx < pinnedGoals.lastIndex,
+                            onMoveUp = { viewModel.reorderGoals(goal.id, pinnedGoals[idx - 1].id) },
+                            onMoveDown = { viewModel.reorderGoals(goal.id, pinnedGoals[idx + 1].id) },
+                        )
+                    }
+                }
+
+                // B. Category Caps (Pinned)
+                if (pinnedCaps.isNotEmpty()) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "SPENDING CAPS",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.tabCaps,
+                                letterSpacing = 1.sp,
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { creatingType = "CAP" }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Add Cap", tint = colors.tabCaps, modifier = Modifier.size(14.dp))
+                                Text("Add", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.tabCaps)
+                            }
+                        }
+                    }
+                    itemsIndexed(pinnedCaps, key = { _, c -> "cap_${c.id}" }) { idx, cap ->
+                        CapPaperCard(
+                            cap = cap,
+                            currency = currency,
+                            indexLabel = "${idx + 1}",
+                            onTogglePin = { viewModel.togglePinCap(cap.id) },
+                            onDelete = { viewModel.togglePinCap(cap.id) },
+                            onClick = { selectedCapForDetail = cap },
+                            isArrangeMode = isArrangeMode,
+                            canMoveUp = idx > 0,
+                            canMoveDown = idx < pinnedCaps.lastIndex,
+                            onMoveUp = { viewModel.reorderCaps(cap.id, pinnedCaps[idx - 1].id) },
+                            onMoveDown = { viewModel.reorderCaps(cap.id, pinnedCaps[idx + 1].id) },
+                        )
+                    }
+                }
+
+                // C. Quit Trackers (Pinned)
+                if (pinnedQuit.isNotEmpty()) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "QUIT STREAKS",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.tabQuit,
+                                letterSpacing = 1.sp,
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { creatingType = "QUIT" }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Add Quit Habit", tint = colors.tabQuit, modifier = Modifier.size(14.dp))
+                                Text("Add", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.tabQuit)
+                            }
+                        }
+                    }
+                    itemsIndexed(pinnedQuit, key = { _, q -> "quit_${q.id}" }) { idx, tracker ->
+                        QuitPaperCard(
+                            tracker = tracker,
+                            currency = currency,
+                            indexLabel = "${idx + 1}",
+                            onResetStreak = { quitToReset = tracker },
+                            onTogglePin = { viewModel.togglePinQuit(tracker.id) },
+                            onDelete = { viewModel.togglePinQuit(tracker.id) },
+                            onClick = { selectedQuitForDetail = tracker },
+                            isArrangeMode = isArrangeMode,
+                            canMoveUp = idx > 0,
+                            canMoveDown = idx < pinnedQuit.lastIndex,
+                            onMoveUp = { viewModel.reorderQuitTrackers(tracker.id, pinnedQuit[idx - 1].id) },
+                            onMoveDown = { viewModel.reorderQuitTrackers(tracker.id, pinnedQuit[idx + 1].id) },
+                        )
+                    }
+                }
+
+                // D. Financial Habits (Pinned)
+                if (pinnedHabits.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "FINANCIAL HABITS & PILLS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFD4B982),
+                            letterSpacing = 1.sp,
+                            modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp),
+                        )
+                    }
+                    itemsIndexed(pinnedHabits, key = { _, h -> "habit_${h.id}" }) { idx, habit ->
+                        HabitPaperCard(
+                            habit = habit,
+                            currency = currency,
+                            indexLabel = "${idx + 1}",
+                            onToggleToday = { viewModel.toggleHabitToday(habit.id) },
+                            onTogglePin = { viewModel.togglePinHabit(habit.id) },
+                            onDelete = { viewModel.togglePinHabit(habit.id) },
+                            onClick = { selectedHabitForDetail = habit },
+                            isArrangeMode = isArrangeMode,
+                            canMoveUp = idx > 0,
+                            canMoveDown = idx < pinnedHabits.lastIndex,
+                            onMoveUp = { viewModel.reorderHabits(habit.id, pinnedHabits[idx - 1].id) },
+                            onMoveDown = { viewModel.reorderHabits(habit.id, pinnedHabits[idx + 1].id) },
+                        )
+                    }
+                }
+
+                // Clearance for floating navigation dock
+                item {
+                    Spacer(Modifier.height(120.dp))
+                }
+            }
+        }
+    }
+
+    // Dismiss active floating side pill card when tapping anywhere outside
+    if (activePillTab != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                ) {
+                    activePillTab = null
+                },
+        )
+    }
+
+    // 3 Floating Side Pills (on right edge, inspired by Reference Images 2 & 4 & media_1795165133158_f5f8f9ae.jpg)
+    ControlSidePills(
+        selectedTab = activePillTab,
+        onSelectTab = { activePillTab = it },
+        goals = state.goals,
+        caps = state.caps,
+        quitTrackers = state.quitTrackers,
+        currency = currency,
+        onAddGoal = { creatingType = "GOAL" },
+        onAddCap = { creatingType = "CAP" },
+        onAddQuit = { creatingType = "QUIT" },
+        onTogglePinGoal = { viewModel.togglePinGoal(it) },
+        onTogglePinCap = { viewModel.togglePinCap(it) },
+        onTogglePinQuit = { viewModel.togglePinQuit(it) },
+        onOpenGoalDetail = { selectedGoalForDetail = it },
+        onOpenCapDetail = { selectedCapForDetail = it },
+        onOpenQuitDetail = { selectedQuitForDetail = it },
+        onReorderGoal = { fromId, toId -> viewModel.reorderGoals(fromId, toId) },
+        onReorderCap = { fromId, toId -> viewModel.reorderCaps(fromId, toId) },
+        onReorderQuit = { fromId, toId -> viewModel.reorderQuitTrackers(fromId, toId) },
+        onScrollToSection = { section ->
+            coroutineScope.launch {
+                val targetIdx = when (section) {
+                    "GOALS" -> goalsIndex
+                    "CAPS" -> capsIndex
+                    else -> habitsIndex
+                }
+                listState.animateScrollToItem(targetIdx)
+            }
+        },
+        modifier = Modifier
+            .align(Alignment.CenterEnd)
+            .padding(bottom = 60.dp),
+    )
+}
+
+    // Modal Sheet 1: Create New Control Note
+    creatingType?.let { type ->
+        CreateControlBottomSheet(
+            currency = currency,
+            initialType = type,
+            availableCategories = state.availableCategories,
+            onDismiss = { creatingType = null },
+            onCreateGoal = { name, targetMinor, paceMinor, targetDate, haveMinor ->
+                viewModel.createGoal(name, targetMinor, paceMinor, targetDate, haveMinor)
+                WidgetUpdater.updateAll(context)
+                creatingType = null
+            },
+            onCreateCap = { categoryId, name, limitMinor ->
+                viewModel.createCategoryCap(categoryId, name, limitMinor)
+                WidgetUpdater.updateAll(context)
+                creatingType = null
+            },
+            onCreateQuit = { title, costMinor ->
+                viewModel.createQuitTracker(title, System.currentTimeMillis(), costMinor)
+                WidgetUpdater.updateAll(context)
+                creatingType = null
+            },
+        )
+    }
+
+    // Modal Sheet 2: Reset Quit Tracker Confirmation
+    quitToReset?.let { tracker ->
+        ModalBottomSheet(
+            onDismissRequest = { quitToReset = null },
+            containerColor = colors.surface,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = "Reset streak for \"${tracker.title}\"?",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                )
+                Text(
+                    text = "This will reset your ${tracker.daysClean}-day clean streak to 0. You can begin a new streak immediately.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    TextButton(
+                        onClick = { quitToReset = null },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) {
+                        Text("Cancel", color = colors.textSecondary)
+                    }
+                    Button(
+                        onClick = {
+                            viewModel.resetQuitTracker(tracker.id)
+                            WidgetUpdater.updateAll(context)
+                            quitToReset = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.spend),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) {
+                        Text("Reset Streak", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    // Detail Sheet 1: Savings Goal Details
+    selectedGoalForDetail?.let { target ->
+        val liveGoal = state.goals.find { it.id == target.id } ?: target
+        GoalDetailBottomSheet(
+            goal = liveGoal,
+            currency = currency,
+            onDismiss = { selectedGoalForDetail = null },
+            onTogglePin = { viewModel.togglePinGoal(liveGoal.id) },
+            onAddMoney = { amount -> viewModel.addMoneyToGoal(liveGoal.id, amount) },
+            onDelete = {
+                viewModel.deleteGoal(liveGoal.id)
+                selectedGoalForDetail = null
+            },
+        )
+    }
+
+    // Detail Sheet 2: Spending Cap Details
+    selectedCapForDetail?.let { target ->
+        val liveCap = state.caps.find { it.id == target.id } ?: target
+        CapDetailBottomSheet(
+            cap = liveCap,
+            currency = currency,
+            onDismiss = { selectedCapForDetail = null },
+            onTogglePin = { viewModel.togglePinCap(liveCap.id) },
+            onDelete = {
+                viewModel.deleteCategoryCap(liveCap.id)
+                selectedCapForDetail = null
+            },
+        )
+    }
+
+    // Detail Sheet 3: Quit Tracker Details
+    selectedQuitForDetail?.let { target ->
+        val liveQuit = state.quitTrackers.find { it.id == target.id } ?: target
+        QuitDetailBottomSheet(
+            tracker = liveQuit,
+            currency = currency,
+            onDismiss = { selectedQuitForDetail = null },
+            onTogglePin = { viewModel.togglePinQuit(liveQuit.id) },
+            onResetStreak = { quitToReset = liveQuit },
+            onDelete = {
+                viewModel.deleteQuitTracker(liveQuit.id)
+                selectedQuitForDetail = null
+            },
+        )
+    }
+
+    // Detail Sheet 4: Financial Habit Details
+    selectedHabitForDetail?.let { target ->
+        val liveHabit = state.habits.find { it.id == target.id } ?: target
+        HabitDetailBottomSheet(
+            habit = liveHabit,
+            currency = currency,
+            onDismiss = { selectedHabitForDetail = null },
+            onTogglePin = { viewModel.togglePinHabit(liveHabit.id) },
+            onToggleToday = { viewModel.toggleHabitToday(liveHabit.id) },
+            onDelete = {
+                viewModel.deleteHabit(liveHabit.id)
+                selectedHabitForDetail = null
+            },
+        )
+    }
+}
+
+/**
+ * Apple-style Modal Bottom Sheet with 3 discipline tabs:
+ * 1. Goal
+ * 2. Cap
+ * 3. Quit
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CreateControlBottomSheet(
+    currency: String,
+    initialType: String = "GOAL",
+    availableCategories: List<com.aditya.moneyish.core.database.CategoryEntity>,
+    onDismiss: () -> Unit,
+    onCreateGoal: (name: String, targetMinor: Long, paceMinor: Long, targetDate: String, haveMinor: Long) -> Unit,
+    onCreateCap: (categoryId: Long, name: String, limitMinor: Long) -> Unit,
+    onCreateQuit: (title: String, costMinor: Long) -> Unit,
+) {
+    val colors = MoneyishTheme.colors
+    val tabTitles = listOf("Goal", "Cap", "Quit")
+    var selectedTab by remember(initialType) {
+        mutableIntStateOf(
+            when (initialType) {
+                "CAP" -> 1
+                "QUIT" -> 2
+                else -> 0
+            }
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                text = "New Control Note",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = colors.textPrimary,
+            )
+
+            // Discipline Tabs (3 tabs: Goal, Cap, Quit)
+            TabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = colors.surfaceHigh,
+                contentColor = colors.textPrimary,
+                indicator = { tabPositions ->
+                    TabRowDefaults.SecondaryIndicator(
+                        Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                        color = when (selectedTab) {
+                            0 -> colors.tabGoals
+                            1 -> colors.tabCaps
+                            else -> colors.tabQuit
+                        },
+                    )
+                },
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)),
+            ) {
+                tabTitles.forEachIndexed { index, title ->
+                    Tab(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        text = {
+                            Text(
+                                text = title,
+                                fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selectedTab == index) colors.textPrimary else colors.textTertiary,
+                            )
+                        },
+                    )
+                }
+            }
+
+            when (selectedTab) {
+                0 -> GoalTabContent(currency = currency, onCreate = onCreateGoal)
+                1 -> CapTabContent(currency = currency, categories = availableCategories, onCreate = onCreateCap)
+                2 -> QuitTabContent(currency = currency, onCreate = onCreateQuit)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoalTabContent(
+    currency: String,
+    onCreate: (String, Long, Long, String, Long) -> Unit,
+) {
+    val colors = MoneyishTheme.colors
+    var name by remember { mutableStateOf("") }
+    var targetStr by remember { mutableStateOf("") }
+    var haveStr by remember { mutableStateOf("") }
+    var paceStr by remember { mutableStateOf("") }
+
+    val targetMinor = (targetStr.toLongOrNull() ?: 0L) * 100L
+    val haveMinor = (haveStr.toLongOrNull() ?: 0L) * 100L
+    val neededMinor = maxOf(0L, targetMinor - haveMinor)
+    val paceMinor = (paceStr.toLongOrNull() ?: 0L) * 100L
+    val isValid = name.isNotBlank() && targetMinor > 0L
+
+    val monthsNeeded = if (paceMinor > 0L && neededMinor > 0L) {
+        ((neededMinor.toDouble() / paceMinor.toDouble()).toInt()).coerceIn(1, 120)
+    } else 6
+
+    val targetDate = remember(monthsNeeded) {
+        LocalDate.now().plusMonths(monthsNeeded.toLong()).format(DateTimeFormatter.ofPattern("MMM yyyy"))
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // LIVE PREVIEW CARD (Image 4 & Image 6)
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = colors.surfaceHigh,
+            border = BorderStroke(1.dp, colors.tabGoals.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "NEW GOAL",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = colors.tabGoals,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (name.isNotBlank()) name else "Goal Name",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary,
+                    )
+                    if (targetMinor > 0L) {
+                        Text(
+                            text = "${Money.formatMinor(haveMinor, currency)} of ${Money.formatMinor(targetMinor, currency)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.tabGoals,
+                        )
+                    }
+                }
+
+                if (targetMinor > 0L) {
+                    val progressFraction = (haveMinor.toFloat() / targetMinor.toFloat()).coerceIn(0f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color.White.copy(alpha = 0.10f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progressFraction)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(colors.tabGoals),
+                        )
+                    }
+                }
+
+                Text(
+                    text = if (targetMinor > 0L && paceMinor > 0L) {
+                        "Arrive by $targetDate at ${Money.formatMinorCompact(paceMinor, currency)} a month ($monthsNeeded months)"
+                    } else if (targetMinor > 0L) {
+                        "Target: ${Money.formatMinor(targetMinor, currency)} · Deposit: ${Money.formatMinor(haveMinor, currency)}"
+                    } else {
+                        "Enter target cost, starting deposit & monthly pace"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("For (e.g. Phone, Trip, Emergency Fund)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colors.tabGoals,
+                focusedLabelColor = colors.tabGoals,
+            ),
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedTextField(
+                value = targetStr,
+                onValueChange = {
+                    targetStr = it.filter { ch -> ch.isDigit() }
+                    val t = (it.toLongOrNull() ?: 0L) * 100L
+                    val h = (haveStr.toLongOrNull() ?: 0L) * 100L
+                    val rem = maxOf(0L, t - h)
+                    if (rem > 0L && (paceStr.isBlank() || paceStr == "0")) {
+                        val autoPace = (rem / 6).coerceAtLeast(100_00L)
+                        paceStr = (autoPace / 100L).toString()
+                    }
+                },
+                label = { Text("Costs (Target ₹)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colors.tabGoals,
+                    focusedLabelColor = colors.tabGoals,
+                ),
+            )
+
+            OutlinedTextField(
+                value = haveStr,
+                onValueChange = {
+                    haveStr = it.filter { ch -> ch.isDigit() }
+                },
+                label = { Text("Have / Deposit (₹)") },
+                placeholder = { Text("0") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colors.tabGoals,
+                    focusedLabelColor = colors.tabGoals,
+                ),
+            )
+        }
+
+        // Stepper for Monthly Pace (Image 4 & 6)
+        Text(
+            text = "MONTHLY PACE",
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+            fontWeight = FontWeight.Bold,
+            color = colors.textTertiary,
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.surfaceHigh)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // [-] Stepper button
+            Surface(
+                shape = CircleShape,
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.surfaceHigh),
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        val cur = paceStr.toLongOrNull() ?: 500L
+                        val next = (cur - 250L).coerceAtLeast(100L)
+                        paceStr = next.toString()
+                    },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Remove, contentDescription = "Decrease pace", tint = colors.textPrimary)
+                }
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = if (paceMinor > 0L) "${Money.formatMinor(paceMinor, currency)} / mo" else "Set monthly pace",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.tabGoals,
+                )
+                Text(
+                    text = if (targetMinor > 0L && paceMinor > 0L) "$monthsNeeded months to target ($targetDate)" else "Adjust pace or choose chip",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textTertiary,
+                )
+            }
+
+            // [+] Stepper button
+            Surface(
+                shape = CircleShape,
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.surfaceHigh),
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        val cur = paceStr.toLongOrNull() ?: 0L
+                        val next = if (cur == 0L) 500L else cur + 250L
+                        paceStr = next.toString()
+                    },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Increase pace", tint = colors.textPrimary)
+                }
+            }
+        }
+
+        // Quick Pace Chips ("OTHER PACES")
+        Text(
+            text = "OTHER PACES",
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+            fontWeight = FontWeight.Bold,
+            color = colors.textTertiary,
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(3 to "3m", 6 to "6m", 12 to "12m", 24 to "24m").forEach { (m, label) ->
+                val isCurrent = monthsNeeded == m
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isCurrent) colors.tabGoals.copy(alpha = 0.25f) else colors.surfaceHigh,
+                    border = BorderStroke(1.dp, if (isCurrent) colors.tabGoals else colors.surfaceHigh),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            val rem = maxOf(0L, targetMinor - haveMinor)
+                            val calcPaceMinor = if (rem > 0) (rem / m) else (m * 500_00L)
+                            paceStr = (calcPaceMinor / 100L).coerceAtLeast(100L).toString()
+                        },
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isCurrent) colors.tabGoals else colors.textSecondary,
+                        )
+                    }
+                }
+            }
+        }
+
+        Button(
+            onClick = {
+                onCreate(name.trim(), targetMinor, paceMinor, targetDate, haveMinor)
+            },
+            enabled = isValid,
+            colors = ButtonDefaults.buttonColors(containerColor = colors.tabGoals),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+        ) {
+            Text(
+                text = if (paceMinor > 0L) "Save ${Money.formatMinorCompact(paceMinor, currency)} a month for it" else "Create Goal",
+                color = InkPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CapTabContent(
+    currency: String,
+    categories: List<com.aditya.moneyish.core.database.CategoryEntity>,
+    onCreate: (Long, String, Long) -> Unit,
+) {
+    val colors = MoneyishTheme.colors
+    var selectedCategory by remember { mutableStateOf(categories.firstOrNull()) }
+    var limitStr by remember { mutableStateOf("") }
+
+    val limitMinor = (limitStr.toLongOrNull() ?: 0L) * 100L
+    val isValid = selectedCategory != null && limitMinor > 0L
+
+    val today = LocalDate.now()
+    val daysInMonth = today.lengthOfMonth()
+    val dayOfMonth = today.dayOfMonth
+    val daysLeft = (daysInMonth - dayOfMonth + 1).coerceAtLeast(1)
+    val dailyAllowanceMinor = if (limitMinor > 0) (limitMinor / daysLeft) else 0L
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // LIVE PREVIEW CARD (directly from Image 2!)
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = colors.surfaceHigh,
+            border = BorderStroke(1.dp, colors.tabCaps.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "NEW CAP",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textTertiary,
+                )
+
+                Text(
+                    text = if (limitMinor > 0 && selectedCategory != null) {
+                        "No more than ${Money.formatMinorCompact(limitMinor, currency)} a month on ${selectedCategory?.name}"
+                    } else {
+                        "No more than ₹... a month on ${selectedCategory?.name ?: "category"}"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                )
+
+                Text(
+                    text = "THIS MONTH SO FAR",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textTertiary,
+                )
+
+                // Horizontal limit bar preview
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(Color.White.copy(alpha = 0.08f)),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = "₹0 of ${if (limitMinor > 0) Money.formatMinorCompact(limitMinor, currency) else "₹0"} this month",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    )
+                }
+
+                Text(
+                    text = if (limitMinor > 0) {
+                        "${Money.formatMinor(limitMinor, currency)} left · about ${Money.formatMinorCompact(dailyAllowanceMinor, currency)} a day until the month ends"
+                    } else {
+                        "Enter cap limit to calculate daily budget"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+
+        // WHICH CATEGORY (Image 2 style category selection chips)
+        if (categories.isNotEmpty()) {
+            Text(
+                text = "WHICH CATEGORY",
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+                fontWeight = FontWeight.Bold,
+                color = colors.textTertiary,
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                categories.forEach { cat ->
+                    val isSelected = selectedCategory?.id == cat.id
+                    val catColor = when (cat.name.lowercase()) {
+                        "housing", "rent" -> Color(0xFF90CDF4)
+                        "food", "dining" -> Color(0xFFFEB2B2)
+                        "transport", "travel" -> Color(0xFF9AE6B4)
+                        "lifestyle", "shopping" -> Color(0xFFD6BCFA)
+                        "health", "medical" -> Color(0xFFFBD38D)
+                        else -> colors.tabCaps
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .width(68.dp)
+                            .clickable { selectedCategory = cat },
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(catColor.copy(alpha = if (isSelected) 0.35f else 0.15f))
+                                .then(
+                                    if (isSelected) Modifier.border(2.dp, catColor, RoundedCornerShape(16.dp))
+                                    else Modifier,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CategoryIcon(
+                                categoryId = cat.id,
+                                tint = if (isSelected) catColor else colors.textSecondary,
+                                iconKey = cat.icon,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+
+                        Text(
+                            text = cat.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isSelected) colors.textPrimary else colors.textTertiary,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Amount input field
+        OutlinedTextField(
+            value = limitStr,
+            onValueChange = { limitStr = it.filter { ch -> ch.isDigit() } },
+            label = { Text("Monthly Cap Limit (₹)") },
+            placeholder = { Text("e.g. 5000") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colors.tabCaps,
+                focusedLabelColor = colors.tabCaps,
+            ),
+        )
+
+        // Add cap button (Image 2 style)
+        Button(
+            onClick = {
+                val cat = selectedCategory ?: return@Button
+                onCreate(cat.id, cat.name, limitMinor)
+            },
+            enabled = isValid,
+            colors = ButtonDefaults.buttonColors(containerColor = colors.tabCaps),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+        ) {
+            Text(
+                text = "Add cap",
+                color = InkPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuitTabContent(
+    currency: String,
+    onCreate: (String, Long) -> Unit,
+) {
+    val colors = MoneyishTheme.colors
+    var title by remember { mutableStateOf("") }
+    var costStr by remember { mutableStateOf("") }
+
+    val costMinor = (costStr.toLongOrNull() ?: 0L) * 100L
+    val isValid = title.isNotBlank() && costMinor > 0L
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // LIVE PREVIEW CARD (Image 3 style)
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = colors.surfaceHigh,
+            border = BorderStroke(1.dp, colors.tabQuit.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "NEW QUIT TRACKER",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = colors.tabQuit,
+                )
+
+                Text(
+                    text = if (title.isNotBlank()) title else "Habit to quit",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                )
+
+                Text(
+                    text = if (costMinor > 0L) {
+                        "You'll save ${Money.formatMinorCompact(costMinor * 30L, currency)} each month by quitting this"
+                    } else {
+                        "Enter habit name & avoided daily cost"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("Habit to Quit (e.g., Cigarettes, Food Delivery)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colors.tabQuit,
+                focusedLabelColor = colors.tabQuit,
+            ),
+        )
+
+        OutlinedTextField(
+            value = costStr,
+            onValueChange = { costStr = it.filter { ch -> ch.isDigit() } },
+            label = { Text("Estimated Daily Cost Avoided (₹)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colors.tabQuit,
+                focusedLabelColor = colors.tabQuit,
+            ),
+        )
+
+        Button(
+            onClick = {
+                onCreate(title.trim(), costMinor)
+            },
+            enabled = isValid,
+            colors = ButtonDefaults.buttonColors(containerColor = colors.tabQuit),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+        ) {
+            Text(
+                text = "Create Quit Tracker",
+                color = InkPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+/**
+ * Duolingo + Apple-inspired empty state for the Focus pinboard.
+ * Designed with behavioral economics & reassuring psychology:
+ * - Clear hero messaging that focus equals freedom, not restriction.
+ * - Generous 52.dp end padding so it NEVER collides with the right-side drawer pills.
+ * - 3 vertical action cards for 1-tap onboarding when nothing is created yet.
+ * - 1-tap "Pin to board" cards when items are already saved in the database but unpinned.
+ */
+@Composable
+private fun FocusEmptyState(
+    hasAnyCreatedItems: Boolean,
+    goals: List<SavingsGoal>,
+    caps: List<CategoryCap>,
+    quitTrackers: List<QuitTracker>,
+    onOpenGoal: () -> Unit,
+    onOpenCap: () -> Unit,
+    onOpenQuit: () -> Unit,
+    onPinGoal: (String) -> Unit,
+    onPinCap: (String) -> Unit,
+    onPinQuit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MoneyishTheme.colors
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 52.dp, top = 16.dp, bottom = 96.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // Reassuring Hero Banner
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = colors.surface.copy(alpha = 0.85f),
+                border = BorderStroke(1.dp, Color(0xFF262531)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = if (!hasAnyCreatedItems) "Design your daily focus" else "Your board is clear",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        text = if (!hasAnyCreatedItems) {
+                            "Small daily disciplines compound into massive freedom. Choose your daily anchors below:"
+                        } else {
+                            "Your anchors are resting safely in the side drawer. Tap any pill on the right, or quick-pin an active target below:"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textTertiary,
+                        lineHeight = 18.sp,
+                    )
+                }
+            }
+
+            if (!hasAnyCreatedItems) {
+                // 3 Vertical Apple/Duolingo Action Bento Cards (No horizontal overflow!)
+                // Card 1: 🎯 Goal
+                FocusActionBentoCard(
+                    icon = "🎯",
+                    title = "Dream Savings Goal",
+                    subtitle = "Turn distant wishes into automated reality · Set monthly pace",
+                    badgeText = "+ Goal",
+                    accentColor = colors.tabGoals,
+                    onClick = onOpenGoal,
+                )
+
+                // Card 2: 🛡️ Cap
+                FocusActionBentoCard(
+                    icon = "🛡️",
+                    title = "Spending Shield",
+                    subtitle = "Keep dining out or shopping safely bounded within limits",
+                    badgeText = "+ Cap",
+                    accentColor = colors.tabCaps,
+                    onClick = onOpenCap,
+                )
+
+                // Card 3: 🔥 Quit Streak
+                FocusActionBentoCard(
+                    icon = "🔥",
+                    title = "Daily Clean Streak",
+                    subtitle = "Break an expensive habit & watch avoided money stack up",
+                    badgeText = "+ Quit",
+                    accentColor = colors.tabQuit,
+                    onClick = onOpenQuit,
+                )
+            } else {
+                // Quick Pin section for existing items
+                val unpinnedGoals = goals.filter { !it.isPinned }
+                val unpinnedCaps = caps.filter { !it.isPinned }
+                val unpinnedQuit = quitTrackers.filter { !it.isPinned }
+
+                if (unpinnedGoals.isNotEmpty()) {
+                    unpinnedGoals.forEach { goal ->
+                        QuickPinRow(
+                            icon = "🎯",
+                            title = goal.name,
+                            subtitle = "Target ₹${goal.targetAmountMinor / 100}",
+                            accentColor = colors.tabGoals,
+                            onPin = { onPinGoal(goal.id) },
+                        )
+                    }
+                }
+
+                if (unpinnedCaps.isNotEmpty()) {
+                    unpinnedCaps.forEach { cap ->
+                        QuickPinRow(
+                            icon = "🛡️",
+                            title = "${cap.categoryName} Cap",
+                            subtitle = "Limit ₹${cap.limitMinor / 100}",
+                            accentColor = colors.tabCaps,
+                            onPin = { onPinCap(cap.id) },
+                        )
+                    }
+                }
+
+                if (unpinnedQuit.isNotEmpty()) {
+                    unpinnedQuit.forEach { quit ->
+                        QuickPinRow(
+                            icon = "🔥",
+                            title = quit.title,
+                            subtitle = "${quit.daysClean}d clean streak",
+                            accentColor = colors.tabQuit,
+                            onPin = { onPinQuit(quit.id) },
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                // Quick Create buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.surfaceHigh,
+                        border = BorderStroke(1.dp, Color(0xFF2E2D3B)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onOpenGoal() },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Text("+ New Goal", color = colors.tabGoals, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.surfaceHigh,
+                        border = BorderStroke(1.dp, Color(0xFF2E2D3B)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onOpenCap() },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Text("+ New Cap", color = colors.tabCaps, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.surfaceHigh,
+                        border = BorderStroke(1.dp, Color(0xFF2E2D3B)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onOpenQuit() },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Text("+ New Quit", color = colors.tabQuit, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusActionBentoCard(
+    icon: String,
+    title: String,
+    subtitle: String,
+    badgeText: String,
+    accentColor: Color,
+    onClick: () -> Unit,
+) {
+    val colors = MoneyishTheme.colors
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = icon, fontSize = 20.sp)
+            }
+
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                    fontSize = 14.sp,
+                )
+                Text(
+                    text = subtitle,
+                    color = colors.textTertiary,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = accentColor,
+            ) {
+                Text(
+                    text = badgeText,
+                    color = InkPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickPinRow(
+    icon: String,
+    title: String,
+    subtitle: String,
+    accentColor: Color,
+    onPin: () -> Unit,
+) {
+    val colors = MoneyishTheme.colors
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, Color(0xFF262531)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(icon, fontSize = 16.sp)
+                Column {
+                    Text(
+                        text = title,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary,
+                        fontSize = 13.5.sp,
+                    )
+                    Text(
+                        text = subtitle,
+                        color = colors.textTertiary,
+                        fontSize = 11.5.sp,
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = accentColor.copy(alpha = 0.18f),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                modifier = Modifier.clickable { onPin() },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PushPin,
+                        contentDescription = "Pin",
+                        tint = accentColor,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text(
+                        text = "Pin to board",
+                        color = accentColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+

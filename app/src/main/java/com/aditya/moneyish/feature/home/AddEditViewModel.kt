@@ -269,7 +269,7 @@ class AddEditViewModel(
         )
     }
 
-    fun save(overrideType: TransactionType? = null, onSaved: () -> Unit) {
+    fun save(overrideType: TransactionType? = null, onSaved: (Long) -> Unit = {}) {
         val state = _uiState.value
         val amount = state.amountMinor
         if (amount == null || amount <= 0L) return
@@ -286,7 +286,7 @@ class AddEditViewModel(
                 state.selectedDateTime.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
             }
 
-            transactionRepository.save(
+            val savedId = transactionRepository.save(
                 TransactionEntity(
                     id = state.editingId ?: 0,
                     type = finalType.name,
@@ -300,7 +300,7 @@ class AddEditViewModel(
                     updatedAt = now,
                 ),
             )
-            onSaved()
+            onSaved(savedId)
         }
     }
 

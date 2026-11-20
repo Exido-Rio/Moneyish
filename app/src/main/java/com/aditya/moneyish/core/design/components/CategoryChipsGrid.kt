@@ -1,6 +1,9 @@
 package com.aditya.moneyish.core.design.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +23,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,8 +46,11 @@ data class CategoryGridItem(
 
 /**
  * Strict 2-Column Category Grid matching the Pulsa Apple-style layout.
- * Capped at 2 rows (max 4 slots). If items > 4, the 4th slot is "+N More".
- * Symmetrical 50/50 split where an odd 3rd or 1st pill stays half-width on the left.
+ * Capped at 2 rows by default (max 4 slots).
+ * When items > 4:
+ * - Slot 4 is "+N More ›"
+ * - Tapping "+N More ›" expands the grid inline with a smooth spring animation to show all categories
+ * - Shows a "Show less ‹" pill to collapse back to 2 rows
  */
 @Composable
 fun CategoryChipsGrid(
@@ -53,64 +62,117 @@ fun CategoryChipsGrid(
 ) {
     if (items.isEmpty()) return
 
-    val hasOverflow = items.size > 4
-    val displayItems = if (hasOverflow) items.take(3) else items.take(4)
-    val overflowCount = if (hasOverflow) items.size - 3 else 0
+    var isExpanded by remember { mutableStateOf(false) }
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Row 1
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            CategoryPill(
-                item = displayItems[0],
-                isSelected = selectedCategoryId == displayItems[0].categoryId,
-                onClick = { onCategoryClick?.invoke(displayItems[0].categoryId) },
-                modifier = Modifier.weight(1f),
-            )
-            if (displayItems.size >= 2) {
-                CategoryPill(
-                    item = displayItems[1],
-                    isSelected = selectedCategoryId == displayItems[1].categoryId,
-                    onClick = { onCategoryClick?.invoke(displayItems[1].categoryId) },
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
-            }
-        }
+        if (!isExpanded) {
+            val hasOverflow = items.size > 4
+            val displayItems = if (hasOverflow) items.take(3) else items.take(4)
+            val overflowCount = if (hasOverflow) items.size - 3 else 0
 
-        // Row 2 (if items >= 3 or overflow)
-        if (displayItems.size >= 3 || hasOverflow) {
+            // Row 1
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CategoryPill(
-                    item = displayItems[2],
-                    isSelected = selectedCategoryId == displayItems[2].categoryId,
-                    onClick = { onCategoryClick?.invoke(displayItems[2].categoryId) },
+                    item = displayItems[0],
+                    isSelected = selectedCategoryId == displayItems[0].categoryId,
+                    onClick = { onCategoryClick?.invoke(displayItems[0].categoryId) },
                     modifier = Modifier.weight(1f),
                 )
-                if (hasOverflow) {
-                    MorePill(
-                        count = overflowCount,
-                        onClick = { onMoreClick?.invoke() },
-                        modifier = Modifier.weight(1f),
-                    )
-                } else if (displayItems.size >= 4) {
+                if (displayItems.size >= 2) {
                     CategoryPill(
-                        item = displayItems[3],
-                        isSelected = selectedCategoryId == displayItems[3].categoryId,
-                        onClick = { onCategoryClick?.invoke(displayItems[3].categoryId) },
+                        item = displayItems[1],
+                        isSelected = selectedCategoryId == displayItems[1].categoryId,
+                        onClick = { onCategoryClick?.invoke(displayItems[1].categoryId) },
                         modifier = Modifier.weight(1f),
                     )
                 } else {
-                    // Odd 3rd pill stays half-width on the left, never stretching full-width
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+
+            // Row 2 (if items >= 3 or overflow)
+            if (displayItems.size >= 3 || hasOverflow) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CategoryPill(
+                        item = displayItems[2],
+                        isSelected = selectedCategoryId == displayItems[2].categoryId,
+                        onClick = { onCategoryClick?.invoke(displayItems[2].categoryId) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (hasOverflow) {
+                        MorePill(
+                            count = overflowCount,
+                            onClick = {
+                                isExpanded = true
+                                onMoreClick?.invoke()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else if (displayItems.size >= 4) {
+                        CategoryPill(
+                            item = displayItems[3],
+                            isSelected = selectedCategoryId == displayItems[3].categoryId,
+                            onClick = { onCategoryClick?.invoke(displayItems[3].categoryId) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        // Odd 3rd pill stays half-width on the left, never stretching full-width
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        } else {
+            // Expanded state: render all categories in rows of 2
+            val chunked = items.chunked(2)
+            chunked.forEachIndexed { _, rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CategoryPill(
+                        item = rowItems[0],
+                        isSelected = selectedCategoryId == rowItems[0].categoryId,
+                        onClick = { onCategoryClick?.invoke(rowItems[0].categoryId) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (rowItems.size == 2) {
+                        CategoryPill(
+                            item = rowItems[1],
+                            isSelected = selectedCategoryId == rowItems[1].categoryId,
+                            onClick = { onCategoryClick?.invoke(rowItems[1].categoryId) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        // Odd last item: place "Show less" in the 2nd slot!
+                        LessPill(
+                            onClick = { isExpanded = false },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            // If even number of items, add a row for "Show less"
+            if (items.size % 2 == 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LessPill(
+                        onClick = { isExpanded = false },
+                        modifier = Modifier.weight(1f),
+                    )
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
@@ -206,6 +268,35 @@ private fun MorePill(
         ) {
             Text(
                 text = "+$count More ›",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFFABA4D0),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.5.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LessPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF161522),
+        modifier = modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .border(1.dp, Color(0xFF262438), RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "Show less ‹",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFFABA4D0),
                 fontWeight = FontWeight.SemiBold,

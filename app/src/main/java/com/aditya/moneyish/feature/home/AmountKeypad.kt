@@ -111,10 +111,19 @@ private val KeycapsDateFormat = DateTimeFormatter.ofPattern("d MMM", Money.DISPL
 @Composable
 fun AmountKeypad(
     onDismiss: () -> Unit,
+    onSaved: (Long) -> Unit = {},
+    prefillNote: String? = null,
     viewModel: AddEditViewModel = org.koin.androidx.compose.koinViewModel(),
 ) {
     val colors = MoneyishTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(prefillNote) {
+        if (!prefillNote.isNullOrBlank()) {
+            viewModel.onNoteChange(prefillNote)
+        }
+    }
+
     val categories by remember(state.type) { viewModel.categoriesFor(state.type) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val messages by remember(state.type) { viewModel.messagesFor(state.type) }
@@ -176,7 +185,10 @@ fun AmountKeypad(
         fireConfetti(saveType == TransactionType.INCOME)
         scope.launch {
             launch { exitTranslate.animateTo(direction * 1800f, tween(260, easing = FastOutSlowInEasing)) }
-            viewModel.save(overrideType = saveType, onSaved = onDismiss)
+            viewModel.save(overrideType = saveType) { savedId ->
+                onSaved(savedId)
+                onDismiss()
+            }
         }
     }
 

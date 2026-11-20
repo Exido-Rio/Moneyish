@@ -11,8 +11,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MonthlyBudgetEntity::class,
         AppSettingEntity::class,
         RecurringBillEntity::class,
+        PinnedItemEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class MoneyishDatabase : RoomDatabase() {
@@ -21,6 +22,7 @@ abstract class MoneyishDatabase : RoomDatabase() {
     abstract fun budgetDao(): BudgetDao
     abstract fun settingsDao(): SettingsDao
     abstract fun recurringBillDao(): RecurringBillDao
+    abstract fun pinnedItemDao(): PinnedItemDao
 
     companion object {
         const val NAME = "moneyish.db"
@@ -115,7 +117,22 @@ abstract class MoneyishDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        /**
+         * v4 → v5: pinned_items(type, refId, position) table for Phase 2 Insights pinned strip.
+         */
+        private val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `pinned_items` (" +
+                        "`type` TEXT NOT NULL, " +
+                        "`refId` TEXT NOT NULL, " +
+                        "`position` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`type`, `refId`))",
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
     }
 }
 

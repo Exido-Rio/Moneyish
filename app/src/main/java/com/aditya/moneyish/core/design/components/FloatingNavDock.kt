@@ -1,8 +1,14 @@
 package com.aditya.moneyish.core.design.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -16,8 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -25,19 +31,43 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.aditya.moneyish.R
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.aditya.moneyish.core.design.MoneyishTheme
 
+// Constant indices for the 5-page order: Control (0) · Calendar (1) · Home (2) · Insights (3) · Settings (4)
+const val NAV_PAGE_CONTROL = 0
+const val NAV_PAGE_CALENDAR = 1
+const val NAV_PAGE_HOME = 2
+const val NAV_PAGE_INSIGHTS = 3
+const val NAV_PAGE_SETTINGS = 4
+
+/**
+ * Apple-style Floating Navigation Bar:
+ * - One floating pill with five slots matching page order: Control · Calendar · [+] · Insights · Settings
+ * - Center slot is [+] where Home sits in the page order. Home has no tab icon.
+ * - When on Home, the 4 surrounding icons are dim and [+] is the resting state.
+ * - Tapping the currently active tab icon navigates Home.
+ * - [+] opens the Add sheet over the current page from every page.
+ * - TalkBack announcements: "Control, tab 1 of 4", "Calendar, tab 2 of 4", etc.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FloatingNavDock(
     currentPage: Int,
     onSelectPage: (Int) -> Unit,
     onOpenAdd: () -> Unit,
-    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongPressAdd: (() -> Unit)? = null,
 ) {
     val colors = MoneyishTheme.colors
 
@@ -51,7 +81,7 @@ fun FloatingNavDock(
         Surface(
             shape = RoundedCornerShape(34.dp),
             color = colors.surface.copy(alpha = 0.94f),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF262531)),
+            border = BorderStroke(1.dp, Color(0xFF262531)),
             modifier = Modifier.shadow(16.dp, RoundedCornerShape(34.dp), spotColor = Color.Black),
         ) {
             Row(
@@ -59,52 +89,84 @@ fun FloatingNavDock(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                // 1. Home (page 1)
+                // Slot 0: Focus (Tab 1 of 4)
                 DockItem(
-                    icon = Icons.Rounded.Home,
-                    isSelected = currentPage == 1,
-                    onClick = { onSelectPage(1) },
+                    icon = ImageVector.vectorResource(R.drawable.ic_focus_target),
+                    label = "Focus, tab 1 of 4",
+                    isSelected = currentPage == NAV_PAGE_CONTROL,
+                    onClick = {
+                        if (currentPage == NAV_PAGE_CONTROL) {
+                            onSelectPage(NAV_PAGE_HOME)
+                        } else {
+                            onSelectPage(NAV_PAGE_CONTROL)
+                        }
+                    },
                 )
 
-                // 2. Activity (page 0)
+                // Slot 1: Calendar (Tab 2 of 4)
                 DockItem(
                     icon = Icons.Rounded.CalendarMonth,
-                    isSelected = currentPage == 0,
-                    onClick = { onSelectPage(0) },
+                    label = "Calendar, tab 2 of 4",
+                    isSelected = currentPage == NAV_PAGE_CALENDAR,
+                    onClick = {
+                        if (currentPage == NAV_PAGE_CALENDAR) {
+                            onSelectPage(NAV_PAGE_HOME)
+                        } else {
+                            onSelectPage(NAV_PAGE_CALENDAR)
+                        }
+                    },
                 )
 
-                // 3. Center (+) Action FAB
+                // Slot 2: Center [+] Action FAB (Resting state on Home)
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 6.dp)
                         .size(48.dp)
                         .clip(CircleShape)
                         .background(colors.income)
-                        .clickable(onClick = onOpenAdd),
+                        .combinedClickable(
+                            onClick = onOpenAdd,
+                            onLongClick = onLongPressAdd,
+                        )
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "Add spend"
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
-                        contentDescription = "Add Transaction",
+                        contentDescription = null,
                         tint = Color(0xFF07190F),
                         modifier = Modifier.size(26.dp),
                     )
                 }
 
-                // 4. Insights (page 2)
+                // Slot 3: Insights (Tab 3 of 4)
                 DockItem(
                     icon = Icons.Rounded.BarChart,
-                    isSelected = currentPage == 2,
-                    onClick = { onSelectPage(2) },
+                    label = "Insights, tab 3 of 4",
+                    isSelected = currentPage == NAV_PAGE_INSIGHTS,
+                    onClick = {
+                        if (currentPage == NAV_PAGE_INSIGHTS) {
+                            onSelectPage(NAV_PAGE_HOME)
+                        } else {
+                            onSelectPage(NAV_PAGE_INSIGHTS)
+                        }
+                    },
                 )
 
-                // 5. Settings (page 3)
+                // Slot 4: Settings (Tab 4 of 4)
                 DockItem(
                     icon = Icons.Rounded.Settings,
-                    isSelected = currentPage == 3,
+                    label = "Settings, tab 4 of 4",
+                    isSelected = currentPage == NAV_PAGE_SETTINGS,
                     onClick = {
-                        onSelectPage(3)
-                        onOpenSettings()
+                        if (currentPage == NAV_PAGE_SETTINGS) {
+                            onSelectPage(NAV_PAGE_HOME)
+                        } else {
+                            onSelectPage(NAV_PAGE_SETTINGS)
+                        }
                     },
                 )
             }
@@ -115,23 +177,32 @@ fun FloatingNavDock(
 @Composable
 private fun DockItem(
     icon: ImageVector,
+    label: String,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyishTheme.colors
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 1.10f else 1.0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "dockScale",
+    )
     val tint by animateColorAsState(
         targetValue = if (isSelected) colors.income else colors.textTertiary,
-        label = "dockIconTint",
+        label = "dockTint",
     )
-    val bg = if (isSelected) colors.surfaceHigh else Color.Transparent
 
     Box(
         modifier = modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(bg)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .scale(scale)
+            .semantics {
+                role = Role.Tab
+                contentDescription = label
+            },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -143,3 +214,26 @@ private fun DockItem(
     }
 }
 
+@androidx.compose.ui.tooling.preview.Preview(name = "Nav Dock - On Home (Resting +)", showBackground = true, backgroundColor = 0xFF08080B)
+@Composable
+private fun FloatingNavDockHomePreview() {
+    MoneyishTheme {
+        FloatingNavDock(
+            currentPage = NAV_PAGE_HOME,
+            onSelectPage = {},
+            onOpenAdd = {},
+        )
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(name = "Nav Dock - On Calendar", showBackground = true, backgroundColor = 0xFF08080B)
+@Composable
+private fun FloatingNavDockCalendarPreview() {
+    MoneyishTheme {
+        FloatingNavDock(
+            currentPage = NAV_PAGE_CALENDAR,
+            onSelectPage = {},
+            onOpenAdd = {},
+        )
+    }
+}

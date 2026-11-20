@@ -82,7 +82,7 @@ data class HomeUiState(
  * spend. (Called "Balance" for v1; renamed Net Worth when accounts exist.)
  */
 class HomeViewModel(
-    transactionRepository: TransactionRepository,
+    private val transactionRepository: TransactionRepository,
     categoryRepository: CategoryRepository,
     private val budgetRepository: BudgetRepository,
     settingsRepository: SettingsRepository,
@@ -147,6 +147,13 @@ class HomeViewModel(
     fun setBudget(monthKey: String, amountMinor: Long, currencyCode: String, onDone: () -> Unit = {}) {
         viewModelScope.launch {
             budgetRepository.setBudget(monthKey, amountMinor, currencyCode)
+            onDone()
+        }
+    }
+
+    fun deleteTransaction(id: Long, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            transactionRepository.delete(id)
             onDone()
         }
     }

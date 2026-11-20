@@ -2,7 +2,6 @@ package com.aditya.moneyish.core.design.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,73 +25,86 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aditya.moneyish.core.design.MoneyishTheme
 
 /**
- * Sleek Purple Summary Card matching the Pulsa Apple-style dark gradient.
- * Features:
- * - Smooth dark purple-to-indigo gradient with top-light sheen border
- * - Compact vertical padding (12dp)
- * - Green shield icon + "SAFE TO SPEND TODAY" + "19 days left" badge
- * - Daily safe amount row
- * - Slim 4dp horizontal progress bar
- * - Bottom row: "₹519 spent today" on left, "Tap to log spend >" on right
+ * Apple-style Safe-to-Spend Hero Card:
+ * - Neutral glass container with subtle status tint (Green on pace, Amber over today, Coral over budget)
+ * - Clear visual hierarchy: One prominent hero number + one supporting projection line
+ * - Slim progress bar tracking start-of-day allowance consumption
+ * - Tapping anywhere on the card routes to Activity (today's transactions)
+ * - "+" is the sole spending entry point (no clutter like "Tap to log spend ›")
  */
 @Composable
 fun SafeSpendHeroCard(
     safeTodayText: String,
+    supportingText: String = "",
     daysLeftText: String,
-    spentTodayText: String,
     spentFraction: Float,
-    isZeroOrNegative: Boolean = false,
+    isOverToday: Boolean = false,
+    isOverMonthBudget: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
     val colors = MoneyishTheme.colors
 
-    val barColor = when {
-        isZeroOrNegative -> colors.spend
-        spentFraction >= 0.85f -> colors.travel
-        else -> colors.income
+    val statusColor = when {
+        isOverMonthBudget -> colors.spend // Coral
+        isOverToday -> colors.travel      // Amber
+        else -> colors.income             // Emerald Green
     }
 
-    val purpleBorder = BorderStroke(
+    val glassBorder = BorderStroke(
         width = 1.dp,
         brush = Brush.verticalGradient(
             colors = listOf(
-                Color(0x559370F0),
-                Color(0x159370F0),
+                statusColor.copy(alpha = 0.35f),
+                statusColor.copy(alpha = 0.10f),
             ),
         ),
     )
+
+    val a11yDesc = if (isOverToday) {
+        "Safe to spend today: $safeTodayText. $supportingText. $daysLeftText."
+    } else {
+        "Safe to spend today: $safeTodayText. $supportingText. $daysLeftText."
+    }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .clickable { onClick?.invoke() },
+            .clickable(onClick = { onClick?.invoke() })
+            .semantics {
+                role = Role.Button
+                contentDescription = a11yDesc
+            },
         shape = RoundedCornerShape(20.dp),
-        color = Color(0xFF16122C),
-        border = purpleBorder,
+        color = colors.surface.copy(alpha = 0.90f),
+        border = glassBorder,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    Brush.linearGradient(
+                    Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF251A46),
-                            Color(0xFF151028),
+                            statusColor.copy(alpha = 0.08f),
+                            Color(0xFF101014),
                         ),
                     ),
                 )
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Header Row: Green shield icon + Label + Days Left capsule
+            // Header Row: Shield icon + Label + Days Left pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -106,13 +118,13 @@ fun SafeSpendHeroCard(
                         modifier = Modifier
                             .size(24.dp)
                             .clip(CircleShape)
-                            .background(Color(0x2210B981)),
+                            .background(statusColor.copy(alpha = 0.18f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Shield,
                             contentDescription = null,
-                            tint = Color(0xFF34D399),
+                            tint = statusColor,
                             modifier = Modifier.size(14.dp),
                         )
                     }
@@ -120,7 +132,7 @@ fun SafeSpendHeroCard(
                     Text(
                         text = "SAFE TO SPEND TODAY",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFC7BCED),
+                        color = colors.textSecondary,
                         letterSpacing = 1.1.sp,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.5.sp,
@@ -129,13 +141,13 @@ fun SafeSpendHeroCard(
 
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = Color(0x33392A62),
-                    border = BorderStroke(0.5.dp, Color(0x44634B9C)),
+                    color = colors.surfaceHigh,
+                    border = BorderStroke(0.5.dp, Color(0xFF2A2A34)),
                 ) {
                     Text(
                         text = daysLeftText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFC8BAF2),
+                        color = colors.textSecondary,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -143,7 +155,7 @@ fun SafeSpendHeroCard(
                 }
             }
 
-            // Daily Safe Amount Row
+            // Daily Safe Amount (Hero Number)
             Row(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -152,14 +164,14 @@ fun SafeSpendHeroCard(
                     text = safeTodayText,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = if (isZeroOrNegative) colors.spend else Color(0xFFF7F6FC),
-                    fontSize = 24.sp,
+                    color = if (isOverToday || isOverMonthBudget) statusColor else colors.textPrimary,
+                    fontSize = 26.sp,
                     letterSpacing = (-0.5).sp,
                 )
                 Text(
-                    text = "safe today",
+                    text = if (isOverToday) "over limit" else "safe today",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFAFA2DC),
+                    color = colors.textTertiary,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(bottom = 2.dp),
                 )
@@ -171,49 +183,27 @@ fun SafeSpendHeroCard(
                     .fillMaxWidth()
                     .height(4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(Color(0xFF2C224E)),
+                    .background(colors.surfaceHigh),
             ) {
-                val fillRatio = if (isZeroOrNegative) 1f else spentFraction.coerceIn(0f, 1f)
+                val fillRatio = if (isOverToday || isOverMonthBudget) 1f else spentFraction.coerceIn(0f, 1f)
                 if (fillRatio > 0f) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(fillRatio)
                             .height(4.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(barColor),
+                            .background(statusColor),
                     )
                 }
             }
 
-            // Bottom status row: "₹519 spent today" on left, "Tap to log spend >" on right
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = spentTodayText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFAFA2DC),
-                    fontSize = 11.5.sp,
-                )
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onClick?.invoke() }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Tap to log spend ›",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFD4C8FA),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
+            // Supporting Line (Single clear projection, e.g. "≈ ₹348/day for the rest of the month")
+            Text(
+                text = supportingText,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                fontSize = 12.sp,
+            )
         }
     }
 }

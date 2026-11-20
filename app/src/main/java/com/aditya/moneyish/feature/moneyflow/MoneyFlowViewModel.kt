@@ -1,5 +1,6 @@
 package com.aditya.moneyish.feature.moneyflow
 
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aditya.moneyish.core.data.CategoryRepository
@@ -148,8 +149,8 @@ class MoneyFlowViewModel(
             ),
         )
 
-        // Column 1: Category groups
-        val expensesByCategory = expenses.groupBy { it.categoryId }
+        // Column 1: Category groups (limit to top 5 categories + overflow group if needed)
+        val allExpensesByCategory = expenses.groupBy { it.categoryId }
             .mapNotNull { (catId, txs) ->
                 val cat = catMap[catId]
                 val sumMinor = txs.sumOf { it.amountMinor }
@@ -161,10 +162,28 @@ class MoneyFlowViewModel(
             }
             .sortedByDescending { it.third }
 
-        expensesByCategory.forEach { (cat, catTxs, catAmount) ->
-            val catIdStr = "cat_${cat?.id ?: 0L}"
+        val maxCatNodes = 5
+        val displayCategories: List<Triple<CategoryEntity?, List<TransactionEntity>, Float>>
+        val overflowCategoryAmount: Float
+
+        if (allExpensesByCategory.size > maxCatNodes) {
+            displayCategories = allExpensesByCategory.take(maxCatNodes - 1)
+            val overflowList = allExpensesByCategory.drop(maxCatNodes - 1)
+            overflowCategoryAmount = overflowList.sumOf { it.third.toDouble() }.toFloat()
+        } else {
+            displayCategories = allExpensesByCategory
+            overflowCategoryAmount = 0f
+        }
+
+        val categoryNodeMap = mutableMapOf<Long, String>()
+
+        displayCategories.forEach { (cat, _, catAmount) ->
+            val catId = cat?.id ?: 0L
+            val catIdStr = "cat_$catId"
             val catName = cat?.name ?: "Other"
             val catColor = CategoryColors.tileColor(cat?.id ?: 0L, cat?.icon, cat?.name)
+
+            categoryNodeMap[catId] = catIdStr
 
             nodes.add(
                 FlowNode(
@@ -183,54 +202,106 @@ class MoneyFlowViewModel(
                     value = catAmount,
                 ),
             )
+        }
 
-            // Column 2: Individual Destinations
-            val dests = catTxs.groupBy { it.note?.trim()?.ifEmpty { null } ?: catName }
-                .map { (label, txList) ->
-                    label to (txList.sumOf { it.amountMinor } / 100.0).toFloat()
-                }
-                .sortedByDescending { it.second }
+        // Add overflow category node if there were more than maxCatNodes categories
+        val overflowCatIdStr = "cat_other_group"
+        if (overflowCategoryAmount > 0f) {
+            val otherColor = Color(0xFF64748B)
+            nodes.add(
+                FlowNode(
+                    id = overflowCatIdStr,
+                    label = "Other Categories",
+                    amount = overflowCategoryAmount,
+                    column = 1,
+                    color = otherColor,
+                ),
+            )
+            links.add(
+                FlowLink(
+                    sourceId = "src_income",
+                    targetId = overflowCatIdStr,
+                    value = overflowCategoryAmount,
+                ),
+            )
+        }
 
-            dests.take(4).forEachIndexed { index, (destLabel, destAmount) ->
-                val destId = "dest_${cat?.id}_$index"
-                nodes.add(
-                    FlowNode(
-                        id = destId,
-                        label = destLabel,
-                        amount = destAmount,
-                        column = 2,
-                        color = catColor,
-                    ),
-                )
+        // Column 2: Top 5 Spends across all expenses + 1 consolidated "+ Other Expenses" node
+        val sortedTransactions = expenses.sortedByDescending { it.amountMinor }
+        val topSpends = sortedTransactions.take(5)
+
+        // Track how much of each category has been routed to top spends
+        val categoryUsedAmount = mutableMapOf<String, Float>()
+
+        topSpends.forEachIndexed { index, tx ->
+            val cat = catMap[tx.categoryId]
+            val catName = cat?.name ?: "Other"
+            val catNodeId = categoryNodeMap[tx.categoryId] ?: overflowCatIdStr
+            val catColor = if (cat != null) CategoryColors.tileColor(cat.id, cat.icon, cat.name) else Color(0xFF64748B)
+
+            val destAmount = (tx.amountMinor / 100.0).toFloat()
+            val destLabel = cleanPayeeLabel(tx.note, catName)
+            val destId = "dest_top_$index"
+
+            nodes.add(
+                FlowNode(
+                    id = destId,
+                    label = destLabel,
+                    amount = destAmount,
+                    column = 2,
+                    color = catColor,
+                ),
+            )
+
+            links.add(
+                FlowLink(
+                    sourceId = catNodeId,
+                    targetId = destId,
+                    value = destAmount,
+                ),
+            )
+
+            categoryUsedAmount[catNodeId] = (categoryUsedAmount[catNodeId] ?: 0f) + destAmount
+        }
+
+        // For each category, compute any remainder not covered by the top 5 spends
+        val otherCategoryRemainders = mutableMapOf<String, Float>()
+        displayCategories.forEach { (cat, _, catAmount) ->
+            val catNodeId = categoryNodeMap[cat?.id ?: 0L] ?: overflowCatIdStr
+            val used = categoryUsedAmount[catNodeId] ?: 0f
+            val rem = (catAmount - used).coerceAtLeast(0f)
+            if (rem > 0.01f) {
+                otherCategoryRemainders[catNodeId] = rem
+            }
+        }
+        if (overflowCategoryAmount > 0f) {
+            val used = categoryUsedAmount[overflowCatIdStr] ?: 0f
+            val rem = (overflowCategoryAmount - used).coerceAtLeast(0f)
+            if (rem > 0.01f) {
+                otherCategoryRemainders[overflowCatIdStr] = rem
+            }
+        }
+
+        val totalOtherRemaining = otherCategoryRemainders.values.sum()
+        if (totalOtherRemaining > 0.01f) {
+            val otherDestId = "dest_other_spends"
+            nodes.add(
+                FlowNode(
+                    id = otherDestId,
+                    label = "+ Other Spends",
+                    amount = totalOtherRemaining,
+                    column = 2,
+                    color = Color(0xFF64748B),
+                ),
+            )
+            otherCategoryRemainders.forEach { (sourceCatId, remAmount) ->
                 links.add(
                     FlowLink(
-                        sourceId = catIdStr,
-                        targetId = destId,
-                        value = destAmount,
+                        sourceId = sourceCatId,
+                        targetId = otherDestId,
+                        value = remAmount,
                     ),
                 )
-            }
-            if (dests.size > 4) {
-                val remAmount = dests.drop(4).sumOf { it.second.toDouble() }.toFloat()
-                if (remAmount > 0f) {
-                    val remId = "dest_${cat?.id}_rem"
-                    nodes.add(
-                        FlowNode(
-                            id = remId,
-                            label = "+ Other $catName",
-                            amount = remAmount,
-                            column = 2,
-                            color = catColor,
-                        ),
-                    )
-                    links.add(
-                        FlowLink(
-                            sourceId = catIdStr,
-                            targetId = remId,
-                            value = remAmount,
-                        ),
-                    )
-                }
             }
         }
 
@@ -245,6 +316,32 @@ class MoneyFlowViewModel(
             useSampleData = false,
             selectedNodeId = selectedNodeId,
         )
+    }
+
+    private fun cleanPayeeLabel(rawNote: String?, fallback: String): String {
+        val note = rawNote?.trim() ?: return fallback
+        if (note.isEmpty()) return fallback
+
+        var cleaned = note
+        val prefixes = listOf(
+            "[Possible duplicate]",
+            "Amount Debited to",
+            "Amount Debited",
+            "Paid to",
+            "Sent to",
+            "UPI/",
+            "UPI-",
+            "Transfer to",
+        )
+        for (prefix in prefixes) {
+            if (cleaned.startsWith(prefix, ignoreCase = true)) {
+                cleaned = cleaned.substring(prefix.length).trim()
+            }
+        }
+        cleaned = cleaned.trimStart('-', ':', '/', ' ', ',').trim()
+        if (cleaned.isEmpty()) return fallback
+
+        return if (cleaned.length > 20) cleaned.take(18).trimEnd() + "…" else cleaned
     }
 
     fun togglePercentageMode() {

@@ -33,16 +33,20 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +66,7 @@ import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.core.notifications.MoneyishNotifier
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RemindersScreen(
     viewModel: SettingsViewModel,
@@ -545,8 +550,11 @@ fun RemindersScreen(
                                     color = colors.spend,
                                 )
                                 Spacer(Modifier.height(4.dp))
+                                val leftPreview = state.budgetMinor?.let {
+                                    Money.formatMinorCompact(it, state.homeCurrency)
+                                } ?: "₹0"
                                 Text(
-                                    text = if (state.hideAmountsWidgets) "••••" else "₹2,520",
+                                    text = if (state.hideAmountsWidgets) "••••" else leftPreview,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.textPrimary,
@@ -561,13 +569,13 @@ fun RemindersScreen(
                         ) {
                             Column(Modifier.padding(14.dp)) {
                                 Text(
-                                    text = "SPENT",
+                                    text = "TODAY",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.accent,
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = if (state.hideAmountsWidgets) "••••" else "₹2,480",
+                                    text = if (state.hideAmountsWidgets) "••••" else "₹0",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.textPrimary,
@@ -593,44 +601,93 @@ fun RemindersScreen(
     }
 
     if (showAddBillDialog) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showAddBillDialog = false },
-            title = {
+            containerColor = colors.surface,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Text(
-                    text = "Add recurring bill",
+                    text = "Add Recurring Bill",
+                    style = MaterialTheme.typography.titleLarge,
                     color = colors.textPrimary,
-                    style = MaterialTheme.typography.titleMedium,
                 )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = newBillTitle,
-                        onValueChange = { newBillTitle = it },
-                        label = { Text("Bill title (e.g. WiFi, Recharge, Rent)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = newBillAmount,
-                        onValueChange = { newBillAmount = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("Amount (${state.homeCurrency})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = newBillDay,
-                        onValueChange = { newBillDay = it.filter { c -> c.isDigit() }.take(2) },
-                        label = { Text("Due day of month (1 - 31)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Track regular dues like rent, electricity, and subscriptions",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textTertiary,
+                )
+
+                Spacer(Modifier.height(20.dp))
+
+                // Suggestion chips
+                val suggestions = listOf("Rent", "WiFi", "Electricity", "Mobile", "OTT")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    suggestions.forEach { suggestion ->
+                        val isSelected = newBillTitle == suggestion
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) colors.income.copy(alpha = 0.2f) else colors.surfaceHigh,
+                            modifier = Modifier.clickable { newBillTitle = suggestion },
+                        ) {
+                            Text(
+                                text = suggestion,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) colors.income else colors.textPrimary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
                 }
-            },
-            confirmButton = {
-                TextButton(
+
+                Spacer(Modifier.height(16.dp))
+
+                OutlinedTextField(
+                    value = newBillTitle,
+                    onValueChange = { newBillTitle = it },
+                    label = { Text("Bill title (e.g. WiFi, Recharge, Rent)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = newBillAmount,
+                    onValueChange = { newBillAmount = it.filter { c -> c.isDigit() || c == '.' } },
+                    label = { Text("Amount (${state.homeCurrency})") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = newBillDay,
+                    onValueChange = { newBillDay = it.filter { c -> c.isDigit() }.take(2) },
+                    label = { Text("Due day of month (1 - 31)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                )
+
+                Spacer(Modifier.height(24.dp))
+
+                Button(
                     onClick = {
                         val title = newBillTitle.trim()
                         val minor = Money.parseToMinor(newBillAmount, state.homeCurrency) ?: 0L
@@ -647,16 +704,23 @@ fun RemindersScreen(
                             showAddBillDialog = false
                         }
                     },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.ctaCream,
+                        contentColor = colors.onCtaCream,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
                 ) {
-                    Text("Save bill", color = colors.income, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Save Bill",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddBillDialog = false }) {
-                    Text("Cancel", color = colors.textTertiary)
-                }
-            },
-            containerColor = colors.surface,
-        )
+
+                Spacer(Modifier.height(8.dp))
+            }
+        }
     }
 }

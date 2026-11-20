@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -555,43 +554,61 @@ fun BankAppsCaptureScreen(
         )
     }
 
-    // Account Selection Dialog
+    // Account Selection Sheet (Apple-style, no popup dialog)
     if (showAccountDialog) {
         val accounts = listOf("Bank", "Cash", "Credit Card", "Savings")
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showAccountDialog = false },
-            title = { Text("Payments go to", color = colors.textPrimary) },
-            text = {
+            containerColor = colors.surface,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .navigationBarsPadding(),
+            ) {
+                Text(
+                    text = "Payments Go To",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary,
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     accounts.forEach { acc ->
-                        Surface(
+                        val isSelected = acc == state.defaultCaptureAccount
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isSelected) colors.surfaceHigh else Color.Transparent)
                                 .clickable {
                                     viewModel.setDefaultCaptureAccount(acc)
                                     showAccountDialog = false
-                                },
-                            color = if (acc == state.defaultCaptureAccount) colors.income.copy(alpha = 0.15f) else colors.surfaceHigh,
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
                                 text = acc,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (acc == state.defaultCaptureAccount) colors.income else colors.textPrimary,
-                                modifier = Modifier.padding(14.dp),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary,
                             )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Selected",
+                                    tint = colors.income,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
                 }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showAccountDialog = false }) {
-                    Text("Close", color = colors.textSecondary)
-                }
-            },
-            containerColor = colors.surface,
-        )
+                Spacer(Modifier.height(16.dp))
+            }
+        }
     }
 }
 

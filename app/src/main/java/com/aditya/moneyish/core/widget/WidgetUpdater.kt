@@ -9,6 +9,7 @@ import android.widget.RemoteViews
 import com.aditya.moneyish.MainActivity
 import com.aditya.moneyish.R
 import com.aditya.moneyish.core.data.BudgetRepository
+import com.aditya.moneyish.core.data.GoalRepository
 import com.aditya.moneyish.core.data.RecurringBillRepository
 import com.aditya.moneyish.core.data.SettingsRepository
 import com.aditya.moneyish.core.data.TransactionRepository
@@ -30,18 +31,32 @@ object WidgetUpdater : KoinComponent {
     private val budgetRepository: BudgetRepository by inject()
     private val settingsRepository: SettingsRepository by inject()
     private val recurringBillRepository: RecurringBillRepository by inject()
+    private val goalRepository: GoalRepository by inject()
 
     fun updateAll(context: Context) {
         val appWidgetManager = AppWidgetManager.getInstance(context) ?: return
         val safeSpendComponent = ComponentName(context, SafeSpendWidgetProvider::class.java)
         val monthOverviewComponent = ComponentName(context, MonthOverviewWidgetProvider::class.java)
+        val focusCombinedComponent = ComponentName(context, FocusCombinedWidgetProvider::class.java)
+        val quitStreakComponent = ComponentName(context, QuitStreakWidgetProvider::class.java)
 
         val safeSpendIds = appWidgetManager.getAppWidgetIds(safeSpendComponent)
         val monthOverviewIds = appWidgetManager.getAppWidgetIds(monthOverviewComponent)
+        val focusCombinedIds = appWidgetManager.getAppWidgetIds(focusCombinedComponent)
+        val quitStreakIds = appWidgetManager.getAppWidgetIds(quitStreakComponent)
 
-        if (safeSpendIds.isNotEmpty() || monthOverviewIds.isNotEmpty()) {
+        if (safeSpendIds.isNotEmpty() || monthOverviewIds.isNotEmpty() ||
+            focusCombinedIds.isNotEmpty() || quitStreakIds.isNotEmpty()
+        ) {
             CoroutineScope(Dispatchers.IO).launch {
-                updateWidgets(context, appWidgetManager, safeSpendIds, monthOverviewIds)
+                updateWidgets(
+                    context = context,
+                    appWidgetManager = appWidgetManager,
+                    safeSpendIds = safeSpendIds,
+                    monthOverviewIds = monthOverviewIds,
+                    focusCombinedIds = focusCombinedIds,
+                    quitStreakIds = quitStreakIds,
+                )
             }
         }
     }
@@ -51,6 +66,8 @@ object WidgetUpdater : KoinComponent {
         appWidgetManager: AppWidgetManager,
         safeSpendIds: IntArray,
         monthOverviewIds: IntArray,
+        focusCombinedIds: IntArray = intArrayOf(),
+        quitStreakIds: IntArray = intArrayOf(),
     ) {
         try {
             val today = LocalDate.now()
@@ -160,6 +177,114 @@ object WidgetUpdater : KoinComponent {
                     }
                 }
                 for (id in monthOverviewIds) {
+                    appWidgetManager.updateAppWidget(id, views)
+                }
+            }
+
+            // Focus Intent (opens the Focus screen on tab 0)
+            val focusIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("target_page", 0)
+            }
+            val focusPendingIntent = PendingIntent.getActivity(
+                context,
+                101,
+                focusIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+
+            // Fetch Focus Anchors: Goals, Caps, Quit Trackers
+            val goals = goalRepository.observeGoals().first()
+            val caps = goalRepository.observeCaps().first()
+            val quitTrackers = goalRepository.observeQuitTrackers().first()
+
+            val primaryGoal = goals.firstOrNull { it.isPinned } ?: goals.firstOrNull()
+            val primaryCap = caps.firstOrNull { it.isPinned } ?: caps.firstOrNull()
+            val primaryQuit = quitTrackers.firstOrNull { it.isPinned } ?: quitTrackers.firstOrNull()
+
+            val liveCapSpent = if (primaryCap != null) {
+                val categories = transactionRepository.observeCategoryTotals(monthRange.first, monthRange.second).first()
+                categories.firstOrNull { it.categoryId == primaryCap.categoryId }?.totalMinor
+                    ?: categories.firstOrNull { it.categoryName.equals(primaryCap.categoryName, ignoreCase = true) }?.totalMinor
+                    ?: 0L
+            } else 0L
+
+            val totalActiveAnchors = listOfNotNull(primaryGoal, primaryCap, primaryQuit).size
+
+            // 3. Update Focus Combined Widgets (4x2, 3-in-1 Daily Momentum)
+            if (focusCombinedIds.isNotEmpty()) {
+                val views = RemoteViews(context.packageName, R.layout.widget_focus_combined).apply {
+                    setOnClickPendingIntent(R.id.widget_root, focusPendingIntent)
+                    setTextViewText(R.id.widget_focus_status, "$totalActiveAnchors ACTIVE")
+
+                    if (primaryGoal != null) {
+                        setTextViewText(R.id.widget_goal_title, primaryGoal.name)
+                        setTextViewText(
+                            R.id.widget_goal_amount,
+                            if (hideAmounts) "••••" else "${Money.formatMinorCompact(primaryGoal.savedAmountMinor, homeCurrency)} of ${Money.formatMinorCompact(primaryGoal.targetAmountMinor, homeCurrency)}",
+                        )
+                        setTextViewText(R.id.widget_goal_sub, "${primaryGoal.progressPercent}% • On track")
+                    } else {
+                        setTextViewText(R.id.widget_goal_title, "+ Add Goal")
+                        setTextViewText(R.id.widget_goal_amount, "Tap to set dream")
+                        setTextViewText(R.id.widget_goal_sub, "Anchor savings")
+                    }
+
+                    if (primaryCap != null) {
+                        val leftPaise = primaryCap.limitMinor - liveCapSpent
+                        val isSafe = leftPaise >= 0
+                        setTextViewText(R.id.widget_cap_title, primaryCap.categoryName)
+                        setTextViewText(
+                            R.id.widget_cap_amount,
+                            if (hideAmounts) "••••" else if (isSafe) "${Money.formatMinorCompact(leftPaise, homeCurrency)} left" else "${Money.formatMinorCompact(-leftPaise, homeCurrency)} over",
+                        )
+                        setTextViewText(
+                            R.id.widget_cap_sub,
+                            if (isSafe) "Shield intact 🛡️" else "Limit broken ⚠️",
+                        )
+                    } else {
+                        setTextViewText(R.id.widget_cap_title, "+ Add Shield")
+                        setTextViewText(R.id.widget_cap_amount, "Tap to cap spend")
+                        setTextViewText(R.id.widget_cap_sub, "Guard money")
+                    }
+
+                    if (primaryQuit != null) {
+                        setTextViewText(R.id.widget_quit_days, "🔥 ${primaryQuit.daysClean}d")
+                        setTextViewText(R.id.widget_quit_title, primaryQuit.title)
+                        setTextViewText(
+                            R.id.widget_quit_saved,
+                            if (hideAmounts) "••••" else "${Money.formatMinorCompact(primaryQuit.savedAmountMinor, homeCurrency)} kept",
+                        )
+                    } else {
+                        setTextViewText(R.id.widget_quit_days, "🔥 0d")
+                        setTextViewText(R.id.widget_quit_title, "+ Add Quit")
+                        setTextViewText(R.id.widget_quit_saved, "Start streak")
+                    }
+                }
+                for (id in focusCombinedIds) {
+                    appWidgetManager.updateAppWidget(id, views)
+                }
+            }
+
+            // 4. Update Duolingo-style Quit Streak Flame Widgets (2x2)
+            if (quitStreakIds.isNotEmpty()) {
+                val views = RemoteViews(context.packageName, R.layout.widget_quit_streak).apply {
+                    setOnClickPendingIntent(R.id.widget_root, focusPendingIntent)
+
+                    if (primaryQuit != null) {
+                        setTextViewText(R.id.widget_quit_badge, "🔥 ACTIVE")
+                        setTextViewText(R.id.widget_quit_days_count, "${primaryQuit.daysClean}")
+                        setTextViewText(R.id.widget_quit_habit_name, primaryQuit.title)
+                        val savedText = if (hideAmounts) "•••• kept" else "${Money.formatMinorCompact(primaryQuit.savedAmountMinor, homeCurrency)} kept"
+                        setTextViewText(R.id.widget_quit_motivation, "$savedText • Keep flame lit!")
+                    } else {
+                        setTextViewText(R.id.widget_quit_badge, "START")
+                        setTextViewText(R.id.widget_quit_days_count, "0")
+                        setTextViewText(R.id.widget_quit_habit_name, "No habit yet")
+                        setTextViewText(R.id.widget_quit_motivation, "Tap to ignite clean streak")
+                    }
+                }
+                for (id in quitStreakIds) {
                     appWidgetManager.updateAppWidget(id, views)
                 }
             }

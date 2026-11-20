@@ -49,12 +49,13 @@ val appModule = module {
     single<BudgetDao> { get<MoneyishDatabase>().budgetDao() }
     single<SettingsDao> { get<MoneyishDatabase>().settingsDao() }
     single<com.aditya.moneyish.core.database.RecurringBillDao> { get<MoneyishDatabase>().recurringBillDao() }
+    single<com.aditya.moneyish.core.database.PinnedItemDao> { get<MoneyishDatabase>().pinnedItemDao() }
 
     single { TransactionRepository(get()) }
     single { CategoryRepository(get()) }
     single { BudgetRepository(get()) }
     single { SettingsRepository(get()) }
-    single { com.aditya.moneyish.core.data.GoalRepository(get()) }
+    single { com.aditya.moneyish.core.data.GoalRepository(get(), get()) }
     single { com.aditya.moneyish.core.data.RecurringBillRepository(get(), get()) }
     single { BackupManager(get()) }
 

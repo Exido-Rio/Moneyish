@@ -67,6 +67,7 @@ import com.aditya.moneyish.core.design.components.SafeSpendHeroCard
 import com.aditya.moneyish.core.design.components.SplitBentoCard
 import com.aditya.moneyish.core.design.components.TransactionRow
 import com.aditya.moneyish.core.money.Money
+import com.aditya.moneyish.core.money.SafeToSpendCalculator
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -226,10 +227,35 @@ fun HomeScreenV2Content(
 
     val overAmount = if (isOverBudget && left != null) -left else 0L
 
-    val dailyAllowance = if (state.daysLeftInMonth > 0 && (left ?: 0L) > 0L) (left!! / state.daysLeftInMonth) else 0L
-    val safeToday = (dailyAllowance - state.spentTodayMinor).coerceAtLeast(0L)
-    val isSafeZero = safeToday <= 0L && state.budgetMinor != null
-    val spentFractionToday = if (dailyAllowance > 0) (state.spentTodayMinor.toFloat() / dailyAllowance) else 0f
+    val safeSpendResult = remember(left, state.spentTodayMinor, state.daysLeftInMonth, budget) {
+        SafeToSpendCalculator.calculate(
+            leftPaise = left,
+            spentTodayPaise = state.spentTodayMinor,
+            daysLeftInMonth = state.daysLeftInMonth,
+            budgetPaise = budget,
+        )
+    }
+
+    val safeTodayText = if (safeSpendResult.isOverToday) {
+        Money.formatMinorCompact(0L, state.homeCurrency)
+    } else {
+        Money.formatMinorCompact(safeSpendResult.safeTodayPaise, state.homeCurrency)
+    }
+
+    val supportingText = if (!safeSpendResult.hasBudget) {
+        "Set a monthly budget to unlock daily pace"
+    } else if (safeSpendResult.isOverToday) {
+        val overText = Money.formatMinorCompact(safeSpendResult.overTodayPaise, state.homeCurrency)
+        val tomorrowText = Money.formatMinorCompact(safeSpendResult.tomorrowDailyPaise, state.homeCurrency)
+        "$overText over today · ≈ $tomorrowText/day from tomorrow"
+    } else {
+        val dailyText = Money.formatMinorCompact(safeSpendResult.safeTodayPaise, state.homeCurrency)
+        "≈ $dailyText/day for the rest of the month"
+    }
+
+    val spentFractionToday = if (safeSpendResult.allowancePaise > 0L) {
+        (state.spentTodayMinor.toFloat() / safeSpendResult.allowancePaise.toFloat()).coerceIn(0f, 1f)
+    } else 0f
 
     var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
 
@@ -376,7 +402,7 @@ fun HomeScreenV2Content(
                 )
             }
 
-            // 3. Capped 2-Column Category Grid with interactive tick highlight
+            // 3. Capped 2-Column Category Grid with interactive tick highlight & inline expansion
             if (categoryGridItems.isNotEmpty()) {
                 CategoryChipsGrid(
                     items = categoryGridItems,
@@ -384,18 +410,18 @@ fun HomeScreenV2Content(
                     onCategoryClick = { clickedId ->
                         selectedCategoryId = if (selectedCategoryId == clickedId) null else clickedId
                     },
-                    onMoreClick = onNavigateToActivity,
                 )
             }
 
-            // 4. Sleek Purple Summary Card
+            // 4. Safe-to-Spend Hero Card
             SafeSpendHeroCard(
-                safeTodayText = Money.formatMinorCompact(safeToday, state.homeCurrency),
+                safeTodayText = safeTodayText,
+                supportingText = supportingText,
                 daysLeftText = "${state.daysLeftInMonth} days left",
-                spentTodayText = "${Money.formatMinorCompact(state.spentTodayMinor, state.homeCurrency)} spent today",
                 spentFraction = spentFractionToday,
-                isZeroOrNegative = isSafeZero,
-                onClick = onOpenKeypad,
+                isOverToday = safeSpendResult.isOverToday,
+                isOverMonthBudget = isOverBudget,
+                onClick = onNavigateToActivity,
             )
 
             // 5. Compact Split Bento Metrics
@@ -415,8 +441,8 @@ fun HomeScreenV2Content(
                     val bill = state.upcomingBill
                     val daysText = when (state.upcomingBillDaysLeft) {
                         0 -> "due today"
-                        1 -> "due tomorrow"
-                        else -> "in ${state.upcomingBillDaysLeft} days"
+                        1 -> "due in 1 day"
+                        else -> "due in ${state.upcomingBillDaysLeft} days"
                     }
                     SplitBentoCard(
                         tag = "NEXT BILL",
@@ -671,5 +697,13 @@ fun EmptyStatePreview() {
 fun LargeFontAccessibilityPreview() {
     MoneyishTheme {
         HomeScreenV2Content(state = mockState(budget = 7_000_00L, spent = 2_800_00L))
+    }
+}
+
+@Preview(name = "6. Extreme Values", showBackground = true, backgroundColor = 0xFF08080A)
+@Composable
+fun ExtremeValuesPreview() {
+    MoneyishTheme {
+        HomeScreenV2Content(state = mockState(budget = 300_000_00L, spent = 149_784_00L))
     }
 }

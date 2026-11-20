@@ -15,7 +15,7 @@ data class SavingsGoal(
     val savedAmountMinor: Long = 0L,
     val monthlyPaceMinor: Long = 0L,
     val targetDateMonthYear: String = "Jan 2027",
-    val isPinned: Boolean = true,
+    val isPinned: Boolean = false,
 ) {
     val progressPercent: Int
         get() = if (targetAmountMinor > 0) {
@@ -56,7 +56,7 @@ data class CategoryCap(
     val categoryName: String = "Food",
     val limitMinor: Long = 5_000_00L,
     val spentMinor: Long = 0L,
-    val isPinned: Boolean = true,
+    val isPinned: Boolean = false,
 )
 
 @Serializable
@@ -65,7 +65,7 @@ data class QuitTracker(
     val title: String,
     val startDateMillis: Long = System.currentTimeMillis(),
     val dailyCostMinor: Long = 100_00L,
-    val isPinned: Boolean = true,
+    val isPinned: Boolean = false,
 ) {
     val daysClean: Int
         get() {
@@ -75,4 +75,18 @@ data class QuitTracker(
 
     val savedAmountMinor: Long
         get() = (daysClean.toLong() * dailyCostMinor)
+}
+
+@Serializable
+data class FinancialHabit(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val targetPillAmountMinor: Long = 0L,
+    val lastCompletedDateEpochDay: Long = -1L,
+    val streakDays: Int = 0,
+    val isPinned: Boolean = false,
+) {
+    fun isCompletedToday(todayEpochDay: Long = java.time.LocalDate.now().toEpochDay()): Boolean {
+        return lastCompletedDateEpochDay == todayEpochDay
+    }
 }

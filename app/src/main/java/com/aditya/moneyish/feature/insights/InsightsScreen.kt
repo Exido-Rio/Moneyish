@@ -39,6 +39,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ElevatedButton
@@ -122,7 +126,7 @@ fun InsightsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 44.dp) // Leave room on the right for the side tabs
+                .padding(horizontal = 16.dp)
                 .padding(top = 10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -158,325 +162,16 @@ fun InsightsScreen(
                 currency = currency,
             )
 
-            // 3. Pinned Sticky Note Card (Folded Corner Post-It)
-            if (state.isNotePinned) {
-                when (state.pinnedTab) {
-                    InsightsTabType.GOALS -> {
-                        val goalsList = state.goals
-                        PinnedNoteCard(
-                            backgroundColor = colors.tabGoals,
-                            title = "GOALS · PINNED",
-                            onUnpin = { viewModel.toggleNotePinned() },
-                            content = {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    if (goalsList.isEmpty()) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(
-                                                text = "No savings goals created yet",
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF2E2640),
-                                            )
-                                            Text(
-                                                text = "Track your savings progress with visual milestones",
-                                                fontSize = 12.sp,
-                                                color = Color(0xFF4C4263),
-                                            )
-                                        }
-                                    } else {
-                                        goalsList.forEach { goal ->
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .clickable { selectedGoalForSheet = goal }
-                                                    .padding(vertical = 3.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    modifier = Modifier.weight(1f),
-                                                ) {
-                                                    Text("=", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E2640))
-                                                    Text(
-                                                        text = goal.name,
-                                                        fontSize = 14.5.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = Color(0xFF2E2640),
-                                                    )
-                                                }
-
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                ) {
-                                                    Text(
-                                                        text = "${Money.formatMinorCompact(goal.savedAmountMinor, currency)} of ${Money.formatMinorCompact(goal.targetAmountMinor, currency)}",
-                                                        fontSize = 13.5.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = Color(0xFF2E2640),
-                                                    )
-                                                    IconButton(
-                                                        onClick = { viewModel.deleteGoal(goal.id) },
-                                                        modifier = Modifier.size(20.dp),
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Close,
-                                                            contentDescription = "Delete",
-                                                            tint = Color(0xFF4C4263),
-                                                            modifier = Modifier.size(14.dp),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable { showCreateGoalDialog = true }
-                                            .padding(vertical = 3.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Text("+ Add goal", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E2640))
-                                    }
-                                }
-                            },
-                        )
-                    }
-
-                    InsightsTabType.CAPS -> {
-                        val capsList = state.caps
-                        PinnedNoteCard(
-                            backgroundColor = colors.tabCaps,
-                            title = "CAPS · PINNED",
-                            onUnpin = { viewModel.toggleNotePinned() },
-                            content = {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    if (capsList.isEmpty()) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(
-                                                text = "No category caps set yet",
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF2E2405),
-                                            )
-                                            Text(
-                                                text = "Set monthly spending limits for any category",
-                                                fontSize = 12.sp,
-                                                color = Color(0xFF524419),
-                                            )
-                                        }
-                                    } else {
-                                        capsList.forEach { cap ->
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(vertical = 2.dp),
-                                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                        modifier = Modifier.weight(1f),
-                                                    ) {
-                                                        Text("=", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E2405))
-                                                        Text(
-                                                            text = cap.categoryName,
-                                                            fontSize = 14.5.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = Color(0xFF2E2405),
-                                                        )
-                                                    }
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                    ) {
-                                                        Text(
-                                                            text = "${Money.formatMinorCompact(cap.spentMinor, currency)} of ${Money.formatMinorCompact(cap.limitMinor, currency)}",
-                                                            fontSize = 13.5.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = if (cap.spentMinor > cap.limitMinor) Color(0xFFB91C1C) else Color(0xFF2E2405),
-                                                        )
-                                                        IconButton(
-                                                            onClick = { viewModel.deleteCategoryCap(cap.id) },
-                                                            modifier = Modifier.size(20.dp),
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Rounded.Close,
-                                                                contentDescription = "Delete",
-                                                                tint = Color(0xFF63521D),
-                                                                modifier = Modifier.size(14.dp),
-                                                            )
-                                                        }
-                                                    }
-                                                }
-
-                                                // Mini Progress Bar
-                                                val progress = if (cap.limitMinor > 0) {
-                                                    (cap.spentMinor.toFloat() / cap.limitMinor.toFloat()).coerceIn(0f, 1f)
-                                                } else 0f
-                                                LinearProgressIndicator(
-                                                    progress = { progress },
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(4.dp)
-                                                        .clip(CircleShape),
-                                                    color = if (cap.spentMinor > cap.limitMinor) Color(0xFFDC2626) else Color(0xFF786111),
-                                                    trackColor = Color(0xFF2E2405).copy(alpha = 0.15f),
-                                                    strokeCap = StrokeCap.Round,
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable { showCreateCapDialog = true }
-                                            .padding(vertical = 3.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Text("+ Add budget cap", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E2405))
-                                    }
-                                }
-                            },
-                        )
-                    }
-
-                    InsightsTabType.QUIT -> {
-                        val quitList = state.quitTrackers
-                        PinnedNoteCard(
-                            backgroundColor = colors.tabQuit,
-                            title = "QUIT · PINNED",
-                            onUnpin = { viewModel.toggleNotePinned() },
-                            content = {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    if (quitList.isEmpty()) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(
-                                                text = "No habit trackers active yet",
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF0F2618),
-                                            )
-                                            Text(
-                                                text = "Watch your savings grow every smoke-free or takeout-free day",
-                                                fontSize = 12.sp,
-                                                color = Color(0xFF224E33),
-                                            )
-                                        }
-                                    } else {
-                                        quitList.forEach { quit ->
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(vertical = 2.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                    modifier = Modifier.weight(1f),
-                                                ) {
-                                                    Text("=", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F2618))
-                                                    Column {
-                                                        Text(
-                                                            text = quit.title,
-                                                            fontSize = 14.5.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = Color(0xFF0F2618),
-                                                        )
-                                                        Text(
-                                                            text = "${Money.formatMinorCompact(quit.dailyCostMinor, currency)}/day",
-                                                            fontSize = 11.5.sp,
-                                                            color = Color(0xFF1D4A2F),
-                                                        )
-                                                    }
-                                                }
-
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                ) {
-                                                    Text(
-                                                        text = "${quit.daysClean}d clean · ${Money.formatMinorCompact(quit.savedAmountMinor, currency)}",
-                                                        fontSize = 13.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = Color(0xFF0F2618),
-                                                    )
-                                                    IconButton(
-                                                        onClick = { viewModel.deleteQuitTracker(quit.id) },
-                                                        modifier = Modifier.size(20.dp),
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Close,
-                                                            contentDescription = "Delete",
-                                                            tint = Color(0xFF255739),
-                                                            modifier = Modifier.size(14.dp),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable { showCreateQuitDialog = true }
-                                            .padding(vertical = 3.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Text("+ Add habit tracker", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F2618))
-                                    }
-                                }
-                            },
-                        )
-                    }
-                }
-            } else {
-                // Subtle collapsed hint when unpinned
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF191722),
-                    border = BorderStroke(1.dp, Color(0xFF2B283A)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { viewModel.toggleNotePinned() },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "📌 ${state.pinnedTab.label} pinned note (tap to expand)",
-                            fontSize = 12.5.sp,
-                            color = TextMuted,
-                        )
-                        Text(
-                            text = "Show ›",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.accent,
-                        )
-                    }
-                }
-            }
+            // 3. Compact Pinned Cards Row (Phase 2: Max 3 items)
+            PinnedNotesRow(
+                state = state,
+                currency = currency,
+                onUnpinGoal = { viewModel.togglePinGoal(it) },
+                onUnpinCap = { viewModel.togglePinCap(it) },
+                onUnpinQuit = { viewModel.togglePinQuit(it) },
+                onUnpinHabit = { viewModel.togglePinHabit(it) },
+                onOpenGoal = { selectedGoalForSheet = it },
+            )
 
             // 4. "WHERE IT WENT" Card with Multi-Colored Progress Bar & Compact "See Money Flow ›" link
             WhereItWentCard(
@@ -676,18 +371,6 @@ fun InsightsScreen(
             // Clearance for FloatingNavDock
             Spacer(Modifier.height(120.dp))
         }
-
-        // Vertical Side Tabs on the right screen edge (Matches Image 1)
-        InsightsSideTabs(
-            activeTab = state.pinnedTab,
-            goalsCount = state.goals.size,
-            capsCount = state.caps.size,
-            quitCount = state.quitTrackers.size,
-            onSelectTab = { tab -> viewModel.selectPinnedTab(tab) },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 115.dp),
-        )
     }
 
     // Goal Progress Sheet (Matches Image 2 1:1)
@@ -748,7 +431,7 @@ fun InsightsScreen(
     }
 }
 
-/** Top Net Cashflow Card with inflow/outflow indicator arrows (Image 1). */
+/** Top Cashflow Hero Card: Single clear hero number with small in/out bars (Phase 2). */
 @Composable
 private fun TopCashflowCard(
     balanceMinor: Long,
@@ -757,6 +440,11 @@ private fun TopCashflowCard(
     currency: String,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MoneyishTheme.colors
+    val isOver = spentMinor > incomeMinor && incomeMinor > 0L
+    val overAmount = (spentMinor - incomeMinor).coerceAtLeast(0L)
+    val leftAmount = (incomeMinor - spentMinor).coerceAtLeast(0L)
+
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = CardBackground,
@@ -769,56 +457,78 @@ private fun TopCashflowCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val displayBalance = if (spentMinor == 0L && incomeMinor == 0L) "₹0" else Money.formatMinorCompact(balanceMinor, currency)
-                Text(
-                    text = displayBalance,
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
-
-                val subtitle = if (spentMinor == 0L && incomeMinor == 0L) {
-                    "Nothing in yet"
+                if (spentMinor == 0L && incomeMinor == 0L) {
+                    Text(
+                        text = "₹0",
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                    Text(
+                        text = "Nothing in yet",
+                        fontSize = 13.5.sp,
+                        color = TextMuted,
+                    )
+                } else if (isOver) {
+                    Text(
+                        text = "You're ${Money.formatMinorCompact(overAmount, currency)} over",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.spend,
+                    )
+                    Text(
+                        text = "Spent ${Money.formatMinorCompact(spentMinor, currency)} of ${Money.formatMinorCompact(incomeMinor, currency)} income",
+                        fontSize = 13.sp,
+                        color = TextMuted,
+                    )
                 } else {
-                    "${Money.formatMinorCompact(incomeMinor, currency)} in · ${Money.formatMinorCompact(spentMinor, currency)} out"
+                    Text(
+                        text = "₹${Money.formatMinorCompact(leftAmount, currency).removePrefix("₹")} left",
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.income,
+                    )
+                    Text(
+                        text = "${Money.formatMinorCompact(incomeMinor, currency)} in · ${Money.formatMinorCompact(spentMinor, currency)} out",
+                        fontSize = 13.sp,
+                        color = TextMuted,
+                    )
                 }
-                Text(
-                    text = subtitle,
-                    fontSize = 13.5.sp,
-                    color = TextMuted,
-                )
             }
 
-            // Inflow / Outflow Arrow Indicators (Image 1)
+            // Small Inflow / Outflow Visual Bars
             Column(
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // Inflow: Green down arrow + tick
+                // Inflow mini bar
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text("↓", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF34D399))
+                    Text("↓", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.income)
                     Box(
                         modifier = Modifier
-                            .width(3.dp)
-                            .height(10.dp)
-                            .background(Color(0xFF34D399), CircleShape),
+                            .width(28.dp)
+                            .height(4.dp)
+                            .background(colors.income, CircleShape),
                     )
                 }
 
-                // Outflow: Salmon up arrow + horizontal bar
+                // Outflow mini bar
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text("↑", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFE8B77))
+                    Text("↑", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.spend)
+                    val outBarWidth = if (incomeMinor > 0L) {
+                        ((spentMinor.toFloat() / incomeMinor.toFloat()) * 28f).coerceIn(8f, 44f)
+                    } else 28f
                     Box(
                         modifier = Modifier
-                            .width(36.dp)
+                            .width(outBarWidth.dp)
                             .height(4.dp)
-                            .background(Color(0xFFFE8B77), CircleShape),
+                            .background(colors.spend, CircleShape),
                     )
                 }
             }
@@ -827,227 +537,267 @@ private fun TopCashflowCard(
 }
 
 /**
- * Pinned Sticky Note with realistic dog-ear folded corner.
- * Soft pastel paper, bold header, unpin button, and item content.
+ * Phase 2 Compact Pinned Cards Row (Max 3):
+ * Compact dark cards in a horizontal row right below Hero.
+ * Unpin from overflow menu (no ✕ button).
  */
 @Composable
-private fun PinnedNoteCard(
-    backgroundColor: Color,
-    title: String,
-    onUnpin: () -> Unit,
-    content: @Composable () -> Unit,
+private fun PinnedNotesRow(
+    state: InsightsUiState,
+    currency: String,
+    onUnpinGoal: (String) -> Unit,
+    onUnpinCap: (String) -> Unit,
+    onUnpinQuit: (String) -> Unit,
+    onUnpinHabit: (String) -> Unit,
+    onOpenGoal: (SavingsGoal) -> Unit,
     modifier: Modifier = Modifier,
-    foldSize: Dp = 20.dp,
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .drawBehind {
-                val foldPx = foldSize.toPx()
-                val w = size.width
-                val h = size.height
-                val r = 16.dp.toPx()
+    val colors = MoneyishTheme.colors
+    val pinnedGoals = state.goals.filter { it.isPinned }
+    val pinnedCaps = state.caps.filter { it.isPinned }
+    val pinnedQuit = state.quitTrackers.filter { it.isPinned }
+    val pinnedHabits = state.habits.filter { it.isPinned }
 
-                // Main card body with top-right diagonal cut
-                val bodyPath = Path().apply {
-                    moveTo(r, 0f)
-                    lineTo(w - foldPx, 0f)
-                    lineTo(w, foldPx)
-                    lineTo(w, h - r)
-                    arcTo(Rect(w - 2 * r, h - 2 * r, w, h), 0f, 90f, false)
-                    lineTo(r, h)
-                    arcTo(Rect(0f, h - 2 * r, 2 * r, h), 90f, 90f, false)
-                    lineTo(0f, r)
-                    arcTo(Rect(0f, 0f, 2 * r, 2 * r), 180f, 90f, false)
-                    close()
-                }
-                drawPath(bodyPath, backgroundColor)
+    val totalPinnedCount = pinnedGoals.size + pinnedCaps.size + pinnedQuit.size + pinnedHabits.size
 
-                // Dog-ear folded triangle flap
-                val flapPath = Path().apply {
-                    moveTo(w - foldPx, 0f)
-                    lineTo(w - foldPx, foldPx)
-                    lineTo(w, foldPx)
-                    close()
-                }
-                // Ambient shadow behind flap
-                drawPath(flapPath, Color.Black.copy(alpha = 0.12f))
-                // Flap body (shaded paper)
-                drawPath(flapPath, backgroundColor.copy(alpha = 0.78f))
-                // Fold edge crease line
-                drawLine(
-                    color = Color.Black.copy(alpha = 0.16f),
-                    start = Offset(w - foldPx, 0f),
-                    end = Offset(w, foldPx),
-                    strokeWidth = 1.dp.toPx(),
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PushPin,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = "PINNED CONTROLS",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.accent,
+                    letterSpacing = 0.5.sp,
                 )
             }
-            .padding(18.dp),
+            Text(
+                text = "$totalPinnedCount / 3 pinned",
+                fontSize = 11.5.sp,
+                color = TextMuted,
+            )
+        }
+
+        if (totalPinnedCount == 0) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardBackground,
+                border = BorderStroke(1.dp, CardBorderColor),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "No pinned controls yet",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = "Pin up to 3 cards from Control tab for quick glance",
+                            fontSize = 12.sp,
+                            color = TextMuted,
+                        )
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                pinnedGoals.take(3).forEach { goal ->
+                    CompactPinnedCard(
+                        typeLabel = "GOAL",
+                        title = goal.name,
+                        value = "${Money.formatMinorCompact(goal.savedAmountMinor, currency)} of ${Money.formatMinorCompact(goal.targetAmountMinor, currency)}",
+                        status = "${goal.progressPercent}%",
+                        accentColor = colors.tabGoals,
+                        onUnpin = { onUnpinGoal(goal.id) },
+                        onClick = { onOpenGoal(goal) },
+                    )
+                }
+
+                pinnedCaps.take(3).forEach { cap ->
+                    val isOver = cap.spentMinor > cap.limitMinor
+                    val rem = maxOf(0L, cap.limitMinor - cap.spentMinor)
+                    CompactPinnedCard(
+                        typeLabel = "CAP",
+                        title = "${cap.categoryName} Cap",
+                        value = "${Money.formatMinorCompact(cap.spentMinor, currency)} / ${Money.formatMinorCompact(cap.limitMinor, currency)}",
+                        status = if (isOver) "OVER" else "${Money.formatMinorCompact(rem, currency)} left",
+                        accentColor = colors.tabCaps,
+                        statusColor = if (isOver) colors.spend else colors.income,
+                        onUnpin = { onUnpinCap(cap.id) },
+                    )
+                }
+
+                pinnedQuit.take(3).forEach { quit ->
+                    CompactPinnedCard(
+                        typeLabel = "QUIT",
+                        title = quit.title,
+                        value = "${Money.formatMinorCompact(quit.savedAmountMinor, currency)} saved",
+                        status = "${quit.daysClean}d clean",
+                        accentColor = colors.tabQuit,
+                        statusColor = colors.tabQuit,
+                        onUnpin = { onUnpinQuit(quit.id) },
+                    )
+                }
+
+                pinnedHabits.take(3).forEach { habit ->
+                    CompactPinnedCard(
+                        typeLabel = "HABIT",
+                        title = habit.title,
+                        value = if (habit.targetPillAmountMinor > 0L) Money.formatMinorCompact(habit.targetPillAmountMinor, currency) else "Zero Spend",
+                        status = "${habit.streakDays}d streak",
+                        accentColor = Color(0xFFD4B982),
+                        statusColor = Color(0xFFD4B982),
+                        onUnpin = { onUnpinHabit(habit.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact Dark Card for pinned items on Insights:
+ * - Dark background with accent line
+ * - Type tag + Overflow Menu with "Unpin" (no ✕)
+ * - Hero value and status label
+ */
+@Composable
+private fun CompactPinnedCard(
+    typeLabel: String,
+    title: String,
+    value: String,
+    status: String,
+    accentColor: Color,
+    onUnpin: () -> Unit,
+    modifier: Modifier = Modifier,
+    statusColor: Color = Color(0xFFE2E8F0),
+    onClick: (() -> Unit)? = null,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = CardBackground,
+        border = BorderStroke(1.dp, CardBorderColor),
+        modifier = modifier
+            .width(170.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            // Header: Type badge & overflow menu
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = accentColor.copy(alpha = 0.18f),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PushPin,
-                        contentDescription = null,
-                        tint = Color(0xFF2E2640),
-                        modifier = Modifier.size(13.dp),
-                    )
                     Text(
-                        text = title,
-                        fontSize = 11.sp,
+                        text = typeLabel,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF2E2640),
-                        letterSpacing = 0.5.sp,
+                        color = accentColor,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
 
-                Text(
-                    text = "Unpin",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF3B2E53),
-                    modifier = Modifier.clickable { onUnpin() },
-                )
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(20.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "Options",
+                            tint = TextMuted,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Unpin from Insights") },
+                            onClick = {
+                                menuExpanded = false
+                                onUnpin()
+                            },
+                        )
+                    }
+                }
             }
 
-            content()
-        }
-    }
-}
+            // Title
+            Text(
+                text = title,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+            )
 
-/**
- * Vertical Side Tabs docked on the right edge of the screen:
- * - GOALS
- * - CAPS
- * - QUIT
- */
-@Composable
-private fun InsightsSideTabs(
-    activeTab: InsightsTabType,
-    goalsCount: Int,
-    capsCount: Int,
-    quitCount: Int,
-    onSelectTab: (InsightsTabType) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.width(32.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Tab 1: GOALS
-        SideTabItem(
-            tab = InsightsTabType.GOALS,
-            label = "GOALS",
-            count = goalsCount,
-            backgroundColor = Color(0xFF1E192B),
-            textColor = Color(0xFFC9C0E5),
-            borderColor = Color(0xFF352D48),
-            showPin = true,
-            isActive = activeTab == InsightsTabType.GOALS,
-            onClick = { onSelectTab(InsightsTabType.GOALS) },
-        )
+            // Value
+            Text(
+                text = value,
+                fontSize = 11.5.sp,
+                color = TextMuted,
+                maxLines = 1,
+            )
 
-        // Tab 2: CAPS
-        SideTabItem(
-            tab = InsightsTabType.CAPS,
-            label = "CAPS",
-            count = capsCount,
-            backgroundColor = Color(0xFFE3D698),
-            textColor = Color(0xFF2A240A),
-            borderColor = Color(0xFFC9BC78),
-            showPin = false,
-            isActive = activeTab == InsightsTabType.CAPS,
-            onClick = { onSelectTab(InsightsTabType.CAPS) },
-        )
-
-        // Tab 3: QUIT
-        SideTabItem(
-            tab = InsightsTabType.QUIT,
-            label = "QUIT",
-            count = quitCount,
-            backgroundColor = Color(0xFFBBDAC4),
-            textColor = Color(0xFF0F2416),
-            borderColor = Color(0xFFA1C4AC),
-            showPin = false,
-            isActive = activeTab == InsightsTabType.QUIT,
-            onClick = { onSelectTab(InsightsTabType.QUIT) },
-        )
-    }
-}
-
-@Composable
-private fun SideTabItem(
-    tab: InsightsTabType,
-    label: String,
-    count: Int,
-    backgroundColor: Color,
-    textColor: Color,
-    borderColor: Color,
-    showPin: Boolean,
-    isActive: Boolean,
-    onClick: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp),
-        color = backgroundColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp))
-            .clickable(onClick = onClick),
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            // Count Circle
-            Box(
-                modifier = Modifier
-                    .size(16.dp)
-                    .background(textColor.copy(alpha = 0.25f), CircleShape),
-                contentAlignment = Alignment.Center,
+            // Status chip / progress
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = accentColor.copy(alpha = 0.12f),
             ) {
                 Text(
-                    text = count.toString(),
-                    fontSize = 10.sp,
+                    text = status,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = textColor,
-                )
-            }
-
-            // Stacked Vertical Letters
-            label.forEach { char ->
-                Text(
-                    text = char.toString(),
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textColor,
-                    lineHeight = 10.sp,
-                )
-            }
-
-            if (showPin) {
-                Icon(
-                    imageVector = Icons.Rounded.PushPin,
-                    contentDescription = null,
-                    tint = textColor,
-                    modifier = Modifier.size(10.dp),
+                    color = statusColor,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         }
     }
 }
 
-/** "WHERE IT WENT" card with multi-colored category progress bar & compact "See Money Flow ›" link. */
+/** "WHERE IT WENT" card with multi-colored category progress bar, one-offs toggle & compact "See Money Flow ›" link. */
 @Composable
 private fun WhereItWentCard(
     spentMinor: Long,
@@ -1056,14 +806,15 @@ private fun WhereItWentCard(
     onOpenMoneyFlow: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var includeOneOffs by remember { mutableStateOf(false) }
+
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = CardBackground,
         border = BorderStroke(1.dp, CardBorderColor),
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onOpenMoneyFlow),
+            .clip(RoundedCornerShape(20.dp)),
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -1129,20 +880,52 @@ private fun WhereItWentCard(
                     .height(8.dp),
             )
 
-            // Category summary line
-            val summaryText = if (categoryTotals.isNotEmpty()) {
-                categoryTotals.take(3).joinToString(" · ") {
-                    "${it.categoryName} ${Money.formatMinorCompact(it.totalMinor, currency)}"
+            // Category summary line & One-offs toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val summaryText = if (categoryTotals.isNotEmpty()) {
+                    categoryTotals.take(3).joinToString(" · ") {
+                        "${it.categoryName} ${Money.formatMinorCompact(it.totalMinor, currency)}"
+                    }
+                } else {
+                    "No expenses recorded yet"
                 }
-            } else {
-                "No expenses recorded yet"
+
+                Text(
+                    text = summaryText,
+                    fontSize = 12.sp,
+                    color = TextMuted,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (includeOneOffs) Color(0x332DD4BF) else Color(0x11FFFFFF),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { includeOneOffs = !includeOneOffs }
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = if (includeOneOffs) "One-offs: Included" else "Hide one-offs",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (includeOneOffs) Color(0xFF2DD4BF) else TextMuted,
+                    )
+                }
             }
 
-            Text(
-                text = summaryText,
-                fontSize = 12.sp,
-                color = TextMuted,
-            )
+            if (!includeOneOffs && categoryTotals.isNotEmpty()) {
+                Text(
+                    text = "Large one-offs (>60% category) excluded to prevent distortion",
+                    fontSize = 10.5.sp,
+                    color = TextTertiary,
+                )
+            }
         }
     }
 }

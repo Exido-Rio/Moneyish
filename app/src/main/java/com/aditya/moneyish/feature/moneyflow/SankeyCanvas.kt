@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -19,11 +18,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,10 +38,82 @@ private data class RenderNode(
     val centerY: Float get() = y + (height / 2f)
 }
 
+private data class LabelPlacement(
+    val node: FlowNode,
+    val textLayout: TextLayoutResult,
+    val x: Float,
+    val idealCenterY: Float,
+    val height: Float,
+    var currentY: Float = 0f,
+)
+
+/**
+ * 1D relaxation algorithm to prevent label collisions and text overlapping.
+ * Ensures all labels maintain at least [minSeparationPx] gap while staying
+ * strictly within [topBound] and [bottomBound], distributing proportionally if space is constrained.
+ */
+private fun relaxLabelPositions(
+    placements: List<LabelPlacement>,
+    topBound: Float,
+    bottomBound: Float,
+    minSeparationPx: Float,
+) {
+    if (placements.isEmpty()) return
+
+    val n = placements.size
+    val avail = (bottomBound - topBound).coerceAtLeast(10f)
+    val totalHeight = placements.sumOf { it.height.toDouble() }.toFloat()
+    val totalRequired = totalHeight + (n - 1) * minSeparationPx
+
+    if (totalRequired > avail && n > 1) {
+        // Space is tight: distribute with proportional spacing across available height
+        val dynamicGap = ((avail - totalHeight) / (n - 1)).coerceAtLeast(1f)
+        var y = topBound
+        for (p in placements) {
+            p.currentY = y
+            y += p.height + dynamicGap
+        }
+    } else {
+        // 1. Initial pass: center each label at idealCenterY
+        for (p in placements) {
+            p.currentY = p.idealCenterY - (p.height / 2f)
+        }
+
+        // 2. Forward pass: push downwards from topBound
+        var topCursor = topBound
+        for (p in placements) {
+            if (p.currentY < topCursor) {
+                p.currentY = topCursor
+            }
+            topCursor = p.currentY + p.height + minSeparationPx
+        }
+
+        // 3. Backward pass: push upwards from bottomBound
+        var bottomCursor = bottomBound
+        for (i in placements.indices.reversed()) {
+            val p = placements[i]
+            if (p.currentY + p.height > bottomCursor) {
+                p.currentY = bottomCursor - p.height
+            }
+            bottomCursor = p.currentY - minSeparationPx
+        }
+
+        // 4. Final safety pass: strictly prevent overlapping
+        var cursor = topBound
+        for (p in placements) {
+            if (p.currentY < cursor) {
+                p.currentY = cursor
+            }
+            cursor = p.currentY + p.height + 2f
+        }
+    }
+}
+
 /**
  * Custom Jetpack Compose Sankey Canvas rendering:
  * - Fluid Cubic Bezier gradient ribbons connecting nodes
- * - Sized vertical rounded node bars in category jewel tones
+ * - Fair proportional rounded node bars with guaranteed minimum heights
+ * - Collision-free vertical label layout with 1D relaxation
  * - Responsive text layout via TextMeasurer (0 composable overhead)
  * - Interactive tap selection to highlight individual flow paths
  */
@@ -70,7 +141,6 @@ fun SankeyCanvas(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(390.dp)
             .pointerInput(state.nodes) {
                 detectTapGestures { tapOffset ->
                     val hit = renderedNodes.firstOrNull { r ->
@@ -95,15 +165,15 @@ fun SankeyCanvas(
 
         val topPadding = 18.dp.toPx()
         val bottomPadding = 18.dp.toPx()
-        val availableHeight = h - topPadding - bottomPadding
+        val availableHeight = (h - topPadding - bottomPadding).coerceAtLeast(100f)
 
         val barWidth = 6.dp.toPx()
         val barCorner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
 
-        // Column X coordinates matching reference design
+        // Column X coordinates
         val col0X = 0f
-        val col1X = w * 0.34f
-        val col2X = w * 0.63f
+        val col1X = w * 0.35f
+        val col2X = w * 0.62f
 
         // Partition nodes by column
         val col0Nodes = state.nodes.filter { it.column == 0 }
@@ -114,14 +184,20 @@ fun SankeyCanvas(
         renderedNodes.clear()
 
         // 1. Calculate Column 1 Node Positions (Category Groups)
+        // Uses fair proportional allocation with guaranteed minimum node height
         val col1Total = col1Nodes.sumOf { it.amount.toDouble() }.toFloat().coerceAtLeast(1f)
         val col1Gap = 10.dp.toPx()
         val col1TotalGaps = (col1Nodes.size - 1).coerceAtLeast(0) * col1Gap
-        val col1UsableH = (availableHeight - col1TotalGaps).coerceAtLeast(30f)
+        val col1UsableH = (availableHeight - col1TotalGaps).coerceAtLeast(col1Nodes.size * 10f)
+
+        val minBarH1 = 14.dp.toPx()
+        val hasHeadroom1 = col1UsableH >= (col1Nodes.size * minBarH1)
+        val baseH1 = if (hasHeadroom1) minBarH1 else (col1UsableH / col1Nodes.size).coerceAtLeast(6.dp.toPx())
+        val remH1 = (col1UsableH - (col1Nodes.size * baseH1)).coerceAtLeast(0f)
 
         var currY1 = topPadding
         col1Nodes.forEach { node ->
-            val nodeH = ((node.amount / col1Total) * col1UsableH).coerceAtLeast(6.dp.toPx())
+            val nodeH = baseH1 + (node.amount / col1Total) * remH1
             val renderNode = RenderNode(
                 node = node,
                 x = col1X,
@@ -134,15 +210,21 @@ fun SankeyCanvas(
             currY1 += nodeH + col1Gap
         }
 
-        // 2. Calculate Column 2 Node Positions (Individual Expenses)
+        // 2. Calculate Column 2 Node Positions (Individual Destinations)
+        // Uses fair proportional allocation with guaranteed minimum node height
         val col2Total = col2Nodes.sumOf { it.amount.toDouble() }.toFloat().coerceAtLeast(1f)
         val col2Gap = 6.dp.toPx()
         val col2TotalGaps = (col2Nodes.size - 1).coerceAtLeast(0) * col2Gap
-        val col2UsableH = (availableHeight - col2TotalGaps).coerceAtLeast(30f)
+        val col2UsableH = (availableHeight - col2TotalGaps).coerceAtLeast(col2Nodes.size * 8f)
+
+        val minBarH2 = 10.dp.toPx()
+        val hasHeadroom2 = col2UsableH >= (col2Nodes.size * minBarH2)
+        val baseH2 = if (hasHeadroom2) minBarH2 else (col2UsableH / col2Nodes.size).coerceAtLeast(4.dp.toPx())
+        val remH2 = (col2UsableH - (col2Nodes.size * baseH2)).coerceAtLeast(0f)
 
         var currY2 = topPadding
         col2Nodes.forEach { node ->
-            val nodeH = ((node.amount / col2Total) * col2UsableH).coerceAtLeast(4.dp.toPx())
+            val nodeH = baseH2 + (node.amount / col2Total) * remH2
             val renderNode = RenderNode(
                 node = node,
                 x = col2X,
@@ -172,7 +254,6 @@ fun SankeyCanvas(
         }
 
         // 4. Draw Flow Bands (Cubic Bezier Ribbons)
-        // Keep track of source and target cumulative Y offsets to prevent overlap
         val sourceOffsets = mutableMapOf<String, Float>()
         val targetOffsets = mutableMapOf<String, Float>()
 
@@ -261,92 +342,131 @@ fun SankeyCanvas(
             )
         }
 
-        // 6. Draw Typography Labels using TextMeasurer
+        // 6. Draw Typography Labels with Collision Avoidance
         val totalDenominator = if (state.totalIncome > 0f) state.totalIncome else col1Total
 
-        renderedNodes.forEach { r ->
+        // Measure Column 1 Labels (Categories)
+        val col1Placements = mutableListOf<LabelPlacement>()
+        val col1RenderNodes = renderedNodes.filter { it.node.column == 1 }
+        col1RenderNodes.forEach { r ->
             val isDimmed = state.selectedNodeId != null && state.selectedNodeId != r.node.id
             val textAlpha = if (isDimmed) 0.35f else 1.0f
 
-            if (r.node.column == 1) {
-                // Column 1: Stacked text to the LEFT of the bar (Right-aligned)
-                val valStr = if (state.isPercentageMode) {
-                    String.format(Locale.US, "%.1f%%", (r.node.amount / totalDenominator) * 100f)
-                } else {
-                    formatValue(r.node.amount, state.currencySymbol)
-                }
-
-                val textLayout = textMeasurer.measure(
-                    text = buildAnnotatedString {
-                        withStyle(
-                            SpanStyle(
-                                color = Color(0xFFEDEDF2).copy(alpha = textAlpha),
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                        ) {
-                            append(r.node.label)
-                        }
-                        append("\n")
-                        withStyle(
-                            SpanStyle(
-                                color = Color(0xFF9E9EA8).copy(alpha = textAlpha),
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Normal,
-                            ),
-                        ) {
-                            append(valStr)
-                        }
-                    },
-                )
-
-                val labelX = r.x - 7.dp.toPx() - textLayout.size.width
-                val labelY = (r.centerY - (textLayout.size.height / 2f)).coerceIn(
-                    topPadding,
-                    h - bottomPadding - textLayout.size.height,
-                )
-
-                drawText(textLayout, topLeft = Offset(labelX, labelY))
-            } else if (r.node.column == 2) {
-                // Column 2: Inline text to the RIGHT of the bar (Left-aligned)
-                val valStr = if (state.isPercentageMode) {
-                    String.format(Locale.US, "%.1f%%", (r.node.amount / totalDenominator) * 100f)
-                } else {
-                    formatValue(r.node.amount, state.currencySymbol)
-                }
-
-                val textLayout = textMeasurer.measure(
-                    text = buildAnnotatedString {
-                        withStyle(
-                            SpanStyle(
-                                color = Color(0xFFEDEDF2).copy(alpha = textAlpha),
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                        ) {
-                            append(r.node.label)
-                        }
-                        append(" ")
-                        withStyle(
-                            SpanStyle(
-                                color = Color(0xFF9E9EA8).copy(alpha = textAlpha),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Normal,
-                            ),
-                        ) {
-                            append(valStr)
-                        }
-                    },
-                )
-
-                val labelX = r.x + r.width + 7.dp.toPx()
-                val labelY = (r.centerY - (textLayout.size.height / 2f)).coerceIn(
-                    topPadding,
-                    h - bottomPadding - textLayout.size.height,
-                )
-
-                drawText(textLayout, topLeft = Offset(labelX, labelY))
+            val valStr = if (state.isPercentageMode) {
+                String.format(Locale.US, "%.1f%%", (r.node.amount / totalDenominator) * 100f)
+            } else {
+                formatValue(r.node.amount, state.currencySymbol)
             }
+
+            val shortLabel = if (r.node.label.length > 15) r.node.label.take(13) + "…" else r.node.label
+            val textLayout = textMeasurer.measure(
+                text = buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            color = Color(0xFFEDEDF2).copy(alpha = textAlpha),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    ) {
+                        append(shortLabel)
+                    }
+                    append("\n")
+                    withStyle(
+                        SpanStyle(
+                            color = Color(0xFF9E9EA8).copy(alpha = textAlpha),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
+                    ) {
+                        append(valStr)
+                    }
+                },
+            )
+
+            val labelX = r.x - 7.dp.toPx() - textLayout.size.width
+            col1Placements.add(
+                LabelPlacement(
+                    node = r.node,
+                    textLayout = textLayout,
+                    x = labelX,
+                    idealCenterY = r.centerY,
+                    height = textLayout.size.height.toFloat(),
+                ),
+            )
+        }
+
+        // Relax Column 1 Labels so they never overlap
+        relaxLabelPositions(
+            placements = col1Placements,
+            topBound = topPadding,
+            bottomBound = h - bottomPadding,
+            minSeparationPx = 4.dp.toPx(),
+        )
+
+        col1Placements.forEach { p ->
+            drawText(p.textLayout, topLeft = Offset(p.x, p.currentY))
+        }
+
+        // Measure Column 2 Labels (Destinations)
+        val col2Placements = mutableListOf<LabelPlacement>()
+        val col2RenderNodes = renderedNodes.filter { it.node.column == 2 }
+        col2RenderNodes.forEach { r ->
+            val isDimmed = state.selectedNodeId != null && state.selectedNodeId != r.node.id
+            val textAlpha = if (isDimmed) 0.35f else 1.0f
+
+            val valStr = if (state.isPercentageMode) {
+                String.format(Locale.US, "%.1f%%", (r.node.amount / totalDenominator) * 100f)
+            } else {
+                formatValue(r.node.amount, state.currencySymbol)
+            }
+
+            val shortLabel = if (r.node.label.length > 16) r.node.label.take(14) + "…" else r.node.label
+            val textLayout = textMeasurer.measure(
+                text = buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            color = Color(0xFFEDEDF2).copy(alpha = textAlpha),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    ) {
+                        append(shortLabel)
+                    }
+                    append(" ")
+                    withStyle(
+                        SpanStyle(
+                            color = Color(0xFF9E9EA8).copy(alpha = textAlpha),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
+                    ) {
+                        append(valStr)
+                    }
+                },
+            )
+
+            val labelX = r.x + r.width + 7.dp.toPx()
+            col2Placements.add(
+                LabelPlacement(
+                    node = r.node,
+                    textLayout = textLayout,
+                    x = labelX,
+                    idealCenterY = r.centerY,
+                    height = textLayout.size.height.toFloat(),
+                ),
+            )
+        }
+
+        // Relax Column 2 Labels so they never overlap
+        relaxLabelPositions(
+            placements = col2Placements,
+            topBound = topPadding,
+            bottomBound = h - bottomPadding,
+            minSeparationPx = 3.dp.toPx(),
+        )
+
+        col2Placements.forEach { p ->
+            drawText(p.textLayout, topLeft = Offset(p.x, p.currentY))
         }
     }
 }
@@ -360,4 +480,3 @@ private fun formatValue(amount: Float, symbol: String): String {
         String.format(Locale.US, "%s%.1f", symbol, amount)
     }
 }
-

@@ -32,13 +32,17 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +72,7 @@ private fun isNotificationAccessGranted(context: Context): Boolean {
     return NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoggingFasterScreen(
     viewModel: SettingsViewModel,
@@ -548,44 +553,68 @@ fun LoggingFasterScreen(
         }
     }
 
-    // Notification Parser Test Dialog
+    // Notification Parser Test Sheet (Apple-style, no popup dialog)
     if (showTestDialog) {
         var testText by remember { mutableStateOf("Paid Rs. 350 to Olive Bistro via UPI") }
         var testResult by remember { mutableStateOf<String?>(null) }
 
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showTestDialog = false },
-            title = { Text("Test Notification Parser", color = colors.textPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Paste a sample notification text from Kotak 811 or GPay to verify how Moneyish extracts the amount and merchant:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                    )
-                    OutlinedTextField(
-                        value = testText,
-                        onValueChange = {
-                            testText = it
-                            testResult = null
-                        },
-                        label = { Text("Notification Text") },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 4,
-                    )
+            containerColor = colors.surface,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .navigationBarsPadding(),
+            ) {
+                Text(
+                    text = "Test Notification Parser",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Paste a sample notification or SMS to verify amount and merchant extraction:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textTertiary,
+                )
 
-                    if (testResult != null) {
+                Spacer(Modifier.height(16.dp))
+
+                OutlinedTextField(
+                    value = testText,
+                    onValueChange = {
+                        testText = it
+                        testResult = null
+                    },
+                    label = { Text("Sample Text") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    maxLines = 4,
+                )
+
+                if (testResult != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (testResult?.startsWith("✓") == true) colors.income.copy(alpha = 0.15f) else colors.spend.copy(alpha = 0.15f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Text(
                             text = testResult ?: "",
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = if (testResult?.startsWith("✓") == true) colors.income else colors.spend,
+                            modifier = Modifier.padding(12.dp),
                         )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(
+
+                Spacer(Modifier.height(20.dp))
+
+                Button(
                     onClick = {
                         val parsed = PaymentNotificationParser.parse(
                             packageName = "com.kotak811mobilebankingapp.instantsavingsupiscanandpayrecharge",
@@ -598,14 +627,23 @@ fun LoggingFasterScreen(
                             testResult = "✗ Could not extract payment info from this text"
                         }
                     },
-                ) { Text("Parse", color = colors.income) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTestDialog = false }) {
-                    Text("Close", color = colors.textTertiary)
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.ctaCream,
+                        contentColor = colors.onCtaCream,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                ) {
+                    Text(
+                        text = "Run Test",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    )
                 }
-            },
-            containerColor = colors.surface,
-        )
+
+                Spacer(Modifier.height(8.dp))
+            }
+        }
     }
 }

@@ -214,8 +214,11 @@ object MoneyFlowShareHelper {
         canvas.drawRoundRect(chartCardRect, 32f, 32f, chartBgPaint)
         canvas.drawRoundRect(chartCardRect, 32f, 32f, totalBorderPaint)
 
-        // Draw Stylized Sankey Flow Ribbons inside the chart area
+        // Draw Stylized Sankey Flow Ribbons inside the chart area, strictly clipped to bounds
+        canvas.save()
+        canvas.clipRect(chartCardRect)
         drawSankeyArt(canvas, state, chartCardRect)
+        canvas.restore()
 
         // 5. Category Breakdown Legend Cards
         val catNodes = state.nodes.filter { it.column == 1 }
@@ -255,7 +258,8 @@ object MoneyFlowShareHelper {
                 textSize = 28f
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
-            canvas.drawText(cat.label, 145f, currentY + 44f, catNamePaint)
+            val shortCat = if (cat.label.length > 20) cat.label.take(18) + "…" else cat.label
+            canvas.drawText(shortCat, 145f, currentY + 44f, catNamePaint)
 
             // Category Amount & Percentage
             val pct = if (state.totalExpense > 0f) (cat.amount / state.totalExpense) * 100f else 0f
@@ -282,56 +286,219 @@ object MoneyFlowShareHelper {
         return bitmap
     }
 
+    private data class BitmapLabel(
+        val text: String,
+        val idealCenterY: Float,
+        val height: Float,
+        var currentY: Float = 0f,
+    )
+
+    private fun relaxBitmapLabels(
+        labels: List<BitmapLabel>,
+        topBound: Float,
+        bottomBound: Float,
+        minSeparation: Float,
+    ) {
+        if (labels.isEmpty()) return
+
+        for (l in labels) {
+            l.currentY = l.idealCenterY - (l.height / 2f)
+        }
+
+        var topCursor = topBound
+        for (l in labels) {
+            if (l.currentY < topCursor) {
+                l.currentY = topCursor
+            }
+            topCursor = l.currentY + l.height + minSeparation
+        }
+
+        var bottomCursor = bottomBound
+        for (i in labels.indices.reversed()) {
+            val l = labels[i]
+            if (l.currentY + l.height > bottomCursor) {
+                l.currentY = bottomCursor - l.height
+            }
+            bottomCursor = l.currentY - minSeparation
+        }
+
+        topCursor = topBound
+        for (l in labels) {
+            if (l.currentY < topCursor) {
+                l.currentY = topCursor
+            }
+            if (l.currentY + l.height > bottomBound) {
+                l.currentY = (bottomBound - l.height).coerceAtLeast(topBound)
+            }
+            topCursor = l.currentY + l.height + 2f
+        }
+    }
+
+    private fun cleanPayeeLabel(rawNote: String, fallback: String = "Other"): String {
+        val note = rawNote.trim()
+        if (note.isEmpty()) return fallback
+        var cleaned = note
+        val prefixes = listOf(
+            "[Possible duplicate]",
+            "Amount Debited to",
+            "Amount Debited",
+            "Paid to",
+            "Sent to",
+            "UPI/",
+            "UPI-",
+            "Transfer to",
+        )
+        for (prefix in prefixes) {
+            if (cleaned.startsWith(prefix, ignoreCase = true)) {
+                cleaned = cleaned.substring(prefix.length).trim()
+            }
+        }
+        cleaned = cleaned.trimStart('-', ':', '/', ' ', ',').trim()
+        if (cleaned.isEmpty()) return fallback
+        return if (cleaned.length > 16) cleaned.take(14).trimEnd() + "…" else cleaned
+    }
+
     private fun drawSankeyArt(canvas: Canvas, state: MoneyFlowState, bounds: RectF) {
         val catNodes = state.nodes.filter { it.column == 1 }
-        val destNodes = state.nodes.filter { it.column == 2 }
+        val destNodes = state.nodes.filter { it.column == 2 }.take(7)
+        if (catNodes.isEmpty()) return
 
         val total = if (state.totalExpense > 0f) state.totalExpense else 1f
-        val innerW = bounds.width() - 80f
-        val innerH = bounds.height() - 80f
-        val leftX = bounds.left + 50f
-        val midX = bounds.left + 50f + innerW * 0.42f
-        val rightX = bounds.left + 50f + innerW
 
-        val topY = bounds.top + 40f
-        val bottomY = topY + innerH
+        val padX = 40f
+        val padY = 36f
+        val innerW = bounds.width() - (padX * 2f)
+        val innerH = bounds.height() - (padY * 2f)
 
-        // Column 0 -> Column 1: Smooth Inflow Ribbons
-        var midCurrentY = topY
+        val leftX = bounds.left + padX
+        val midX = bounds.left + padX + (innerW * 0.44f)
+        val rightX = bounds.right - padX
+        val topY = bounds.top + padY
+        val bottomY = bounds.bottom - padY
+
+        // 1. Column 1: Categories node layout with fair minimum height
+        val catCount = catNodes.size
+        val catGap = 12f
+        val totalCatGaps = (catCount - 1).coerceAtLeast(0) * catGap
+        val usableCatH = innerH - totalCatGaps
+        val minCatH = 22f
+        val hasCatHeadroom = usableCatH >= (catCount * minCatH)
+        val baseCatH = if (hasCatHeadroom) minCatH else (usableCatH / catCount).coerceAtLeast(10f)
+        val remCatH = (usableCatH - (catCount * baseCatH)).coerceAtLeast(0f)
+
+        val catRects = mutableListOf<RectF>()
+        var currCatY = topY
         catNodes.forEach { cat ->
-            val fraction = (cat.amount / total).coerceIn(0.08f, 1f)
-            val bandH = innerH * fraction
+            val nodeH = baseCatH + (cat.amount / total) * remCatH
+            catRects.add(RectF(midX, currCatY, midX + 8f, currCatY + nodeH))
+            currCatY += nodeH + catGap
+        }
+
+        // 2. Column 2: Destinations node layout with fair minimum height
+        val destCount = destNodes.size
+        val destGap = 10f
+        val totalDestGaps = (destCount - 1).coerceAtLeast(0) * destGap
+        val usableDestH = innerH - totalDestGaps
+        val minDestH = 18f
+        val hasDestHeadroom = usableDestH >= (destCount * minDestH)
+        val baseDestH = if (hasDestHeadroom) minDestH else (usableDestH / destCount).coerceAtLeast(8f)
+        val remDestH = (usableDestH - (destCount * baseDestH)).coerceAtLeast(0f)
+
+        val destRects = mutableListOf<RectF>()
+        var currDestY = topY
+        destNodes.forEach { dest ->
+            val nodeH = baseDestH + (dest.amount / total) * remDestH
+            destRects.add(RectF(rightX - 8f, currDestY, rightX, currDestY + nodeH))
+            currDestY += nodeH + destGap
+        }
+
+        // 3. Draw Column 0 -> Column 1 Ribbons
+        val leftInflowTop = catRects.first().top
+        val leftInflowBottom = catRects.last().bottom
+        val leftInflowH = (leftInflowBottom - leftInflowTop).coerceAtLeast(30f)
+
+        var leftOffset = 0f
+        catNodes.forEachIndexed { idx, cat ->
+            val catRect = catRects[idx]
+            val sliceH = (cat.amount / total) * leftInflowH
+            val sliceTop = leftInflowTop + leftOffset
+            val sliceBottom = sliceTop + sliceH
+            leftOffset += sliceH
 
             val path = Path().apply {
-                moveTo(leftX, topY + innerH * 0.5f)
+                moveTo(leftX, sliceTop)
                 cubicTo(
-                    leftX + (midX - leftX) * 0.5f, topY + innerH * 0.5f,
-                    midX - (midX - leftX) * 0.5f, midCurrentY + bandH * 0.5f,
-                    midX, midCurrentY + bandH * 0.5f,
+                    leftX + (midX - leftX) * 0.5f, sliceTop,
+                    midX - (midX - leftX) * 0.5f, catRect.top,
+                    midX, catRect.top,
                 )
-                lineTo(midX, midCurrentY + bandH)
+                lineTo(midX, catRect.bottom)
                 cubicTo(
-                    midX - (midX - leftX) * 0.5f, midCurrentY + bandH,
-                    leftX + (midX - leftX) * 0.5f, topY + innerH * 0.5f + 16f,
-                    leftX, topY + innerH * 0.5f + 16f,
+                    midX - (midX - leftX) * 0.5f, catRect.bottom,
+                    leftX + (midX - leftX) * 0.5f, sliceBottom,
+                    leftX, sliceBottom,
                 )
                 close()
             }
 
             val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                val baseColor = android.graphics.Color.argb(
-                    90,
+                color = android.graphics.Color.argb(
+                    85,
                     (cat.color.red * 255).toInt(),
                     (cat.color.green * 255).toInt(),
                     (cat.color.blue * 255).toInt(),
                 )
-                color = baseColor
                 style = Paint.Style.FILL
             }
             canvas.drawPath(path, ribbonPaint)
+        }
 
-            // Column 1 Vertical Node Bar
-            val nodeBarRect = RectF(midX, midCurrentY + 4f, midX + 8f, midCurrentY + bandH - 4f)
+        // 4. Draw Column 1 -> Column 2 Ribbons
+        val destTotal = destNodes.sumOf { it.amount.toDouble() }.toFloat().coerceAtLeast(1f)
+        val catOutOffsets = FloatArray(catNodes.size) { 0f }
+
+        destNodes.forEachIndexed { dIdx, dest ->
+            val destRect = destRects[dIdx]
+            val matchedCatIdx = catNodes.indexOfFirst { it.color == dest.color }.takeIf { it >= 0 } ?: 0
+            val catRect = catRects[matchedCatIdx]
+            val catAmount = catNodes[matchedCatIdx].amount.coerceAtLeast(1f)
+
+            val ribbonH = (dest.amount / catAmount) * catRect.height()
+            val catStartTop = catRect.top + catOutOffsets[matchedCatIdx]
+            val catStartBottom = catStartTop + ribbonH
+            catOutOffsets[matchedCatIdx] += ribbonH
+
+            val path = Path().apply {
+                moveTo(midX + 8f, catStartTop)
+                cubicTo(
+                    midX + 8f + (destRect.left - midX - 8f) * 0.5f, catStartTop,
+                    destRect.left - (destRect.left - midX - 8f) * 0.5f, destRect.top,
+                    destRect.left, destRect.top,
+                )
+                lineTo(destRect.left, destRect.bottom)
+                cubicTo(
+                    destRect.left - (destRect.left - midX - 8f) * 0.5f, destRect.bottom,
+                    midX + 8f + (destRect.left - midX - 8f) * 0.5f, catStartBottom,
+                    midX + 8f, catStartBottom,
+                )
+                close()
+            }
+
+            val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(
+                    75,
+                    (dest.color.red * 255).toInt(),
+                    (dest.color.green * 255).toInt(),
+                    (dest.color.blue * 255).toInt(),
+                )
+                style = Paint.Style.FILL
+            }
+            canvas.drawPath(path, ribbonPaint)
+        }
+
+        // 5. Draw Column 1 Vertical Node Bars
+        catNodes.forEachIndexed { idx, cat ->
+            val rect = catRects[idx]
             val nodePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = android.graphics.Color.argb(
                     255,
@@ -340,65 +507,63 @@ object MoneyFlowShareHelper {
                     (cat.color.blue * 255).toInt(),
                 )
             }
-            canvas.drawRoundRect(nodeBarRect, 4f, 4f, nodePaint)
-
-            // Mid node label
-            val nodeLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                textSize = 20f
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            }
-            if (bandH > 30f) {
-                canvas.drawText(cat.label, midX - 10f - nodeLabelPaint.measureText(cat.label), midCurrentY + bandH * 0.5f + 6f, nodeLabelPaint)
-            }
-
-            midCurrentY += bandH
+            canvas.drawRoundRect(rect, 4f, 4f, nodePaint)
         }
 
-        // Column 1 -> Column 2: Branching Ribbons to Destinations
-        var destCurrentY = topY
-        destNodes.take(6).forEach { dest ->
-            val fraction = (dest.amount / total).coerceIn(0.04f, 1f)
-            val bandH = innerH * fraction
-
-            val path = Path().apply {
-                moveTo(midX + 8f, destCurrentY + bandH * 0.3f)
-                cubicTo(
-                    midX + 8f + (rightX - midX) * 0.5f, destCurrentY + bandH * 0.3f,
-                    rightX - (rightX - midX) * 0.5f, destCurrentY + bandH * 0.5f,
-                    rightX, destCurrentY + bandH * 0.5f,
-                )
-                lineTo(rightX, destCurrentY + bandH)
-                cubicTo(
-                    rightX - (rightX - midX) * 0.5f, destCurrentY + bandH,
-                    midX + 8f + (rightX - midX) * 0.5f, destCurrentY + bandH * 0.7f,
-                    midX + 8f, destCurrentY + bandH * 0.7f,
-                )
-                close()
-            }
-
-            val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                val baseColor = android.graphics.Color.argb(
-                    70,
+        // 6. Draw Column 2 Vertical Node Bars
+        destNodes.forEachIndexed { idx, dest ->
+            val rect = destRects[idx]
+            val nodePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(
+                    255,
                     (dest.color.red * 255).toInt(),
                     (dest.color.green * 255).toInt(),
                     (dest.color.blue * 255).toInt(),
                 )
-                color = baseColor
-                style = Paint.Style.FILL
             }
-            canvas.drawPath(path, ribbonPaint)
+            canvas.drawRoundRect(rect, 4f, 4f, nodePaint)
+        }
 
-            // Right Dest label
-            val destLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#CBD5E1")
-                textSize = 19f
-                textAlign = Paint.Align.RIGHT
-            }
-            val shortLabel = if (dest.label.length > 15) dest.label.take(13) + "…" else dest.label
-            canvas.drawText(shortLabel, rightX - 10f, destCurrentY + bandH * 0.5f + 6f, destLabelPaint)
+        // 7. Draw Column 1 Typography Labels with 1D Relaxation
+        val nodeLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 21f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textAlign = Paint.Align.RIGHT
+        }
 
-            destCurrentY += bandH
+        val catLabels = catNodes.mapIndexed { idx, cat ->
+            val shortText = if (cat.label.length > 15) cat.label.take(13) + "…" else cat.label
+            BitmapLabel(
+                text = shortText,
+                idealCenterY = catRects[idx].centerY(),
+                height = 26f,
+            )
+        }
+        relaxBitmapLabels(catLabels, topY, bottomY, minSeparation = 8f)
+        catLabels.forEach { l ->
+            canvas.drawText(l.text, midX - 12f, l.currentY + 19f, nodeLabelPaint)
+        }
+
+        // 8. Draw Column 2 Typography Labels with 1D Relaxation
+        val destLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#CBD5E1")
+            textSize = 19f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textAlign = Paint.Align.RIGHT
+        }
+
+        val destLabels = destNodes.mapIndexed { idx, dest ->
+            val shortText = cleanPayeeLabel(dest.label)
+            BitmapLabel(
+                text = shortText,
+                idealCenterY = destRects[idx].centerY(),
+                height = 24f,
+            )
+        }
+        relaxBitmapLabels(destLabels, topY, bottomY, minSeparation = 7f)
+        destLabels.forEach { l ->
+            canvas.drawText(l.text, rightX - 14f, l.currentY + 17f, destLabelPaint)
         }
     }
 
@@ -413,4 +578,3 @@ object MoneyFlowShareHelper {
         }.getOrNull()
     }
 }
-

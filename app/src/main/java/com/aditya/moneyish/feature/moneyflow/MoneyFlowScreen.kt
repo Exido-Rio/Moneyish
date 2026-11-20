@@ -163,44 +163,20 @@ fun MoneyFlowScreen(
                     )
                 }
 
-                // Right Actions: Direct Save & Share Sheet
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                // Right Action: Single Share Button (Apple HIG - single primary action)
+                IconButton(
+                    onClick = { showShareSheet = true },
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(ButtonTealBg, CircleShape)
+                        .border(BorderStroke(1.dp, ButtonTealBorder), CircleShape),
                 ) {
-                    // Direct Save to Device
-                    IconButton(
-                        onClick = {
-                            MoneyFlowShareHelper.saveFlowCardToDevice(context, state)
-                        },
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(ButtonTealBg, CircleShape)
-                            .border(BorderStroke(1.dp, ButtonTealBorder), CircleShape),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = "Save to Device",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    // Share Menu Button
-                    IconButton(
-                        onClick = { showShareSheet = true },
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(ButtonTealBg, CircleShape)
-                            .border(BorderStroke(1.dp, ButtonTealBorder), CircleShape),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = "Share",
-                            tint = Color.White,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = "Share Money Flow",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
 
@@ -250,7 +226,7 @@ fun MoneyFlowScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(440.dp)
+                        .height(520.dp)
                         .background(
                             Brush.verticalGradient(listOf(CardBgTop, CardBgBottom)),
                         )
