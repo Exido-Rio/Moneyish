@@ -1,7 +1,19 @@
 package com.aditya.moneyish.core.money
 
 /**
- * Result of the Safe-to-Spend calculation computed in whole paise (Long).
+ * Result of the shared Safe-to-Spend per day calculation in whole paise (Long).
+ */
+data class SafeToSpend(
+    val safeToSpendPerDayMinor: Long,
+    val everydayBudgetLeftMinor: Long,
+    val unpaidBillsDueThisMonthMinor: Long,
+    val daysLeftIncludingToday: Int,
+    val billsCoverRemainder: Boolean,
+    val hasBudget: Boolean,
+)
+
+/**
+ * Result of the legacy Safe-to-Spend calculation computed in whole paise (Long).
  */
 data class SafeToSpendResult(
     val safeTodayPaise: Long,
@@ -15,13 +27,55 @@ data class SafeToSpendResult(
 /**
  * Deterministic, integer-based Safe-to-Spend calculator adhering to Apple design psychology:
  * - Computes in whole paise (Long) with integer floor. No floating point errors.
- * - Uses fixed start-of-day allowance:
- *     allowance = (left + spentToday) / daysLeft (daysLeft includes today)
- *     safeToday = max(0, allowance - spentToday)
- * - If over today's allowance:
- *     safeToday = 0, with over-today amount and calm "≈ ₹Y/day from tomorrow" projection.
+ * - safeToSpendPerDay = max(0, everydayBudgetLeft - unpaidBillsDueThisMonth) / daysLeftIncludingToday
+ * - Shows whole rupees only, never paise.
  */
 object SafeToSpendCalculator {
+
+    /**
+     * Shared, pure unit-tested function:
+     * safeToSpendPerDay = max(0, everydayBudgetLeft - unpaidBillsDueThisMonth) / daysLeftIncludingToday
+     *
+     * unpaidBillsDueThisMonth = unpaid bills that are overdue OR due before the end of the current month.
+     * Shows whole rupees only, never paise. Never negative.
+     */
+    fun calculateSafeToSpendPerDay(
+        everydayBudgetLeft: Long?,
+        unpaidBillsDueThisMonth: Long,
+        daysLeftIncludingToday: Int,
+    ): SafeToSpend {
+        if (everydayBudgetLeft == null || daysLeftIncludingToday <= 0) {
+            return SafeToSpend(
+                safeToSpendPerDayMinor = 0L,
+                everydayBudgetLeftMinor = everydayBudgetLeft ?: 0L,
+                unpaidBillsDueThisMonthMinor = unpaidBillsDueThisMonth,
+                daysLeftIncludingToday = daysLeftIncludingToday.coerceAtLeast(0),
+                billsCoverRemainder = false,
+                hasBudget = everydayBudgetLeft != null,
+            )
+        }
+
+        val netLeft = everydayBudgetLeft - unpaidBillsDueThisMonth
+        val billsCoverRemainder = netLeft <= 0L && unpaidBillsDueThisMonth > 0L && everydayBudgetLeft > 0L
+
+        val rawPerDay = if (netLeft > 0L) {
+            netLeft / daysLeftIncludingToday
+        } else {
+            0L
+        }
+
+        // Show whole rupees only, never paise (100 paise = 1 whole rupee)
+        val wholeRupeesPerDay = (rawPerDay / 100L) * 100L
+
+        return SafeToSpend(
+            safeToSpendPerDayMinor = wholeRupeesPerDay,
+            everydayBudgetLeftMinor = everydayBudgetLeft,
+            unpaidBillsDueThisMonthMinor = unpaidBillsDueThisMonth,
+            daysLeftIncludingToday = daysLeftIncludingToday,
+            billsCoverRemainder = billsCoverRemainder,
+            hasBudget = true,
+        )
+    }
 
     fun calculate(
         leftPaise: Long?,

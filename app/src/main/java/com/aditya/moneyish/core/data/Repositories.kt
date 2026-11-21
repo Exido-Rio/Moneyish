@@ -234,5 +234,10 @@ class RecurringBillRepository(
         )
     }
 
+    suspend fun unmarkPaid(billId: Long, previousMonthKey: String?, transactionId: Long) {
+        dao.markPaidForMonth(billId, previousMonthKey)
+        transactionRepository.delete(transactionId)
+    }
+
     suspend fun all(): List<RecurringBillEntity> = dao.all()
 }

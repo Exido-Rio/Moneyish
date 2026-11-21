@@ -554,6 +554,49 @@ fun AddEditSheet(
                 }
             }
 
+            // One-off Expense Switch (Only for Expense)
+            if (state.type == TransactionType.EXPENSE) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = CardBg,
+                    border = BorderStroke(1.dp, CardBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { viewModel.setOneOff(!state.isOneOff) },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "One-off expense",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = "Excluded from everyday budget gauge & pace",
+                                fontSize = 11.5.sp,
+                                color = TextMuted,
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = state.isOneOff,
+                            onCheckedChange = { viewModel.setOneOff(it) },
+                            colors = androidx.compose.material3.SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = MintCta,
+                                uncheckedThumbColor = Color(0xFF8E8D9E),
+                                uncheckedTrackColor = Color(0xFF262534),
+                            ),
+                        )
+                    }
+                }
+            }
+
             // 6. RECORD DATE & TIME (Apple Inset Grouped Card)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(

@@ -50,8 +50,25 @@ fun TransactionRow(
 
     val tileBg = CategoryColors.tileColor(item.category.id, item.category.icon)
     val hasNote = !txn.note.isNullOrBlank()
-    val primaryText = toTitleCase(if (hasNote) txn.note!!.trim() else item.category.name)
-    val secondaryText = if (hasNote) item.category.name else "Expense"
+    val incomeFallback = if (txn.source.isNotBlank() && txn.source != "MANUAL") {
+        txn.source
+    } else {
+        item.category.name.ifBlank { "Income" }
+    }
+    val primaryText = toTitleCase(
+        if (hasNote) txn.note!!.trim()
+        else if (isIncome) incomeFallback
+        else item.category.name
+    )
+    val secondaryText = if (hasNote) {
+        if (isIncome) incomeFallback else item.category.name
+    } else {
+        if (isIncome) {
+            if (txn.source.isNotBlank() && txn.source != "MANUAL") txn.source else "Income"
+        } else {
+            "Expense"
+        }
+    }
 
     val zonedDateTime = Instant.ofEpochMilli(txn.timestamp).atZone(ZoneId.systemDefault())
     val subtimeText = if (showDate) {

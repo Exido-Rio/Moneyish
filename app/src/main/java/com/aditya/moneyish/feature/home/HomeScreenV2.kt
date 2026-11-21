@@ -25,12 +25,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,9 +44,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aditya.moneyish.core.database.CategoryEntity
+import com.aditya.moneyish.core.database.RecurringBillEntity
 import com.aditya.moneyish.core.database.TransactionEntity
 import com.aditya.moneyish.core.database.TransactionWithCategory
 import com.aditya.moneyish.core.design.Dimens
@@ -68,6 +77,9 @@ import com.aditya.moneyish.core.design.components.SplitBentoCard
 import com.aditya.moneyish.core.design.components.TransactionRow
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.core.money.SafeToSpendCalculator
+import com.aditya.moneyish.core.money.TransactionType
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -104,6 +116,8 @@ fun HomeScreenV2(
     var showBreakdownSheet by remember { mutableStateOf(false) }
 
     val handleOpenKeypad = onOpenKeypad ?: { showKeypad = true }
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     HomeScreenV2Content(
         state = state,
@@ -112,6 +126,23 @@ fun HomeScreenV2(
         onNavigateToActivity = onNavigateToActivity,
         onOpenBudgetDialog = { showBudgetDialog = true },
         onOpenKeypad = handleOpenKeypad,
+        onMarkBillPaid = { bill ->
+            val prevKey = bill.lastPaidMonthKey
+            viewModel.markBillPaid(bill) { txId ->
+                scope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val result = snackbarHostState.showSnackbar(
+                        message = "${bill.title} marked paid",
+                        actionLabel = "Undo",
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.unmarkBillPaid(bill.id, prevKey, txId)
+                    }
+                }
+            }
+        },
+        snackbarHostState = snackbarHostState,
         onEditTransaction = { id ->
             if (onEditTransaction != null) {
                 onEditTransaction(id)
@@ -205,6 +236,8 @@ fun HomeScreenV2Content(
     onNavigateToActivity: () -> Unit = {},
     onOpenBudgetDialog: () -> Unit = {},
     onOpenKeypad: () -> Unit = {},
+    onMarkBillPaid: (RecurringBillEntity) -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null,
     onEditTransaction: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -215,65 +248,80 @@ fun HomeScreenV2Content(
     val daysInMonth = ym.lengthOfMonth()
     val dayOfMonth = today.dayOfMonth
 
-    val left = state.leftToSpendMinor
     val budget = state.budgetMinor
-    val spentFraction = state.budgetFraction ?: 0f
+    val everydaySpend = state.everydaySpendMinor
+    val left = state.leftToSpendMinor
     val elapsedFraction = (dayOfMonth.toFloat() / daysInMonth.toFloat()).coerceIn(0.01f, 1f)
     val isOverBudget = (left ?: 0L) < 0L
 
-    val remainingFraction = if (budget != null && budget > 0L) {
-        ((budget - state.spentMinor).toFloat() / budget.toFloat()).coerceIn(0f, 1f)
+    // R = (everyday budget - everyday spend) / everyday budget
+    val rFraction = if (budget != null && budget > 0L) {
+        (budget - everydaySpend).toFloat() / budget.toFloat()
     } else 0f
+    val remainingFraction = rFraction.coerceIn(0f, 1f)
+    val spentFraction = (1f - rFraction).coerceAtLeast(0f)
 
     val overAmount = if (isOverBudget && left != null) -left else 0L
 
-    val safeSpendResult = remember(left, state.spentTodayMinor, state.daysLeftInMonth, budget) {
-        SafeToSpendCalculator.calculate(
-            leftPaise = left,
-            spentTodayPaise = state.spentTodayMinor,
-            daysLeftInMonth = state.daysLeftInMonth,
-            budgetPaise = budget,
+    val safeSpend = remember(left, state.unpaidBillsThisMonthMinor, state.daysLeftInMonth) {
+        SafeToSpendCalculator.calculateSafeToSpendPerDay(
+            everydayBudgetLeft = left,
+            unpaidBillsDueThisMonth = state.unpaidBillsThisMonthMinor,
+            daysLeftIncludingToday = state.daysLeftInMonth,
         )
     }
 
-    val safeTodayText = if (safeSpendResult.isOverToday) {
-        Money.formatMinorWhole(0L, state.homeCurrency)
+    val safeTodayText = if (budget == null) {
+        "—"
     } else {
-        Money.formatMinorWhole(safeSpendResult.safeTodayPaise, state.homeCurrency)
+        Money.formatMinorWhole(safeSpend.safeToSpendPerDayMinor, state.homeCurrency)
     }
 
-    val supportingText = if (!safeSpendResult.hasBudget) {
-        "Set a monthly budget to unlock daily pace"
-    } else if (safeSpendResult.isOverToday) {
-        val overText = Money.formatMinorWhole(safeSpendResult.overTodayPaise, state.homeCurrency)
-        val tomorrowText = Money.formatMinorWhole(safeSpendResult.tomorrowDailyPaise, state.homeCurrency)
-        "$overText over today · ≈ $tomorrowText/day from tomorrow"
-    } else {
-        val dailyText = Money.formatMinorWhole(safeSpendResult.safeTodayPaise, state.homeCurrency)
-        "≈ $dailyText/day for the rest of the month"
-    }
-
-    val spentFractionToday = if (safeSpendResult.allowancePaise > 0L) {
-        (state.spentTodayMinor.toFloat() / safeSpendResult.allowancePaise.toFloat()).coerceIn(0f, 1f)
-    } else 0f
-
-    var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
-
-    // Category slices for the fan gauge (derived from full month category summaries, not 50-item recent list)
-    val categorySlices = remember(state.categorySummaries) {
-        state.categorySummaries.map { summary ->
-            val cat = summary.category
-            val color = CategoryColors.tileColor(cat.id, cat.icon, cat.name)
-            CategoryArcSlice(
-                categoryId = cat.id,
-                name = cat.name,
-                amountMinor = summary.totalMinor,
-                color = color,
-            )
+    val supportingText = when {
+        budget == null -> "Set a monthly budget to unlock daily pace"
+        safeSpend.billsCoverRemainder -> {
+            val billsText = Money.formatMinorWhole(state.unpaidBillsThisMonthMinor, state.homeCurrency)
+            "Bills due ($billsText) cover what's left this month"
+        }
+        isOverBudget || (left ?: 0L) <= 0L -> {
+            "₹0 remaining in everyday budget"
+        }
+        else -> {
+            val daysText = "${state.daysLeftInMonth} ${if (state.daysLeftInMonth == 1) "day" else "days"}"
+            val base = "per day for the next $daysText"
+            if (state.unpaidBillsThisMonthMinor > 0L) {
+                val billsText = Money.formatMinorWhole(state.unpaidBillsThisMonthMinor, state.homeCurrency)
+                "$base · $billsText of bills set aside"
+            } else {
+                base
+            }
         }
     }
 
-    // Category rim arc slices: top 4 (>=3% spend) + neutral grey "Other"
+    val isSafeSpendLow = budget != null && (safeSpend.safeToSpendPerDayMinor <= 0L || safeSpend.billsCoverRemainder)
+    val showSafeSpendProgress = budget != null && safeSpend.safeToSpendPerDayMinor > 0L
+
+    var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
+
+    // Everyday expenses only (one-offs excluded from rim and everyday categories)
+    val everydayCategorySlices = remember(state.monthExpenses) {
+        val everyday = state.monthExpenses.filter { !it.transaction.isOneOff }
+        everyday.groupBy { it.category.id }
+            .map { (_, items) ->
+                val sum = items.sumOf { it.transaction.amountMinor }
+                val cat = items.first().category
+                val color = CategoryColors.tileColor(cat.id, cat.icon, cat.name)
+                CategoryArcSlice(
+                    categoryId = cat.id,
+                    name = cat.name,
+                    amountMinor = sum,
+                    color = color,
+                )
+            }
+            .sortedByDescending { it.amountMinor }
+    }
+
+    // Category rim arc slices: top 4 (>=3% spend) + neutral grey "Other" (everyday spend only)
     val rimPalette = remember(colors) {
         listOf(
             colors.gaugeRimLavender,
@@ -283,13 +331,13 @@ fun HomeScreenV2Content(
             colors.gaugeRimSand,
         )
     }
-    val categoryRimSlices = remember(categorySlices, rimPalette, colors.gaugeRimOther) {
-        buildCategoryRimSlices(categorySlices, rimPalette, colors.gaugeRimOther)
+    val categoryRimSlices = remember(everydayCategorySlices, rimPalette, colors.gaugeRimOther) {
+        buildCategoryRimSlices(everydayCategorySlices, rimPalette, colors.gaugeRimOther)
     }
 
     // Category chips for the 2-column wrapping FlowRow
-    val categoryGridItems = remember(categorySlices) {
-        categorySlices.map { slice ->
+    val categoryGridItems = remember(everydayCategorySlices, state.oneOffSpendMinor) {
+        val items = everydayCategorySlices.map { slice ->
             CategoryGridItem(
                 categoryId = slice.categoryId,
                 name = slice.name,
@@ -297,7 +345,20 @@ fun HomeScreenV2Content(
                 limitText = null,
                 dotColor = slice.color,
             )
+        }.toMutableList()
+
+        if (state.oneOffSpendMinor > 0L) {
+            items.add(
+                CategoryGridItem(
+                    categoryId = -999L,
+                    name = "One-off",
+                    spentText = Money.formatMinorWhole(state.oneOffSpendMinor, state.homeCurrency),
+                    limitText = null,
+                    dotColor = colors.textTertiary,
+                ),
+            )
         }
+        items
     }
 
     // Top expense category
@@ -326,7 +387,7 @@ fun HomeScreenV2Content(
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = 8.dp),
+                .padding(top = 8.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Sleek single-row header (Settings button removed to free up space; already in dock)
@@ -360,16 +421,16 @@ fun HomeScreenV2Content(
 
             val talkBackDesc = if (budget != null) {
                 if (isOverBudget) {
-                    "${Money.formatMinorWhole(overAmount, state.homeCurrency)} over budget of ${Money.formatMinorWhole(budget, state.homeCurrency)}, day $dayOfMonth of $daysInMonth, over pace"
+                    "${Money.formatMinorWhole(overAmount, state.homeCurrency)} over everyday budget of ${Money.formatMinorWhole(budget, state.homeCurrency)}, day $dayOfMonth of $daysInMonth, over pace"
                 } else {
-                    val remainPct = (remainingFraction * 100).toInt()
+                    val remainPct = (remainingFraction * 100).roundToInt()
                     val paceRatio = if (elapsedFraction > 0.001f) spentFraction / elapsedFraction else 0f
                     val paceDesc = when {
                         paceRatio <= 1.0f -> "on pace"
                         paceRatio <= 1.25f -> "slightly over"
                         else -> "over pace"
                     }
-                    "${Money.formatMinorWhole(left ?: 0L, state.homeCurrency)} left of ${Money.formatMinorWhole(budget, state.homeCurrency)}, $remainPct% remaining, day $dayOfMonth of $daysInMonth, $paceDesc"
+                    "${Money.formatMinorWhole(left ?: 0L, state.homeCurrency)} left of ${Money.formatMinorWhole(budget, state.homeCurrency)} everyday budget, $remainPct% remaining, day $dayOfMonth of $daysInMonth, $paceDesc"
                 }
             } else "No budget set."
 
@@ -378,7 +439,7 @@ fun HomeScreenV2Content(
                 remainingFraction = remainingFraction,
                 elapsedFraction = elapsedFraction,
                 amountText = if (left != null) Money.formatMinorWhole(left, state.homeCurrency) else "—",
-                budgetText = if (budget != null) "of ${Money.formatMinorWhole(budget, state.homeCurrency)} budget" else "Tap to set budget",
+                budgetText = if (budget != null) "of ${Money.formatMinorWhole(budget, state.homeCurrency)} everyday budget" else "Tap to set budget",
                 isOverBudget = isOverBudget,
                 overAmountText = Money.formatMinorWhole(overAmount, state.homeCurrency) + " over",
                 categoryRimSlices = categoryRimSlices,
@@ -414,9 +475,11 @@ fun HomeScreenV2Content(
                 safeTodayText = safeTodayText,
                 supportingText = supportingText,
                 daysLeftText = "${state.daysLeftInMonth} ${if (state.daysLeftInMonth == 1) "day" else "days"} left",
-                spentFraction = spentFractionToday,
-                isOverToday = safeSpendResult.isOverToday,
-                isOverMonthBudget = isOverBudget,
+                spentFraction = if (safeSpend.safeToSpendPerDayMinor > 0L) {
+                    (state.spentTodayMinor.toFloat() / (safeSpend.safeToSpendPerDayMinor + state.spentTodayMinor).toFloat()).coerceIn(0f, 1f)
+                } else 0f,
+                isLow = isSafeSpendLow,
+                showProgressBar = showSafeSpendProgress,
                 onClick = onNavigateToActivity,
             )
 
@@ -441,40 +504,30 @@ fun HomeScreenV2Content(
                     val overdueUnit = if (overdueDays == 1) "day" else "days"
 
                     // Proper status text, tag and colors:
-                    // Overdue: Red
-                    // Due today (0) / Due tomorrow (1): Amber
-                    // 2 to 7 days: Neutral/App theme teal
-                    // > 7 days: Date + count by calendar
+                    // Overdue: Red text only ("OVERDUE")
+                    // Due today (0) / Due tomorrow (1): Amber ("NEXT BILL")
+                    // Everything else: Neutral ("NEXT BILL")
                     val (tag, daysText, statusColor) = when {
                         isOverdue -> Triple(
                             "OVERDUE",
-                            "overdue by $overdueDays $overdueUnit",
+                            "Overdue by $overdueDays $overdueUnit",
                             colors.spend, // Vibrant Red
                         )
                         daysLeft == 0 -> Triple(
-                            "DUE TODAY",
-                            "due today",
+                            "NEXT BILL",
+                            "Due today",
                             Color(0xFFFFB300), // Amber
                         )
                         daysLeft == 1 -> Triple(
-                            "DUE TOMORROW",
-                            "due tomorrow",
+                            "NEXT BILL",
+                            "Due tomorrow",
                             Color(0xFFFFB300), // Amber
                         )
-                        daysLeft in 2..7 -> Triple(
+                        else -> Triple(
                             "NEXT BILL",
-                            "in $daysLeft days",
-                            colors.accent, // App Theme
+                            "Due in $daysLeft days",
+                            colors.textSecondary, // Neutral
                         )
-                        else -> {
-                            val targetDate = today.plusDays(daysLeft.toLong())
-                            val dateStr = targetDate.format(DateTimeFormatter.ofPattern("d MMM", Money.DISPLAY_LOCALE))
-                            Triple(
-                                "NEXT BILL",
-                                "in $daysLeft days ($dateStr)",
-                                colors.accent, // App Theme
-                            )
-                        }
                     }
 
                     SplitBentoCard(
@@ -485,6 +538,32 @@ fun HomeScreenV2Content(
                         captionText = "${bill.title} · $daysText",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenSettings,
+                        actionButton = {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = colors.surfaceHigh,
+                                border = BorderStroke(0.5.dp, Color(0xFF2A2A34)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onMarkBillPaid(bill) },
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 5.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "Mark paid",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.income,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                            }
+                        },
                     )
                 } else {
                     SplitBentoCard(
@@ -558,8 +637,8 @@ fun HomeScreenV2Content(
                 }
             }
 
-            // Bottom clearance so content scrolls completely above floating navigation dock
-            Spacer(Modifier.height(115.dp))
+            // Bottom clearance handled by Column padding (88dp)
+            Spacer(Modifier.height(0.dp))
         }
 
         // Soft gradient fade scrim behind floating dock
@@ -580,6 +659,24 @@ fun HomeScreenV2Content(
                     ),
                 ),
         )
+
+        if (snackbarHostState != null) {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 84.dp, start = 16.dp, end = 16.dp),
+            ) { snackbarData ->
+                Snackbar(
+                    snackbarData = snackbarData,
+                    containerColor = Color(0xFF1E1D27),
+                    contentColor = colors.textPrimary,
+                    actionColor = colors.income,
+                    shape = RoundedCornerShape(12.dp),
+                )
+            }
+        }
     }
 }
 
@@ -646,6 +743,37 @@ private fun mockState(
     val catFood = CategoryEntity(id = 1, name = "Food", type = "EXPENSE", isUserCreated = false)
     val catWifi = CategoryEntity(id = 6, name = "Housing", type = "EXPENSE", isUserCreated = false)
 
+    val mockTx = listOf(
+        TransactionWithCategory(
+            transaction = TransactionEntity(
+                id = 1,
+                type = "EXPENSE",
+                amountMinor = 350_00L,
+                currencyCode = "INR",
+                categoryId = 1,
+                note = "Dinner at Olive",
+                timestamp = System.currentTimeMillis(),
+                createdAt = System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis(),
+            ),
+            category = catFood,
+        ),
+        TransactionWithCategory(
+            transaction = TransactionEntity(
+                id = 2,
+                type = "EXPENSE",
+                amountMinor = 746_00L,
+                currencyCode = "INR",
+                categoryId = 6,
+                note = "Wifi Fiber",
+                timestamp = System.currentTimeMillis() - 86_400_000L,
+                createdAt = System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis(),
+            ),
+            category = catWifi,
+        ),
+    )
+
     return HomeUiState(
         loading = false,
         monthKey = "2026-11",
@@ -653,39 +781,12 @@ private fun mockState(
         homeCurrency = "INR",
         budgetMinor = budget,
         spentMinor = spent,
+        everydaySpendMinor = spent,
         spentTodayMinor = 350_00L,
         balanceMinor = 3_507_00L,
         daysLeftInMonth = 19,
-        recent = listOf(
-            TransactionWithCategory(
-                transaction = TransactionEntity(
-                    id = 1,
-                    type = "EXPENSE",
-                    amountMinor = 350_00L,
-                    currencyCode = "INR",
-                    categoryId = 1,
-                    note = "Dinner at Olive",
-                    timestamp = System.currentTimeMillis(),
-                    createdAt = System.currentTimeMillis(),
-                    updatedAt = System.currentTimeMillis(),
-                ),
-                category = catFood,
-            ),
-            TransactionWithCategory(
-                transaction = TransactionEntity(
-                    id = 2,
-                    type = "EXPENSE",
-                    amountMinor = 746_00L,
-                    currencyCode = "INR",
-                    categoryId = 6,
-                    note = "Wifi Fiber",
-                    timestamp = System.currentTimeMillis() - 86_400_000L,
-                    createdAt = System.currentTimeMillis(),
-                    updatedAt = System.currentTimeMillis(),
-                ),
-                category = catWifi,
-            ),
-        ),
+        recent = mockTx,
+        monthTransactions = mockTx,
     )
 }
 

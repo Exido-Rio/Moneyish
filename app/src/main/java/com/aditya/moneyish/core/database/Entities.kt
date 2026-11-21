@@ -28,6 +28,7 @@ data class TransactionEntity(
     val updatedAt: Long,
     val source: String = "MANUAL", // MANUAL / CAPTURE (later)
     val externalRef: String? = null, // dedupe key for capture, later
+    val isOneOff: Boolean = false,
 )
 
 /**

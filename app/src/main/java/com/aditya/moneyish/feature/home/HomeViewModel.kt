@@ -38,6 +38,8 @@ data class HomeUiState(
     val homeCurrency: String = "INR",
     val budgetMinor: Long? = null,
     val spentMinor: Long = 0L,
+    val everydaySpendMinor: Long = 0L,
+    val oneOffSpendMinor: Long = 0L,
     val spentTodayMinor: Long = 0L,
     val balanceMinor: Long = 0L,
     val daysLeftInMonth: Int = 0,
@@ -46,13 +48,14 @@ data class HomeUiState(
     val expenseCategories: List<CategoryEntity> = emptyList(),
     val upcomingBill: RecurringBillEntity? = null,
     val upcomingBillDaysLeft: Int = 0,
+    val unpaidBillsThisMonthMinor: Long = 0L,
 ) {
     /** May go negative; the UI shows negative values in the spend (coral) token. */
-    val leftToSpendMinor: Long? get() = budgetMinor?.minus(spentMinor)
+    val leftToSpendMinor: Long? get() = budgetMinor?.minus(everydaySpendMinor)
 
-    /** spent/budget; null when no budget set. May exceed 1f. */
+    /** everydaySpend/budget; null when no budget set. May exceed 1f. */
     val budgetFraction: Float?
-        get() = budgetMinor?.takeIf { it > 0 }?.let { spentMinor.toFloat() / it }
+        get() = budgetMinor?.takeIf { it > 0 }?.let { everydaySpendMinor.toFloat() / it }
 
     val monthExpenses: List<TransactionWithCategory>
         get() = monthTransactions.filter { it.transaction.type == TransactionType.EXPENSE.name && it.transaction.amountMinor > 0 }
@@ -87,7 +90,7 @@ class HomeViewModel(
     private val budgetRepository: BudgetRepository,
     settingsRepository: SettingsRepository,
     private val backupManager: BackupManager,
-    recurringBillRepository: RecurringBillRepository,
+    private val recurringBillRepository: RecurringBillRepository,
 ) : ViewModel() {
 
     private val monthKey = Periods.currentMonthKey()
@@ -112,6 +115,8 @@ class HomeViewModel(
         val ym = YearMonth.of(today.year, today.month)
         val bills = values[9] as List<RecurringBillEntity>
         val unpaid = bills.filter { it.lastPaidMonthKey != monthKey }
+        val unpaidThisMonth = unpaid.filter { it.dueDayOfMonth <= ym.lengthOfMonth() }
+        val unpaidBillsThisMonthMinor = unpaidThisMonth.sumOf { it.amountMinor }
         val overdueBills = unpaid.filter { it.dueDayOfMonth < today.dayOfMonth }.sortedBy { it.dueDayOfMonth }
         val upcomingBills = unpaid.filter { it.dueDayOfMonth >= today.dayOfMonth }.sortedBy { it.dueDayOfMonth }
 
@@ -132,12 +137,17 @@ class HomeViewModel(
             else -> null to 0
         }
 
+        val monthTx = values[10] as List<TransactionWithCategory>
+        val breakdown = com.aditya.moneyish.core.money.SpendBreakdownCalculator.calculate(monthTx)
+
         HomeUiState(
             loading = false,
             monthKey = monthKey,
             monthTitle = Periods.formatMonthTitle(monthKey),
             recent = values[0] as List<TransactionWithCategory>,
             spentMinor = values[1] as Long,
+            everydaySpendMinor = breakdown.everydaySpend,
+            oneOffSpendMinor = breakdown.oneOffSpend,
             balanceMinor = (values[2] as Long) - (values[3] as Long) + (values[6] as Long),
             budgetMinor = (values[4] as MonthlyBudgetEntity?)?.amountMinor,
             homeCurrency = values[5] as String,
@@ -146,7 +156,8 @@ class HomeViewModel(
             expenseCategories = values[8] as List<CategoryEntity>,
             upcomingBill = next,
             upcomingBillDaysLeft = daysLeft,
-            monthTransactions = values[10] as List<TransactionWithCategory>,
+            unpaidBillsThisMonthMinor = unpaidBillsThisMonthMinor,
+            monthTransactions = monthTx,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(loading = true))
 
@@ -165,6 +176,20 @@ class HomeViewModel(
     fun deleteTransaction(id: Long, onDone: () -> Unit = {}) {
         viewModelScope.launch {
             transactionRepository.delete(id)
+            onDone()
+        }
+    }
+
+    fun markBillPaid(bill: RecurringBillEntity, onDone: (Long) -> Unit = {}) {
+        viewModelScope.launch {
+            val txId = recurringBillRepository.markPaid(bill, monthKey, uiState.value.homeCurrency)
+            onDone(txId)
+        }
+    }
+
+    fun unmarkBillPaid(billId: Long, previousMonthKey: String?, transactionId: Long, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            recurringBillRepository.unmarkPaid(billId, previousMonthKey, transactionId)
             onDone()
         }
     }

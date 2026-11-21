@@ -89,5 +89,57 @@ class SafeToSpendCalculatorTest {
         )
         assertFalse(resultZeroBudget.hasBudget)
     }
+
+    @Test
+    fun testCalculateSafeToSpendPerDay_withBillsSetAside() {
+        // ₹10,000 left, ₹2,000 unpaid bills due this month, 10 days left
+        // (10,000 - 2,000) / 10 = ₹800/day
+        val res = SafeToSpendCalculator.calculateSafeToSpendPerDay(
+            everydayBudgetLeft = 10_000_00L,
+            unpaidBillsDueThisMonth = 2_000_00L,
+            daysLeftIncludingToday = 10,
+        )
+        assertEquals(800_00L, res.safeToSpendPerDayMinor)
+        assertFalse(res.billsCoverRemainder)
+        assertTrue(res.hasBudget)
+    }
+
+    @Test
+    fun testCalculateSafeToSpendPerDay_wholeRupeesOnly() {
+        // ₹5,000 left, ₹1,234 unpaid bills, 7 days left
+        // (5,000 - 1,234) = ₹3,766 = 376600 paise.
+        // 376600 / 7 = 53800 paise = ₹538 (538.00 rupees, no paise)
+        val res = SafeToSpendCalculator.calculateSafeToSpendPerDay(
+            everydayBudgetLeft = 5_000_00L,
+            unpaidBillsDueThisMonth = 1_234_00L,
+            daysLeftIncludingToday = 7,
+        )
+        assertEquals(538_00L, res.safeToSpendPerDayMinor)
+        assertEquals(0L, res.safeToSpendPerDayMinor % 100L) // Whole rupees only!
+    }
+
+    @Test
+    fun testCalculateSafeToSpendPerDay_billsCoverRemainder() {
+        // ₹3,000 left, but ₹5,000 of bills due this month
+        // safe is 0, billsCoverRemainder is true, never negative
+        val res = SafeToSpendCalculator.calculateSafeToSpendPerDay(
+            everydayBudgetLeft = 3_000_00L,
+            unpaidBillsDueThisMonth = 5_000_00L,
+            daysLeftIncludingToday = 10,
+        )
+        assertEquals(0L, res.safeToSpendPerDayMinor)
+        assertTrue(res.billsCoverRemainder)
+    }
+
+    @Test
+    fun testCalculateSafeToSpendPerDay_overBudgetNeverNegative() {
+        // -₹2,000 left (already over budget), ₹1,000 bills
+        val res = SafeToSpendCalculator.calculateSafeToSpendPerDay(
+            everydayBudgetLeft = -2_000_00L,
+            unpaidBillsDueThisMonth = 1_000_00L,
+            daysLeftIncludingToday = 5,
+        )
+        assertEquals(0L, res.safeToSpendPerDayMinor)
+    }
 }
 

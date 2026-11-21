@@ -33,6 +33,7 @@ fun SplitBentoCard(
     modifier: Modifier = Modifier,
     tagColor: Color = dotColor,
     onClick: (() -> Unit)? = null,
+    actionButton: (@Composable () -> Unit)? = null,
 ) {
     val colors = MoneyishTheme.colors
     val clickableModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
@@ -80,6 +81,10 @@ fun SplitBentoCard(
                 color = colors.textTertiary,
                 maxLines = 1,
             )
+
+            if (actionButton != null) {
+                actionButton()
+            }
         }
     }
 }

@@ -43,6 +43,7 @@ class BackupManager(private val database: MoneyishDatabase) {
                     timestamp = it.timestamp,
                     source = it.source,
                     externalRef = it.externalRef,
+                    isOneOff = it.isOneOff,
                 )
             },
         )
@@ -64,6 +65,7 @@ class BackupManager(private val database: MoneyishDatabase) {
                     updatedAt = it.timestamp,
                     source = it.source,
                     externalRef = it.externalRef,
+                    isOneOff = it.isOneOff,
                 )
             },
             budgets = backup.monthlyBudgets.map {

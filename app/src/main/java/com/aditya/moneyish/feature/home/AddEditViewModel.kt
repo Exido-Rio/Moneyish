@@ -37,6 +37,7 @@ data class AddEditUiState(
     val selectedDateTime: java.time.LocalDateTime = java.time.LocalDateTime.now(),
     val useCurrentDateTime: Boolean = true,
     val homeCurrency: String = "INR",
+    val isOneOff: Boolean = false,
     val loaded: Boolean = true,
 ) {
     val date: LocalDate
@@ -187,6 +188,7 @@ class AddEditViewModel(
                 selectedDateTime = now, // Defaults to current date and time
                 useCurrentDateTime = true, // By default updates to now!
                 homeCurrency = entity.currencyCode,
+                isOneOff = entity.isOneOff,
             )
         }
     }
@@ -298,10 +300,15 @@ class AddEditViewModel(
                     timestamp = effectiveTimestamp,
                     createdAt = existing?.createdAt ?: now,
                     updatedAt = now,
+                    isOneOff = if (finalType == TransactionType.EXPENSE) state.isOneOff else false,
                 ),
             )
             onSaved(savedId)
         }
+    }
+
+    fun setOneOff(isOneOff: Boolean) {
+        _uiState.value = _uiState.value.copy(isOneOff = isOneOff)
     }
 
     fun delete(onDeleted: () -> Unit) {

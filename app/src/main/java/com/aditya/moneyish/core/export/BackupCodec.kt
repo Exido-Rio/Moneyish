@@ -47,6 +47,7 @@ data class TransactionDto(
     val timestamp: Long,
     val source: String = "MANUAL",
     val externalRef: String? = null,
+    val isOneOff: Boolean = false,
 )
 
 object BackupCodec {
