@@ -81,10 +81,10 @@ import com.aditya.moneyish.feature.insights.SavingsGoal
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
-// Authentic high-contrast dark ink tokens for pastel paper notes (crisp legibility)
+// Authentic high-contrast dark ink tokens for pastel paper notes (crisp legibility >= 4.5:1)
 val InkPrimary = Color(0xFF100F17)
-val InkSecondary = Color(0xFF23212C)
-val InkMuted = Color(0xFF383545)
+val InkSecondary = Color(0xFF1F1D27)
+val InkMuted = Color(0xFF262330)
 val StampCrimson = Color(0xFFC92A2A)
 
 /**
@@ -173,6 +173,7 @@ fun PaperNoteCard(
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    noteName: String = "",
     onClick: () -> Unit = {},
     isArrangeMode: Boolean = false,
     canMoveUp: Boolean = false,
@@ -353,20 +354,28 @@ fun PaperNoteCard(
                             )
                         }
                     } else {
-                        // Clean subtle pin action right before the folded corner: single filled pin icon
+                        // Unpin action: 44x44dp touch target with accessibility label "Unpin <name>"
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
                                 .clickable(onClick = onTogglePin),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PushPin,
-                                contentDescription = "Unpin from board",
-                                tint = InkPrimary,
-                                modifier = Modifier.size(16.dp),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(InkPrimary.copy(alpha = 0.08f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PushPin,
+                                    contentDescription = if (noteName.isNotBlank()) "Unpin $noteName" else "Unpin note",
+                                    tint = InkPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -412,6 +421,7 @@ fun GoalPaperCard(
         isPinned = goal.isPinned,
         onTogglePin = onTogglePin,
         onDelete = onDelete,
+        noteName = goal.name,
         onClick = onClick,
         isArrangeMode = isArrangeMode,
         canMoveUp = canMoveUp,
@@ -571,6 +581,7 @@ fun CapPaperCard(
         isPinned = cap.isPinned,
         onTogglePin = onTogglePin,
         onDelete = onDelete,
+        noteName = "${cap.categoryName} Cap",
         onClick = onClick,
         isArrangeMode = isArrangeMode,
         canMoveUp = canMoveUp,
@@ -660,6 +671,7 @@ fun QuitPaperCard(
         isPinned = tracker.isPinned,
         onTogglePin = onTogglePin,
         onDelete = onDelete,
+        noteName = tracker.title,
         onClick = onClick,
         isArrangeMode = isArrangeMode,
         canMoveUp = canMoveUp,
@@ -785,6 +797,7 @@ fun HabitPaperCard(
         isPinned = habit.isPinned,
         onTogglePin = onTogglePin,
         onDelete = onDelete,
+        noteName = habit.title,
         onClick = onClick,
         isArrangeMode = isArrangeMode,
         canMoveUp = canMoveUp,

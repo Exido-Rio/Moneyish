@@ -105,6 +105,7 @@ data class PillItemEntry(
     val id: String,
     val title: String,
     val subtitle: String,
+    val extraLabel: String = "",
     val isPinned: Boolean,
     val onTogglePin: () -> Unit,
     val onClick: () -> Unit,
@@ -149,7 +150,11 @@ fun ControlSidePills(
     val capsCount = caps.size
     val quitCount = quitTrackers.size
 
-    val goalEntries = goals.mapIndexed { idx, goal ->
+    val sortedGoals = remember(goals) { goals.sortedWith(compareByDescending<SavingsGoal> { it.isPinned }) }
+    val sortedCaps = remember(caps) { caps.sortedWith(compareByDescending<CategoryCap> { it.isPinned }) }
+    val sortedQuit = remember(quitTrackers) { quitTrackers.sortedWith(compareByDescending<QuitTracker> { it.isPinned }) }
+
+    val goalEntries = sortedGoals.mapIndexed { idx, goal ->
         PillItemEntry(
             id = goal.id,
             title = goal.name,
@@ -158,13 +163,13 @@ fun ControlSidePills(
             onTogglePin = { onTogglePinGoal(goal.id) },
             onClick = { onOpenGoalDetail(goal) },
             canMoveUp = idx > 0,
-            canMoveDown = idx < goals.lastIndex,
-            onMoveUp = if (idx > 0) { { onReorderGoal?.invoke(goal.id, goals[idx - 1].id) } } else null,
-            onMoveDown = if (idx < goals.lastIndex) { { onReorderGoal?.invoke(goal.id, goals[idx + 1].id) } } else null,
+            canMoveDown = idx < sortedGoals.lastIndex,
+            onMoveUp = if (idx > 0) { { onReorderGoal?.invoke(goal.id, sortedGoals[idx - 1].id) } } else null,
+            onMoveDown = if (idx < sortedGoals.lastIndex) { { onReorderGoal?.invoke(goal.id, sortedGoals[idx + 1].id) } } else null,
         )
     }
 
-    val capEntries = caps.mapIndexed { idx, cap ->
+    val capEntries = sortedCaps.mapIndexed { idx, cap ->
         PillItemEntry(
             id = cap.id,
             title = "${cap.categoryName} Cap",
@@ -173,24 +178,27 @@ fun ControlSidePills(
             onTogglePin = { onTogglePinCap(cap.id) },
             onClick = { onOpenCapDetail(cap) },
             canMoveUp = idx > 0,
-            canMoveDown = idx < caps.lastIndex,
-            onMoveUp = if (idx > 0) { { onReorderCap?.invoke(cap.id, caps[idx - 1].id) } } else null,
-            onMoveDown = if (idx < caps.lastIndex) { { onReorderCap?.invoke(cap.id, caps[idx + 1].id) } } else null,
+            canMoveDown = idx < sortedCaps.lastIndex,
+            onMoveUp = if (idx > 0) { { onReorderCap?.invoke(cap.id, sortedCaps[idx - 1].id) } } else null,
+            onMoveDown = if (idx < sortedCaps.lastIndex) { { onReorderCap?.invoke(cap.id, sortedCaps[idx + 1].id) } } else null,
         )
     }
 
-    val quitEntries = quitTrackers.mapIndexed { idx, quit ->
+    val quitEntries = sortedQuit.mapIndexed { idx, quit ->
+        val daysClean = quit.daysClean
+        val streakText = if (daysClean == 1) "1 day clean" else "$daysClean days clean"
         PillItemEntry(
             id = quit.id,
             title = quit.title,
             subtitle = "${Money.formatMinorWhole(quit.savedAmountMinor, currency)} saved",
+            extraLabel = streakText,
             isPinned = quit.isPinned,
             onTogglePin = { onTogglePinQuit(quit.id) },
             onClick = { onOpenQuitDetail(quit) },
             canMoveUp = idx > 0,
-            canMoveDown = idx < quitTrackers.lastIndex,
-            onMoveUp = if (idx > 0) { { onReorderQuit?.invoke(quit.id, quitTrackers[idx - 1].id) } } else null,
-            onMoveDown = if (idx < quitTrackers.lastIndex) { { onReorderQuit?.invoke(quit.id, quitTrackers[idx + 1].id) } } else null,
+            canMoveDown = idx < sortedQuit.lastIndex,
+            onMoveUp = if (idx > 0) { { onReorderQuit?.invoke(quit.id, sortedQuit[idx - 1].id) } } else null,
+            onMoveDown = if (idx < sortedQuit.lastIndex) { { onReorderQuit?.invoke(quit.id, sortedQuit[idx + 1].id) } } else null,
         )
     }
 
@@ -257,20 +265,20 @@ fun ControlSidePills(
             )
         }
 
-        // 3. QUIT
+        // 3. QUIT STREAKS
         if (selectedTab == "QUIT") {
             PillExpandedNoteCard(
-                typeName = "QUIT",
+                typeName = "QUIT STREAKS",
                 count = quitCount,
                 items = quitEntries,
-                addActionLabel = "Add habit",
+                addActionLabel = "Add quit streak",
                 baseColor = colors.tabQuit,
                 onAddClick = onAddQuit,
                 onClose = { onSelectTab(null) },
             )
         } else {
             SidePillItem(
-                label = "QUIT",
+                label = "QUIT STREAKS",
                 count = quitCount,
                 backgroundColor = colors.tabQuit,
                 onClick = {
@@ -350,7 +358,7 @@ fun PillExpandedNoteCard(
 
                 Box(
                     modifier = Modifier
-                        .height(55.dp)
+                        .height(75.dp)
                         .width(34.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -359,8 +367,8 @@ fun PillExpandedNoteCard(
                         maxLines = 1,
                         softWrap = false,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            letterSpacing = 1.sp,
+                            fontSize = if (typeName.length > 6) 9.sp else 10.sp,
+                            letterSpacing = 0.5.sp,
                             fontWeight = FontWeight.Bold,
                         ),
                         color = InkPrimary,
@@ -375,44 +383,33 @@ fun PillExpandedNoteCard(
 
             // Right note body
             if (items.isEmpty()) {
-                // Empty state: Apple-based psychological text with clean single + Add button
-                Column(
+                // A single quiet row, "No caps yet · Add cap", opening the existing add flow
+                Row(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 10.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(start = 10.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onAddClick)
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = InkPrimary,
+                        modifier = Modifier.size(14.dp),
+                    )
                     Text(
                         text = when (typeName) {
-                            "GOALS" -> "A goal without a plan is just a wish. Set your target and watch your discipline compound."
-                            "CAPS" -> "Guard your cashflow. A monthly spending cap protects what you've earned."
-                            else -> "Every habit you conquer is wealth and freedom reclaimed."
+                            "GOALS" -> "No goals yet · Add goal"
+                            "CAPS" -> "No caps yet · Add cap"
+                            else -> "No quit streaks yet · Add quit streak"
                         },
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
-                        color = InkSecondary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = InkPrimary,
                     )
-
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onAddClick)
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = null,
-                            tint = InkPrimary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = addActionLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = InkPrimary,
-                        )
-                    }
                 }
             } else {
                 // Items exist: Show all items with progress, reordering, pin/unpin toggles
@@ -436,7 +433,7 @@ fun PillExpandedNoteCard(
                             text = when (typeName) {
                                 "GOALS" -> "All goals · $count"
                                 "CAPS" -> "All caps · $count"
-                                else -> "All habits · $count"
+                                else -> "All quit streaks · $count"
                             },
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.5.sp),
                             fontWeight = FontWeight.Bold,
@@ -506,112 +503,99 @@ fun PillExpandedNoteCard(
                                 )
                             }
 
-                            // Row 2: Reorder buttons (if items > 1) & Pin / Pinned Chip
+                            // Row 2: Reorder buttons, streak / extra label, and Pin toggle button
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (items.size > 1) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        if (item.canMoveUp) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(20.dp)
-                                                    .clip(CircleShape)
-                                                    .background(InkPrimary.copy(alpha = 0.08f))
-                                                    .clickable { item.onMoveUp?.invoke() },
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.KeyboardArrowUp,
-                                                    contentDescription = "Move Up",
-                                                    tint = InkPrimary,
-                                                    modifier = Modifier.size(14.dp),
-                                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                ) {
+                                    if (items.size > 1) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            if (item.canMoveUp) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(20.dp)
+                                                        .clip(CircleShape)
+                                                        .background(InkPrimary.copy(alpha = 0.08f))
+                                                        .clickable { item.onMoveUp?.invoke() },
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.KeyboardArrowUp,
+                                                        contentDescription = "Move Up",
+                                                        tint = InkPrimary,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
                                             }
-                                        } else {
-                                            Spacer(Modifier.size(20.dp))
-                                        }
 
-                                        if (item.canMoveDown) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(20.dp)
-                                                    .clip(CircleShape)
-                                                    .background(InkPrimary.copy(alpha = 0.08f))
-                                                    .clickable { item.onMoveDown?.invoke() },
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                                                    contentDescription = "Move Down",
-                                                    tint = InkPrimary,
-                                                    modifier = Modifier.size(14.dp),
-                                                )
+                                            if (item.canMoveDown) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(20.dp)
+                                                        .clip(CircleShape)
+                                                        .background(InkPrimary.copy(alpha = 0.08f))
+                                                        .clickable { item.onMoveDown?.invoke() },
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                                        contentDescription = "Move Down",
+                                                        tint = InkPrimary,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
                                             }
-                                        } else {
-                                            Spacer(Modifier.size(20.dp))
                                         }
                                     }
-                                } else {
-                                    Spacer(Modifier.width(1.dp))
+
+                                    if (item.extraLabel.isNotBlank()) {
+                                        Text(
+                                            text = item.extraLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                            fontWeight = FontWeight.Medium,
+                                            color = InkMuted,
+                                        )
+                                    }
                                 }
 
-                                // Pin toggle button for THIS specific item: one pin icon, filled when pinned, outlined when not
+                                // Pin toggle button for THIS specific item: 44x44dp touch target
                                 Box(
                                     modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .background(if (item.isPinned) InkPrimary.copy(alpha = 0.16f) else Color.Transparent)
-                                        .border(
-                                            width = if (!item.isPinned) 1.dp else 0.dp,
-                                            color = if (!item.isPinned) InkMuted.copy(alpha = 0.40f) else Color.Transparent,
-                                            shape = CircleShape,
-                                        )
+                                        .size(36.dp)
                                         .clickable { item.onTogglePin() },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(
-                                        imageVector = if (item.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
-                                        contentDescription = if (item.isPinned) "Unpin from board" else "Pin to board",
-                                        tint = if (item.isPinned) InkPrimary else InkMuted,
-                                        modifier = Modifier.size(15.dp),
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(if (item.isPinned) InkPrimary.copy(alpha = 0.16f) else Color.Transparent)
+                                            .border(
+                                                width = if (!item.isPinned) 1.dp else 0.dp,
+                                                color = if (!item.isPinned) InkMuted.copy(alpha = 0.40f) else Color.Transparent,
+                                                shape = CircleShape,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (item.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                                            contentDescription = if (item.isPinned) "Unpin ${item.title}" else "Pin ${item.title}",
+                                            tint = if (item.isPinned) InkPrimary else InkMuted,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-
-                    // Bottom + Add row
-                    HorizontalDivider(
-                        color = InkMuted.copy(alpha = 0.25f),
-                        thickness = 0.8.dp,
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onAddClick)
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = null,
-                            tint = InkPrimary,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = addActionLabel,
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = InkPrimary,
-                        )
                     }
                 }
             }
@@ -670,7 +654,7 @@ fun SidePillItem(
             // Vertically rotated label without clipping
             Box(
                 modifier = Modifier
-                    .height(55.dp)
+                    .height(75.dp)
                     .width(36.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -679,8 +663,8 @@ fun SidePillItem(
                     maxLines = 1,
                     softWrap = false,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        letterSpacing = 1.sp,
+                        fontSize = if (label.length > 6) 9.sp else 10.sp,
+                        letterSpacing = if (label.length > 6) 0.5.sp else 1.sp,
                         fontWeight = FontWeight.Bold,
                     ),
                     color = InkPrimary,

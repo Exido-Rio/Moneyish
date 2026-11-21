@@ -54,6 +54,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -79,6 +84,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.aditya.moneyish.core.widget.WidgetUpdater
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -144,6 +152,24 @@ fun ControlScreen(
 
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    fun unpinItem(type: String, id: String, name: String) {
+        viewModel.setPin(type, id, false)
+        WidgetUpdater.updateAll(context)
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = "$name unpinned",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.setPin(type, id, true)
+                WidgetUpdater.updateAll(context)
+            }
+        }
+    }
 
     var isArrangeMode by remember { mutableStateOf(false) }
     var creatingType by remember { mutableStateOf<String?>(null) }
@@ -174,7 +200,7 @@ fun ControlScreen(
                         title = goal.name,
                         subtitle = "${Money.formatMinorWhole(goal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
                         color = colors.tabGoals,
-                        onUnpin = { viewModel.setPin("GOAL", goal.id, false) },
+                        onUnpin = { unpinItem("GOAL", goal.id, goal.name) },
                     )
                 )
             }
@@ -186,7 +212,7 @@ fun ControlScreen(
                         title = "${cap.categoryName} Cap",
                         subtitle = "${Money.formatMinorWhole(cap.spentMinor, currency)} / ${Money.formatMinorWhole(cap.limitMinor, currency)}",
                         color = colors.tabCaps,
-                        onUnpin = { viewModel.setPin("CAP", cap.id, false) },
+                        onUnpin = { unpinItem("CAP", cap.id, "${cap.categoryName} Cap") },
                     )
                 )
             }
@@ -198,7 +224,7 @@ fun ControlScreen(
                         title = quit.title,
                         subtitle = "${Money.formatMinorWhole(quit.savedAmountMinor, currency)} saved",
                         color = colors.tabQuit,
-                        onUnpin = { viewModel.setPin("QUIT", quit.id, false) },
+                        onUnpin = { unpinItem("QUIT", quit.id, quit.title) },
                     )
                 )
             }
@@ -210,7 +236,7 @@ fun ControlScreen(
                         title = habit.title,
                         subtitle = "${habit.streakDays} day streak",
                         color = Color(0xFFD4B982),
-                        onUnpin = { viewModel.setPin("HABIT", habit.id, false) },
+                        onUnpin = { unpinItem("HABIT", habit.id, habit.title) },
                     )
                 )
             }
@@ -226,13 +252,15 @@ fun ControlScreen(
         isCurrentlyPinned: Boolean,
     ) {
         if (isCurrentlyPinned) {
-            viewModel.setPin(type, id, false)
+            unpinItem(type, id, title)
         } else {
             val livePinnedCount = viewModel.getPinnedCount()
             if (livePinnedCount >= 3) {
+                activePillTab = null
                 pendingSwapTarget = PinnedSwapTarget(type, id, title, subtitle, color)
             } else {
                 viewModel.setPin(type, id, true)
+                WidgetUpdater.updateAll(context)
             }
         }
     }
@@ -385,17 +413,18 @@ fun ControlScreen(
                 }
 
                 // A. Savings Goals (Pinned)
+                // A. Savings Goals
+                item {
+                    Text(
+                        text = "SAVINGS GOALS",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.tabGoals,
+                        letterSpacing = 1.sp,
+                        modifier = Modifier.padding(start = 6.dp, bottom = 4.dp),
+                    )
+                }
                 if (pinnedGoals.isNotEmpty()) {
-                    item {
-                        Text(
-                            text = "SAVINGS GOALS",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.tabGoals,
-                            letterSpacing = 1.sp,
-                            modifier = Modifier.padding(start = 6.dp, bottom = 4.dp),
-                        )
-                    }
                     itemsIndexed(pinnedGoals, key = { _, g -> "goal_${g.id}" }) { idx, goal ->
                         GoalPaperCard(
                             goal = goal,
@@ -404,8 +433,8 @@ fun ControlScreen(
                             onAddMoney = { amount ->
                                 viewModel.addMoneyToGoal(goal.id, amount)
                             },
-                            onTogglePin = { viewModel.setPin("GOAL", goal.id, false) },
-                            onDelete = { viewModel.setPin("GOAL", goal.id, false) },
+                            onTogglePin = { unpinItem("GOAL", goal.id, goal.name) },
+                            onDelete = { unpinItem("GOAL", goal.id, goal.name) },
                             onClick = { selectedGoalForDetail = goal },
                             isArrangeMode = isArrangeMode,
                             canMoveUp = idx > 0,
@@ -414,27 +443,41 @@ fun ControlScreen(
                             onMoveDown = { viewModel.reorderGoals(goal.id, pinnedGoals[idx + 1].id) },
                         )
                     }
-                }
-
-                // B. Category Caps (Pinned)
-                if (pinnedCaps.isNotEmpty()) {
+                } else {
                     item {
-                        Text(
-                            text = "SPENDING CAPS",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.tabCaps,
-                            letterSpacing = 1.sp,
-                            modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp),
+                        QuietEmptyTypeRow(
+                            label = if (state.goals.isNotEmpty()) {
+                                "Nothing pinned yet · Open Goals to pin one"
+                            } else {
+                                "No goals yet · Add goal"
+                            },
+                            accentColor = colors.tabGoals,
+                            onClick = {
+                                if (state.goals.isNotEmpty()) activePillTab = "GOALS" else creatingType = "GOAL"
+                            },
                         )
                     }
+                }
+
+                // B. Category Caps
+                item {
+                    Text(
+                        text = "SPENDING CAPS",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.tabCaps,
+                        letterSpacing = 1.sp,
+                        modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp),
+                    )
+                }
+                if (pinnedCaps.isNotEmpty()) {
                     itemsIndexed(pinnedCaps, key = { _, c -> "cap_${c.id}" }) { idx, cap ->
                         CapPaperCard(
                             cap = cap,
                             currency = currency,
                             indexLabel = "${idx + 1}",
-                            onTogglePin = { viewModel.setPin("CAP", cap.id, false) },
-                            onDelete = { viewModel.setPin("CAP", cap.id, false) },
+                            onTogglePin = { unpinItem("CAP", cap.id, "${cap.categoryName} Cap") },
+                            onDelete = { unpinItem("CAP", cap.id, "${cap.categoryName} Cap") },
                             onClick = { selectedCapForDetail = cap },
                             isArrangeMode = isArrangeMode,
                             canMoveUp = idx > 0,
@@ -443,34 +486,62 @@ fun ControlScreen(
                             onMoveDown = { viewModel.reorderCaps(cap.id, pinnedCaps[idx + 1].id) },
                         )
                     }
-                }
-
-                // C. Quit Trackers (Pinned)
-                if (pinnedQuit.isNotEmpty()) {
+                } else {
                     item {
-                        Text(
-                            text = "QUIT STREAKS",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.tabQuit,
-                            letterSpacing = 1.sp,
-                            modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp),
+                        QuietEmptyTypeRow(
+                            label = if (state.caps.isNotEmpty()) {
+                                "Nothing pinned yet · Open All caps to pin one"
+                            } else {
+                                "No caps yet · Add cap"
+                            },
+                            accentColor = colors.tabCaps,
+                            onClick = {
+                                if (state.caps.isNotEmpty()) activePillTab = "CAPS" else creatingType = "CAP"
+                            },
                         )
                     }
+                }
+
+                // C. Quit Streaks
+                item {
+                    Text(
+                        text = "QUIT STREAKS",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.tabQuit,
+                        letterSpacing = 1.sp,
+                        modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp),
+                    )
+                }
+                if (pinnedQuit.isNotEmpty()) {
                     itemsIndexed(pinnedQuit, key = { _, q -> "quit_${q.id}" }) { idx, tracker ->
                         QuitPaperCard(
                             tracker = tracker,
                             currency = currency,
                             indexLabel = "${idx + 1}",
                             onResetStreak = { quitToReset = tracker },
-                            onTogglePin = { viewModel.setPin("QUIT", tracker.id, false) },
-                            onDelete = { viewModel.setPin("QUIT", tracker.id, false) },
+                            onTogglePin = { unpinItem("QUIT", tracker.id, tracker.title) },
+                            onDelete = { unpinItem("QUIT", tracker.id, tracker.title) },
                             onClick = { selectedQuitForDetail = tracker },
                             isArrangeMode = isArrangeMode,
                             canMoveUp = idx > 0,
                             canMoveDown = idx < pinnedQuit.lastIndex,
                             onMoveUp = { viewModel.reorderQuitTrackers(tracker.id, pinnedQuit[idx - 1].id) },
                             onMoveDown = { viewModel.reorderQuitTrackers(tracker.id, pinnedQuit[idx + 1].id) },
+                        )
+                    }
+                } else {
+                    item {
+                        QuietEmptyTypeRow(
+                            label = if (state.quitTrackers.isNotEmpty()) {
+                                "Nothing pinned yet · Open Quit streaks to pin one"
+                            } else {
+                                "No quit streaks yet · Add quit streak"
+                            },
+                            accentColor = colors.tabQuit,
+                            onClick = {
+                                if (state.quitTrackers.isNotEmpty()) activePillTab = "QUIT" else creatingType = "QUIT"
+                            },
                         )
                     }
                 }
@@ -493,8 +564,8 @@ fun ControlScreen(
                             currency = currency,
                             indexLabel = "${idx + 1}",
                             onToggleToday = { viewModel.toggleHabitToday(habit.id) },
-                            onTogglePin = { viewModel.setPin("HABIT", habit.id, false) },
-                            onDelete = { viewModel.setPin("HABIT", habit.id, false) },
+                            onTogglePin = { unpinItem("HABIT", habit.id, habit.title) },
+                            onDelete = { unpinItem("HABIT", habit.id, habit.title) },
                             onClick = { selectedHabitForDetail = habit },
                             isArrangeMode = isArrangeMode,
                             canMoveUp = idx > 0,
@@ -603,6 +674,22 @@ fun ControlScreen(
             .align(Alignment.CenterEnd)
             .padding(bottom = 60.dp),
     )
+
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .navigationBarsPadding()
+            .padding(bottom = 84.dp, start = 16.dp, end = 16.dp),
+    ) { snackbarData ->
+        Snackbar(
+            snackbarData = snackbarData,
+            containerColor = Color(0xFF1E1D27),
+            contentColor = colors.textPrimary,
+            actionColor = colors.accent,
+            shape = RoundedCornerShape(12.dp),
+        )
+    }
 }
 
     // Modal Sheet 1: Create New Control Note
@@ -795,6 +882,23 @@ fun ControlScreen(
                 )
                 WidgetUpdater.updateAll(context)
                 pendingSwapTarget = null
+                coroutineScope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val result = snackbarHostState.showSnackbar(
+                        message = "Swapped ${replacedItem.title} for ${target.title}",
+                        actionLabel = "Undo",
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.swapPinned(
+                            unpinType = target.type,
+                            unpinId = target.id,
+                            pinType = replacedItem.type,
+                            pinId = replacedItem.id,
+                        )
+                        WidgetUpdater.updateAll(context)
+                    }
+                }
             },
             onDismiss = { pendingSwapTarget = null },
         )
@@ -815,6 +919,7 @@ private fun BoardFullSwapBottomSheet(
 ) {
     val colors = MoneyishTheme.colors
     val haptic = LocalHapticFeedback.current
+    var isSwapping by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -828,40 +933,46 @@ private fun BoardFullSwapBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics { paneTitle = "Swap one out?" }
                 .padding(horizontal = 20.dp, vertical = 8.dp)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Header
+            // Header: Calm amber accent icon circle (zero red)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(colors.spend.copy(alpha = 0.16f)),
+                        .background(Color(0xFFF59E0B).copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PushPin,
                         contentDescription = null,
-                        tint = colors.spend,
+                        tint = Color(0xFFF59E0B),
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Board is full",
+                        text = "Swap one out?",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = colors.textPrimary,
                     )
                     Text(
-                        text = "Maximum 3 controls on your board. Replace which one?",
+                        text = "Your board holds 3. Choose which one to replace with ${target.title}.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
+                    )
+                    Text(
+                        text = "Swapped-out items stay saved in their tabs.",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                        color = colors.textTertiary,
                     )
                 }
             }
@@ -886,7 +997,7 @@ private fun BoardFullSwapBottomSheet(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "PINNING NEW CONTROL",
+                            text = "PINNING NEW ${when (target.type) { "GOAL" -> "GOAL"; "CAP" -> "CAP"; "QUIT" -> "QUIT STREAK"; "HABIT" -> "HABIT"; else -> "ITEM" }}",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.8.sp),
                             fontWeight = FontWeight.Bold,
                             color = target.color,
@@ -904,15 +1015,26 @@ private fun BoardFullSwapBottomSheet(
             // List of currently pinned items to replace
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 currentPinnedItems.forEach { item ->
+                    val typeLabel = when (item.type) {
+                        "GOAL" -> "Goal"
+                        "CAP" -> "Cap"
+                        "QUIT" -> "Quit streak"
+                        "HABIT" -> "Habit"
+                        else -> item.type
+                    }
+
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = colors.background,
                         border = BorderStroke(1.dp, colors.surfaceHigh),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onSwap(item)
+                            .clickable(enabled = !isSwapping) {
+                                if (!isSwapping) {
+                                    isSwapping = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onSwap(item)
+                                }
                             },
                     ) {
                         Row(
@@ -930,22 +1052,45 @@ private fun BoardFullSwapBottomSheet(
                                 Box(
                                     modifier = Modifier
                                         .width(4.dp)
-                                        .height(34.dp)
+                                        .height(36.dp)
                                         .clip(RoundedCornerShape(2.dp))
                                         .background(item.color),
                                 )
-                                Column {
-                                    Text(
-                                        text = item.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.textPrimary,
-                                    )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(4.dp),
+                                            color = item.color.copy(alpha = 0.20f),
+                                        ) {
+                                            Text(
+                                                text = typeLabel,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                ),
+                                                color = colors.textPrimary,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                        Text(
+                                            text = item.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                     if (item.subtitle.isNotBlank()) {
                                         Text(
                                             text = item.subtitle,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -954,14 +1099,18 @@ private fun BoardFullSwapBottomSheet(
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = colors.surfaceHigh,
-                                modifier = Modifier.padding(start = 8.dp),
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .semantics {
+                                        contentDescription = "Swap out ${item.title} for ${target.title}"
+                                    },
                             ) {
                                 Text(
-                                    text = "Replace",
+                                    text = "Swap out",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = colors.accent,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    color = if (!isSwapping) colors.accent else colors.textTertiary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 )
                             }
                         }
@@ -969,13 +1118,27 @@ private fun BoardFullSwapBottomSheet(
                 }
             }
 
-            TextButton(
-                onClick = onDismiss,
+            // Visible secondary Cancel button (at least 48dp high, contrast >= 4.5:1)
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = colors.surfaceHigh,
+                border = BorderStroke(1.dp, Color(0xFF383545)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp),
+                    .height(48.dp)
+                    .clickable(enabled = !isSwapping, onClick = onDismiss),
             ) {
-                Text("Cancel", color = colors.textSecondary)
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Cancel",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                    )
+                }
             }
         }
     }
@@ -999,7 +1162,7 @@ private fun CreateControlBottomSheet(
     onCreateQuit: (title: String, costMinor: Long) -> Unit,
 ) {
     val colors = MoneyishTheme.colors
-    val tabTitles = listOf("Goal", "Cap", "Quit")
+    val tabTitles = listOf("Goal", "Cap", "Quit Streak")
     var selectedTab by remember(initialType) {
         mutableIntStateOf(
             when (initialType) {
@@ -1642,12 +1805,11 @@ private fun QuitTabContent(
 }
 
 /**
- * Duolingo + Apple-inspired empty state for the Focus pinboard.
- * Designed with behavioral economics & reassuring psychology:
- * - Clear hero messaging that focus equals freedom, not restriction.
- * - Generous 52.dp end padding so it NEVER collides with the right-side drawer pills.
- * - 3 vertical action cards for 1-tap onboarding when nothing is created yet.
- * - 1-tap "Pin to board" cards when items are already saved in the database but unpinned.
+ * Calm, reassuring empty state for the Focus pinboard.
+ * Follows the spec:
+ * - If a type has no saved items: a single quiet row, "No caps yet · Add cap", opening the existing add flow.
+ * - If items exist but none are pinned: "Nothing pinned yet · Open All caps to pin one."
+ * - Styled like the cards, with no alarming colors, touch targets >= 44dp, contrast >= 4.5:1.
  */
 @Composable
 private fun FocusEmptyState(
@@ -1675,7 +1837,7 @@ private fun FocusEmptyState(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Reassuring Hero Banner
+            // Calm Hero Banner
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = colors.surface.copy(alpha = 0.85f),
@@ -1687,61 +1849,33 @@ private fun FocusEmptyState(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = if (!hasAnyCreatedItems) "Design your daily focus" else "Your board is clear",
+                        text = "Nothing pinned yet",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = colors.textPrimary,
                     )
                     Text(
                         text = if (!hasAnyCreatedItems) {
-                            "Small daily disciplines compound into massive freedom. Choose your daily anchors below:"
+                            "Small daily disciplines compound into freedom. Add your first item below or tap the tabs on the right."
                         } else {
-                            "Your anchors are resting safely in the side drawer. Tap any pill on the right, or quick-pin an active target below:"
+                            "Nothing pinned yet · Open side tabs to pin one."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.textTertiary,
+                        color = colors.textSecondary,
                         lineHeight = 18.sp,
                     )
                 }
             }
 
-            if (!hasAnyCreatedItems) {
-                // 3 Vertical Apple/Duolingo Action Bento Cards (No horizontal overflow!)
-                // Card 1: 🎯 Goal
-                FocusActionBentoCard(
-                    icon = "🎯",
-                    title = "Dream Savings Goal",
-                    subtitle = "Turn distant wishes into automated reality · Set monthly pace",
-                    badgeText = "+ Goal",
+            // A. Savings Goals
+            if (goals.isEmpty()) {
+                QuietEmptyTypeRow(
+                    label = "No goals yet · Add goal",
                     accentColor = colors.tabGoals,
                     onClick = onOpenGoal,
                 )
-
-                // Card 2: 🛡️ Cap
-                FocusActionBentoCard(
-                    icon = "🛡️",
-                    title = "Spending Shield",
-                    subtitle = "Keep dining out or shopping safely bounded within limits",
-                    badgeText = "+ Cap",
-                    accentColor = colors.tabCaps,
-                    onClick = onOpenCap,
-                )
-
-                // Card 3: 🔥 Quit Streak
-                FocusActionBentoCard(
-                    icon = "🔥",
-                    title = "Daily Clean Streak",
-                    subtitle = "Break an expensive habit & watch avoided money stack up",
-                    badgeText = "+ Quit",
-                    accentColor = colors.tabQuit,
-                    onClick = onOpenQuit,
-                )
             } else {
-                // Quick Pin section for existing items
                 val unpinnedGoals = goals.filter { !it.isPinned }
-                val unpinnedCaps = caps.filter { !it.isPinned }
-                val unpinnedQuit = quitTrackers.filter { !it.isPinned }
-
                 if (unpinnedGoals.isNotEmpty()) {
                     unpinnedGoals.forEach { goal ->
                         QuickPinRow(
@@ -1753,7 +1887,17 @@ private fun FocusEmptyState(
                         )
                     }
                 }
+            }
 
+            // B. Category Caps
+            if (caps.isEmpty()) {
+                QuietEmptyTypeRow(
+                    label = "No caps yet · Add cap",
+                    accentColor = colors.tabCaps,
+                    onClick = onOpenCap,
+                )
+            } else {
+                val unpinnedCaps = caps.filter { !it.isPinned }
                 if (unpinnedCaps.isNotEmpty()) {
                     unpinnedCaps.forEach { cap ->
                         QuickPinRow(
@@ -1765,7 +1909,17 @@ private fun FocusEmptyState(
                         )
                     }
                 }
+            }
 
+            // C. Quit Streaks
+            if (quitTrackers.isEmpty()) {
+                QuietEmptyTypeRow(
+                    label = "No quit streaks yet · Add quit streak",
+                    accentColor = colors.tabQuit,
+                    onClick = onOpenQuit,
+                )
+            } else {
+                val unpinnedQuit = quitTrackers.filter { !it.isPinned }
                 if (unpinnedQuit.isNotEmpty()) {
                     unpinnedQuit.forEach { quit ->
                         QuickPinRow(
@@ -1777,130 +1931,45 @@ private fun FocusEmptyState(
                         )
                     }
                 }
-
-                Spacer(Modifier.height(4.dp))
-
-                // Quick Create buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.surfaceHigh,
-                        border = BorderStroke(1.dp, Color(0xFF2E2D3B)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onOpenGoal() },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Text("+ New Goal", color = colors.tabGoals, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.surfaceHigh,
-                        border = BorderStroke(1.dp, Color(0xFF2E2D3B)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onOpenCap() },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Text("+ New Cap", color = colors.tabCaps, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.surfaceHigh,
-                        border = BorderStroke(1.dp, Color(0xFF2E2D3B)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onOpenQuit() },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Text("+ New Quit", color = colors.tabQuit, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        }
-                    }
-                }
             }
         }
     }
 }
 
 @Composable
-private fun FocusActionBentoCard(
-    icon: String,
-    title: String,
-    subtitle: String,
-    badgeText: String,
+private fun QuietEmptyTypeRow(
+    label: String,
     accentColor: Color,
     onClick: () -> Unit,
 ) {
     val colors = MoneyishTheme.colors
+    val isAdd = label.contains("Add")
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         color = colors.surface,
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, Color(0xFF262531)),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() },
+            .clickable(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = icon, fontSize = 20.sp)
-            }
-
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
-                    fontSize = 14.sp,
-                )
-                Text(
-                    text = subtitle,
-                    color = colors.textTertiary,
-                    fontSize = 11.5.sp,
-                    lineHeight = 16.sp,
-                )
-            }
-
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = accentColor,
-            ) {
-                Text(
-                    text = badgeText,
-                    color = InkPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                )
-            }
+            Icon(
+                imageVector = if (isAdd) Icons.Rounded.Add else Icons.Rounded.PushPin,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = colors.textPrimary,
+            )
         }
     }
 }
@@ -1921,7 +1990,7 @@ private fun QuickPinRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -1950,24 +2019,26 @@ private fun QuickPinRow(
                 shape = RoundedCornerShape(10.dp),
                 color = accentColor.copy(alpha = 0.18f),
                 border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
-                modifier = Modifier.clickable { onPin() },
+                modifier = Modifier
+                    .semantics { contentDescription = "Pin $title to board" }
+                    .clickable { onPin() },
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PushPin,
-                        contentDescription = "Pin",
+                        contentDescription = null,
                         tint = accentColor,
-                        modifier = Modifier.size(12.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                     Text(
                         text = "Pin to board",
                         color = accentColor,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                     )
                 }
             }
