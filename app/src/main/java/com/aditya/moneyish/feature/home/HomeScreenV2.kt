@@ -237,19 +237,19 @@ fun HomeScreenV2Content(
     }
 
     val safeTodayText = if (safeSpendResult.isOverToday) {
-        Money.formatMinorCompact(0L, state.homeCurrency)
+        Money.formatMinorWhole(0L, state.homeCurrency)
     } else {
-        Money.formatMinorCompact(safeSpendResult.safeTodayPaise, state.homeCurrency)
+        Money.formatMinorWhole(safeSpendResult.safeTodayPaise, state.homeCurrency)
     }
 
     val supportingText = if (!safeSpendResult.hasBudget) {
         "Set a monthly budget to unlock daily pace"
     } else if (safeSpendResult.isOverToday) {
-        val overText = Money.formatMinorCompact(safeSpendResult.overTodayPaise, state.homeCurrency)
-        val tomorrowText = Money.formatMinorCompact(safeSpendResult.tomorrowDailyPaise, state.homeCurrency)
+        val overText = Money.formatMinorWhole(safeSpendResult.overTodayPaise, state.homeCurrency)
+        val tomorrowText = Money.formatMinorWhole(safeSpendResult.tomorrowDailyPaise, state.homeCurrency)
         "$overText over today · ≈ $tomorrowText/day from tomorrow"
     } else {
-        val dailyText = Money.formatMinorCompact(safeSpendResult.safeTodayPaise, state.homeCurrency)
+        val dailyText = Money.formatMinorWhole(safeSpendResult.safeTodayPaise, state.homeCurrency)
         "≈ $dailyText/day for the rest of the month"
     }
 
@@ -259,22 +259,18 @@ fun HomeScreenV2Content(
 
     var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
 
-    // Category slices for the fan gauge
-    val categorySlices = remember(state.recent) {
-        state.recent
-            .filter { it.transaction.type == "EXPENSE" }
-            .groupBy { it.category }
-            .map { (cat, list) ->
-                val total = list.sumOf { it.transaction.amountMinor }
-                val color = CategoryColors.tileColor(cat.id, cat.icon, cat.name)
-                CategoryArcSlice(
-                    categoryId = cat.id,
-                    name = cat.name,
-                    amountMinor = total,
-                    color = color,
-                )
-            }
-            .sortedByDescending { it.amountMinor }
+    // Category slices for the fan gauge (derived from full month category summaries, not 50-item recent list)
+    val categorySlices = remember(state.categorySummaries) {
+        state.categorySummaries.map { summary ->
+            val cat = summary.category
+            val color = CategoryColors.tileColor(cat.id, cat.icon, cat.name)
+            CategoryArcSlice(
+                categoryId = cat.id,
+                name = cat.name,
+                amountMinor = summary.totalMinor,
+                color = color,
+            )
+        }
     }
 
     // Category rim arc slices: top 4 (>=3% spend) + neutral grey "Other"
@@ -297,7 +293,7 @@ fun HomeScreenV2Content(
             CategoryGridItem(
                 categoryId = slice.categoryId,
                 name = slice.name,
-                spentText = Money.formatMinorCompact(slice.amountMinor, state.homeCurrency),
+                spentText = Money.formatMinorWhole(slice.amountMinor, state.homeCurrency),
                 limitText = null,
                 dotColor = slice.color,
             )
@@ -364,7 +360,7 @@ fun HomeScreenV2Content(
 
             val talkBackDesc = if (budget != null) {
                 if (isOverBudget) {
-                    "${Money.formatMinorCompact(overAmount, state.homeCurrency)} over budget of ${Money.formatMinorCompact(budget, state.homeCurrency)}, day $dayOfMonth of $daysInMonth, over pace"
+                    "${Money.formatMinorWhole(overAmount, state.homeCurrency)} over budget of ${Money.formatMinorWhole(budget, state.homeCurrency)}, day $dayOfMonth of $daysInMonth, over pace"
                 } else {
                     val remainPct = (remainingFraction * 100).toInt()
                     val paceRatio = if (elapsedFraction > 0.001f) spentFraction / elapsedFraction else 0f
@@ -373,7 +369,7 @@ fun HomeScreenV2Content(
                         paceRatio <= 1.25f -> "slightly over"
                         else -> "over pace"
                     }
-                    "${Money.formatMinorCompact(left ?: 0L, state.homeCurrency)} left of ${Money.formatMinorCompact(budget, state.homeCurrency)}, $remainPct% remaining, day $dayOfMonth of $daysInMonth, $paceDesc"
+                    "${Money.formatMinorWhole(left ?: 0L, state.homeCurrency)} left of ${Money.formatMinorWhole(budget, state.homeCurrency)}, $remainPct% remaining, day $dayOfMonth of $daysInMonth, $paceDesc"
                 }
             } else "No budget set."
 
@@ -381,10 +377,10 @@ fun HomeScreenV2Content(
             DrainGauge(
                 remainingFraction = remainingFraction,
                 elapsedFraction = elapsedFraction,
-                amountText = if (left != null) Money.formatMinorCompact(left, state.homeCurrency) else "—",
-                budgetText = if (budget != null) "of ${Money.formatMinorCompact(budget, state.homeCurrency)} budget" else "Tap to set budget",
+                amountText = if (left != null) Money.formatMinorWhole(left, state.homeCurrency) else "—",
+                budgetText = if (budget != null) "of ${Money.formatMinorWhole(budget, state.homeCurrency)} budget" else "Tap to set budget",
                 isOverBudget = isOverBudget,
-                overAmountText = Money.formatMinorCompact(overAmount, state.homeCurrency) + " over",
+                overAmountText = Money.formatMinorWhole(overAmount, state.homeCurrency) + " over",
                 categoryRimSlices = categoryRimSlices,
                 selectedCategoryId = selectedCategoryId,
                 talkBackDescription = talkBackDesc,
@@ -417,7 +413,7 @@ fun HomeScreenV2Content(
             SafeSpendHeroCard(
                 safeTodayText = safeTodayText,
                 supportingText = supportingText,
-                daysLeftText = "${state.daysLeftInMonth} days left",
+                daysLeftText = "${state.daysLeftInMonth} ${if (state.daysLeftInMonth == 1) "day" else "days"} left",
                 spentFraction = spentFractionToday,
                 isOverToday = safeSpendResult.isOverToday,
                 isOverMonthBudget = isOverBudget,
@@ -432,22 +428,60 @@ fun HomeScreenV2Content(
                 SplitBentoCard(
                     tag = "TOP SPEND",
                     dotColor = colors.travel,
-                    amountText = topCategory?.spentText ?: "₹0",
+                    amountText = topCategory?.spentText ?: Money.formatMinorWhole(0L, state.homeCurrency),
                     captionText = topCategory?.let { "${it.name} · highest" } ?: "No spends yet",
                     modifier = Modifier.weight(1f),
                 )
 
                 if (state.upcomingBill != null) {
                     val bill = state.upcomingBill
-                    val daysText = when (state.upcomingBillDaysLeft) {
-                        0 -> "due today"
-                        1 -> "due in 1 day"
-                        else -> "due in ${state.upcomingBillDaysLeft} days"
+                    val daysLeft = state.upcomingBillDaysLeft
+                    val isOverdue = daysLeft < 0
+                    val overdueDays = if (isOverdue) -daysLeft else 0
+                    val overdueUnit = if (overdueDays == 1) "day" else "days"
+
+                    // Proper status text, tag and colors:
+                    // Overdue: Red
+                    // Due today (0) / Due tomorrow (1): Amber
+                    // 2 to 7 days: Neutral/App theme teal
+                    // > 7 days: Date + count by calendar
+                    val (tag, daysText, statusColor) = when {
+                        isOverdue -> Triple(
+                            "OVERDUE",
+                            "overdue by $overdueDays $overdueUnit",
+                            colors.spend, // Vibrant Red
+                        )
+                        daysLeft == 0 -> Triple(
+                            "DUE TODAY",
+                            "due today",
+                            Color(0xFFFFB300), // Amber
+                        )
+                        daysLeft == 1 -> Triple(
+                            "DUE TOMORROW",
+                            "due tomorrow",
+                            Color(0xFFFFB300), // Amber
+                        )
+                        daysLeft in 2..7 -> Triple(
+                            "NEXT BILL",
+                            "in $daysLeft days",
+                            colors.accent, // App Theme
+                        )
+                        else -> {
+                            val targetDate = today.plusDays(daysLeft.toLong())
+                            val dateStr = targetDate.format(DateTimeFormatter.ofPattern("d MMM", Money.DISPLAY_LOCALE))
+                            Triple(
+                                "NEXT BILL",
+                                "in $daysLeft days ($dateStr)",
+                                colors.accent, // App Theme
+                            )
+                        }
                     }
+
                     SplitBentoCard(
-                        tag = "NEXT BILL",
-                        dotColor = colors.accent,
-                        amountText = Money.formatMinorCompact(bill.amountMinor, state.homeCurrency),
+                        tag = tag,
+                        dotColor = statusColor,
+                        tagColor = statusColor,
+                        amountText = Money.formatMinorWhole(bill.amountMinor, state.homeCurrency),
                         captionText = "${bill.title} · $daysText",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenSettings,
@@ -456,7 +490,7 @@ fun HomeScreenV2Content(
                     SplitBentoCard(
                         tag = "MONTH SPENT",
                         dotColor = if (isOverBudget) colors.spend else colors.income,
-                        amountText = Money.formatMinorCompact(state.spentMinor, state.homeCurrency),
+                        amountText = Money.formatMinorWhole(state.spentMinor, state.homeCurrency),
                         captionText = if (budget != null) "${(spentFraction * 100).toInt()}% of budget" else "Total spent",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenBudgetDialog,

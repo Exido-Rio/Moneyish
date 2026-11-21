@@ -108,6 +108,8 @@ class ActivityViewModel(
         val cells = buildList {
             repeat(leadingBlanks) { add(null) }
             for (day in 1..ym.lengthOfMonth()) add(first.plusDays((day - 1).toLong()))
+            val trailingBlanks = (7 - (size % 7)) % 7
+            repeat(trailingBlanks) { add(null) }
         }
 
         val dayRows = data.expenses

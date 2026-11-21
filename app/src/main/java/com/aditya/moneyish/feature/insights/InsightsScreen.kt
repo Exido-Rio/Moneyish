@@ -34,8 +34,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PushPin
@@ -154,6 +156,84 @@ fun InsightsScreen(
                 )
             }
 
+            // 1b. Period Selector & Date Range Row (matching shared image)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Left: Chevron controls + Period Title + Dropdown arrow + Date Range Subtitle
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable { viewModel.previousPeriod() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronLeft,
+                                contentDescription = "Previous period",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+
+                        Text(
+                            text = state.monthTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                        )
+
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = TextMuted,
+                            modifier = Modifier.size(16.dp),
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = state.canGoNext) { viewModel.nextPeriod() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = "Next period",
+                                tint = if (state.canGoNext) Color.White else Color.White.copy(alpha = 0.25f),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+
+                    if (state.dateRangeSubtitle.isNotBlank()) {
+                        Text(
+                            text = state.dateRangeSubtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(start = 32.dp),
+                        )
+                    }
+                }
+
+                // Right: [ W  M  Y ] Segmented Pill Toggle
+                PeriodSegmentedToggle(
+                    selectedPeriod = state.period,
+                    onSelectPeriod = { viewModel.selectPeriod(it) },
+                )
+            }
+
             // 2. Top Net Cashflow / Spent Hero Card
             TopCashflowCard(
                 balanceMinor = state.balanceMinor,
@@ -178,6 +258,7 @@ fun InsightsScreen(
                 spentMinor = state.spentMinor,
                 currency = currency,
                 categoryTotals = state.categoryTotals,
+                period = state.period,
                 onOpenMoneyFlow = onOpenMoneyFlow,
             )
 
@@ -451,85 +532,120 @@ private fun TopCashflowCard(
         border = BorderStroke(1.dp, CardBorderColor),
         modifier = modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.padding(20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (spentMinor == 0L && incomeMinor == 0L) {
+            // Header Row: Dot + Tag + Chevron
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(modifier = Modifier.size(7.dp).background(if (isOver) colors.spend else colors.income, CircleShape))
                     Text(
-                        text = "₹0",
-                        fontSize = 32.sp,
+                        text = if (isOver) "CASH FLOW" else "SAVED",
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                    Text(
-                        text = "Nothing in yet",
-                        fontSize = 13.5.sp,
-                        color = TextMuted,
-                    )
-                } else if (isOver) {
-                    Text(
-                        text = "You're ${Money.formatMinorCompact(overAmount, currency)} over",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.spend,
-                    )
-                    Text(
-                        text = "Spent ${Money.formatMinorCompact(spentMinor, currency)} of ${Money.formatMinorCompact(incomeMinor, currency)} income",
-                        fontSize = 13.sp,
-                        color = TextMuted,
-                    )
-                } else {
-                    Text(
-                        text = "₹${Money.formatMinorCompact(leftAmount, currency).removePrefix("₹")} left",
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.income,
-                    )
-                    Text(
-                        text = "${Money.formatMinorCompact(incomeMinor, currency)} in · ${Money.formatMinorCompact(spentMinor, currency)} out",
-                        fontSize = 13.sp,
-                        color = TextMuted,
+                        color = if (isOver) colors.spend else colors.income,
+                        letterSpacing = 0.5.sp,
                     )
                 }
+
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = TextMuted,
+                    modifier = Modifier.size(16.dp),
+                )
             }
 
-            // Small Inflow / Outflow Visual Bars
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            // Main Cashflow amounts row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Inflow mini bar
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text("↓", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.income)
-                    Box(
-                        modifier = Modifier
-                            .width(28.dp)
-                            .height(4.dp)
-                            .background(colors.income, CircleShape),
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (spentMinor == 0L && incomeMinor == 0L) {
+                        Text(
+                            text = "₹0",
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = "Nothing in yet",
+                            fontSize = 13.5.sp,
+                            color = TextMuted,
+                        )
+                    } else if (isOver) {
+                        Text(
+                            text = "You're ${Money.formatMinorWhole(overAmount, currency)} over",
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.spend,
+                        )
+                        Text(
+                            text = "Spent ${Money.formatMinorWhole(spentMinor, currency)} of ${Money.formatMinorWhole(incomeMinor, currency)} income",
+                            fontSize = 13.sp,
+                            color = TextMuted,
+                        )
+                    } else {
+                        Text(
+                            text = "${Money.formatMinorWhole(leftAmount, currency)} left",
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.income,
+                        )
+                        Text(
+                            text = "${Money.formatMinorWhole(incomeMinor, currency)} in · ${Money.formatMinorWhole(spentMinor, currency)} out",
+                            fontSize = 13.sp,
+                            color = TextMuted,
+                        )
+                    }
                 }
 
-                // Outflow mini bar
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                // Small Inflow / Outflow Visual Bars
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text("↑", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.spend)
-                    val outBarWidth = if (incomeMinor > 0L) {
-                        ((spentMinor.toFloat() / incomeMinor.toFloat()) * 28f).coerceIn(8f, 44f)
-                    } else 28f
-                    Box(
-                        modifier = Modifier
-                            .width(outBarWidth.dp)
-                            .height(4.dp)
-                            .background(colors.spend, CircleShape),
-                    )
+                    // Inflow mini bar
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text("↓", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.income)
+                        val inWidth = if (incomeMinor > 0L) 28.dp else 6.dp
+                        Box(
+                            modifier = Modifier
+                                .width(inWidth)
+                                .height(4.dp)
+                                .background(colors.income, CircleShape),
+                        )
+                    }
+
+                    // Outflow mini bar
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text("↑", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.spend)
+                        val outBarWidth = if (incomeMinor > 0L) {
+                            ((spentMinor.toFloat() / incomeMinor.toFloat()) * 28f).coerceIn(8f, 44f)
+                        } else if (spentMinor > 0L) 32f else 6f
+                        Box(
+                            modifier = Modifier
+                                .width(outBarWidth.dp)
+                                .height(4.dp)
+                                .background(colors.spend, CircleShape),
+                        )
+                    }
                 }
             }
         }
@@ -614,7 +730,7 @@ private fun PinnedNotesRow(
                             color = Color.White,
                         )
                         Text(
-                            text = "Pin up to 3 cards from Control tab for quick glance",
+                            text = "Pin up to 3 cards from Focus tab for quick glance",
                             fontSize = 12.sp,
                             color = TextMuted,
                         )
@@ -632,7 +748,7 @@ private fun PinnedNotesRow(
                     CompactPinnedCard(
                         typeLabel = "GOAL",
                         title = goal.name,
-                        value = "${Money.formatMinorCompact(goal.savedAmountMinor, currency)} of ${Money.formatMinorCompact(goal.targetAmountMinor, currency)}",
+                        value = "${Money.formatMinorWhole(goal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
                         status = "${goal.progressPercent}%",
                         accentColor = colors.tabGoals,
                         onUnpin = { onUnpinGoal(goal.id) },
@@ -646,8 +762,8 @@ private fun PinnedNotesRow(
                     CompactPinnedCard(
                         typeLabel = "CAP",
                         title = "${cap.categoryName} Cap",
-                        value = "${Money.formatMinorCompact(cap.spentMinor, currency)} / ${Money.formatMinorCompact(cap.limitMinor, currency)}",
-                        status = if (isOver) "OVER" else "${Money.formatMinorCompact(rem, currency)} left",
+                        value = "${Money.formatMinorWhole(cap.spentMinor, currency)} / ${Money.formatMinorWhole(cap.limitMinor, currency)}",
+                        status = if (isOver) "OVER" else "${Money.formatMinorWhole(rem, currency)} left",
                         accentColor = colors.tabCaps,
                         statusColor = if (isOver) colors.spend else colors.income,
                         onUnpin = { onUnpinCap(cap.id) },
@@ -658,8 +774,8 @@ private fun PinnedNotesRow(
                     CompactPinnedCard(
                         typeLabel = "QUIT",
                         title = quit.title,
-                        value = "${Money.formatMinorCompact(quit.savedAmountMinor, currency)} saved",
-                        status = "${quit.daysClean}d clean",
+                        value = "${Money.formatMinorWhole(quit.savedAmountMinor, currency)} saved",
+                        status = if (quit.daysClean == 1) "1 day clean" else "${quit.daysClean} days clean",
                         accentColor = colors.tabQuit,
                         statusColor = colors.tabQuit,
                         onUnpin = { onUnpinQuit(quit.id) },
@@ -670,8 +786,8 @@ private fun PinnedNotesRow(
                     CompactPinnedCard(
                         typeLabel = "HABIT",
                         title = habit.title,
-                        value = if (habit.targetPillAmountMinor > 0L) Money.formatMinorCompact(habit.targetPillAmountMinor, currency) else "Zero Spend",
-                        status = "${habit.streakDays}d streak",
+                        value = if (habit.targetPillAmountMinor > 0L) Money.formatMinorWhole(habit.targetPillAmountMinor, currency) else "Zero Spend",
+                        status = if (habit.streakDays == 1) "1 day streak" else "${habit.streakDays} days streak",
                         accentColor = Color(0xFFD4B982),
                         statusColor = Color(0xFFD4B982),
                         onUnpin = { onUnpinHabit(habit.id) },
@@ -803,6 +919,7 @@ private fun WhereItWentCard(
     spentMinor: Long,
     currency: String,
     categoryTotals: List<com.aditya.moneyish.core.database.CategoryTotal>,
+    period: InsightsPeriod = InsightsPeriod.MONTH,
     onOpenMoneyFlow: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -863,9 +980,14 @@ private fun WhereItWentCard(
                 }
             }
 
-            // Amount: "₹2,480 out this month"
+            // Amount: "₹2,480 out this month" / "out this week" / "out this year"
+            val periodSuffix = when (period) {
+                InsightsPeriod.WEEK -> "this week"
+                InsightsPeriod.MONTH -> "this month"
+                InsightsPeriod.YEAR -> "this year"
+            }
             Text(
-                text = "${Money.formatMinorCompact(spentMinor, currency)} out this month",
+                text = "${Money.formatMinorWhole(spentMinor, currency)} out $periodSuffix",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
@@ -888,7 +1010,7 @@ private fun WhereItWentCard(
             ) {
                 val summaryText = if (categoryTotals.isNotEmpty()) {
                     categoryTotals.take(3).joinToString(" · ") {
-                        "${it.categoryName} ${Money.formatMinorCompact(it.totalMinor, currency)}"
+                        "${it.categoryName} ${Money.formatMinorWhole(it.totalMinor, currency)}"
                     }
                 } else {
                     "No expenses recorded yet"
@@ -925,6 +1047,45 @@ private fun WhereItWentCard(
                     fontSize = 10.5.sp,
                     color = TextTertiary,
                 )
+            }
+        }
+    }
+}
+
+/** Segmented Pill Toggle for Week / Month / Year (matching shared image). */
+@Composable
+private fun PeriodSegmentedToggle(
+    selectedPeriod: InsightsPeriod,
+    onSelectPeriod: (InsightsPeriod) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = Color(0xFF1E1D24),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            InsightsPeriod.entries.forEach { p ->
+                val isSelected = p == selectedPeriod
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) Color.White else Color.Transparent)
+                        .clickable { onSelectPeriod(p) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = p.label,
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) Color(0xFF100F17) else TextMuted,
+                    )
+                }
             }
         }
     }

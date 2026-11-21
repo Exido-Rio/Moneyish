@@ -112,14 +112,25 @@ class HomeViewModel(
         val ym = YearMonth.of(today.year, today.month)
         val bills = values[9] as List<RecurringBillEntity>
         val unpaid = bills.filter { it.lastPaidMonthKey != monthKey }
-        val next = unpaid.minByOrNull {
-            val diff = it.dueDayOfMonth - today.dayOfMonth
-            if (diff >= 0) diff else (diff + ym.lengthOfMonth())
-        } ?: bills.firstOrNull()
-        val daysLeft = if (next != null) {
-            val diff = next.dueDayOfMonth - today.dayOfMonth
-            if (diff >= 0) diff else (diff + ym.lengthOfMonth())
-        } else 0
+        val overdueBills = unpaid.filter { it.dueDayOfMonth < today.dayOfMonth }.sortedBy { it.dueDayOfMonth }
+        val upcomingBills = unpaid.filter { it.dueDayOfMonth >= today.dayOfMonth }.sortedBy { it.dueDayOfMonth }
+
+        val (next, daysLeft) = when {
+            overdueBills.isNotEmpty() -> {
+                val bill = overdueBills.first()
+                bill to (bill.dueDayOfMonth - today.dayOfMonth) // negative: overdue by X calendar days
+            }
+            upcomingBills.isNotEmpty() -> {
+                val bill = upcomingBills.first()
+                bill to (bill.dueDayOfMonth - today.dayOfMonth) // >= 0: upcoming within current month
+            }
+            bills.isNotEmpty() -> {
+                val bill = bills.minByOrNull { it.dueDayOfMonth }!!
+                val daysUntilNextMonth = (ym.lengthOfMonth() - today.dayOfMonth) + bill.dueDayOfMonth
+                bill to daysUntilNextMonth
+            }
+            else -> null to 0
+        }
 
         HomeUiState(
             loading = false,

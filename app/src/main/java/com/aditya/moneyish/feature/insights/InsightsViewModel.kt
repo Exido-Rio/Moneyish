@@ -19,13 +19,19 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 
 enum class InsightsPeriod(val label: String) { WEEK("W"), MONTH("M"), YEAR("Y") }
 
 data class InsightsUiState(
     val period: InsightsPeriod = InsightsPeriod.MONTH,
-    val monthTitle: String = "Nov 2026",
+    val monthTitle: String = "November 2026",
+    val dateRangeSubtitle: String = "Nov 1 – Nov 20",
+    val canGoNext: Boolean = false,
     val currency: String = "INR",
     val spentMinor: Long = 0L,
     val incomeMinor: Long = 0L,
@@ -82,19 +88,47 @@ class InsightsViewModel(
 
     private val zone: ZoneId = ZoneId.systemDefault()
     private val period = MutableStateFlow(InsightsPeriod.MONTH)
+    private val periodOffset = MutableStateFlow(0)
 
-    private data class Range(val start: Long, val end: Long, val title: String)
+    private data class Range(
+        val start: Long,
+        val end: Long,
+        val title: String,
+        val subtitle: String,
+        val canGoNext: Boolean,
+    )
 
-    private val range = period.flatMapLatest { p ->
+    private val range = combine(period, periodOffset) { p, offset ->
         val today = LocalDate.now(zone)
-        val (start, end) = when (p) {
-            InsightsPeriod.WEEK -> Periods.toMillis(today.minusDays(6)) to Periods.toMillis(today) + DAY_END
-            InsightsPeriod.MONTH -> Periods.monthRangeMillis(Periods.monthKey(today), zone)
-            InsightsPeriod.YEAR -> Periods.toMillis(today.withDayOfYear(1)) to
-                Periods.toMillis(today.withDayOfYear(today.lengthOfYear())) + DAY_END
+        when (p) {
+            InsightsPeriod.WEEK -> {
+                val targetEnd = today.plusWeeks(offset.toLong())
+                val targetStart = targetEnd.minusDays(6)
+                val start = Periods.toMillis(targetStart)
+                val end = Periods.toMillis(targetEnd) + DAY_END
+                val title = if (offset == 0) "This Week" else "${targetStart.format(DateTimeFormatter.ofPattern("d MMM"))} – ${targetEnd.format(DateTimeFormatter.ofPattern("d MMM"))}"
+                val subtitle = "${targetStart.format(DateTimeFormatter.ofPattern("d MMM"))} – ${targetEnd.format(DateTimeFormatter.ofPattern("d MMM, yyyy"))}"
+                Range(start, end, title, subtitle, canGoNext = offset < 0)
+            }
+            InsightsPeriod.MONTH -> {
+                val targetYm = YearMonth.from(today).plusMonths(offset.toLong())
+                val (start, end) = Periods.monthRangeMillis(targetYm.toString(), zone)
+                val title = Periods.formatMonthTitle(targetYm.toString())
+                val endDay = if (offset == 0) minOf(today.dayOfMonth, targetYm.lengthOfMonth()) else targetYm.lengthOfMonth()
+                val monthShort = targetYm.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+                val subtitle = "$monthShort 1 – $monthShort $endDay"
+                Range(start, end, title, subtitle, canGoNext = offset < 0)
+            }
+            InsightsPeriod.YEAR -> {
+                val targetYear = today.year + offset
+                val start = Periods.toMillis(LocalDate.of(targetYear, 1, 1))
+                val end = Periods.toMillis(LocalDate.of(targetYear, 12, 31)) + DAY_END
+                val title = "$targetYear"
+                val endDesc = if (offset == 0) "${today.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} ${today.dayOfMonth}" else "Dec 31"
+                val subtitle = "Jan 1 – $endDesc"
+                Range(start, end, title, subtitle, canGoNext = offset < 0)
+            }
         }
-        val monthTitle = Periods.formatMonthTitle(Periods.monthKey(today))
-        kotlinx.coroutines.flow.flowOf(Range(start, end, monthTitle))
     }
 
     private val netWorthFlow = combine(
@@ -169,6 +203,8 @@ class InsightsViewModel(
             InsightsUiState(
                 period = period.value,
                 monthTitle = r.title,
+                dateRangeSubtitle = r.subtitle,
+                canGoNext = r.canGoNext,
                 currency = currency,
                 spentMinor = spent,
                 incomeMinor = totals.incomeMinor,
@@ -191,6 +227,17 @@ class InsightsViewModel(
 
     fun selectPeriod(p: InsightsPeriod) {
         period.value = p
+        periodOffset.value = 0
+    }
+
+    fun previousPeriod() {
+        periodOffset.value -= 1
+    }
+
+    fun nextPeriod() {
+        if (periodOffset.value < 0) {
+            periodOffset.value += 1
+        }
     }
 
     fun selectPinnedTab(tab: InsightsTabType) {
@@ -223,6 +270,26 @@ class InsightsViewModel(
         viewModelScope.launch {
             goalRepository.createGoal(name, targetMinor, monthlyPaceMinor, targetDate, savedMinor)
         }
+    }
+
+    fun setPin(type: String, id: String, isPinned: Boolean) {
+        viewModelScope.launch {
+            goalRepository.setPin(type, id, isPinned)
+        }
+    }
+
+    fun swapPinned(unpinType: String, unpinId: String, pinType: String, pinId: String) {
+        viewModelScope.launch {
+            goalRepository.swapPinned(unpinType, unpinId, pinType, pinId)
+        }
+    }
+
+    fun getPinnedCount(): Int {
+        val s = uiState.value
+        return s.goals.count { it.isPinned } +
+            s.caps.count { it.isPinned } +
+            s.quitTrackers.count { it.isPinned } +
+            s.habits.count { it.isPinned }
     }
 
     fun togglePinGoal(goalId: String) {

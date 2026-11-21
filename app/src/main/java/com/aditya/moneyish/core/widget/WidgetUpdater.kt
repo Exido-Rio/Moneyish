@@ -18,6 +18,7 @@ import com.aditya.moneyish.core.money.Periods
 import com.aditya.moneyish.core.money.TransactionType
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -95,15 +96,25 @@ object WidgetUpdater : KoinComponent {
 
             val bills = recurringBillRepository.all()
             val unpaid = bills.filter { it.lastPaidMonthKey != monthKey }
-            val nextBill = unpaid.minByOrNull {
-                val diff = it.dueDayOfMonth - today.dayOfMonth
-                if (diff >= 0) diff else (diff + ym.lengthOfMonth())
-            } ?: bills.firstOrNull()
+            val overdueBills = unpaid.filter { it.dueDayOfMonth < today.dayOfMonth }.sortedBy { it.dueDayOfMonth }
+            val upcomingBills = unpaid.filter { it.dueDayOfMonth >= today.dayOfMonth }.sortedBy { it.dueDayOfMonth }
 
-            val nextBillDays = if (nextBill != null) {
-                val diff = nextBill.dueDayOfMonth - today.dayOfMonth
-                if (diff >= 0) diff else (diff + ym.lengthOfMonth())
-            } else 0
+            val (nextBill, nextBillDays) = when {
+                overdueBills.isNotEmpty() -> {
+                    val bill = overdueBills.first()
+                    bill to (bill.dueDayOfMonth - today.dayOfMonth)
+                }
+                upcomingBills.isNotEmpty() -> {
+                    val bill = upcomingBills.first()
+                    bill to (bill.dueDayOfMonth - today.dayOfMonth)
+                }
+                bills.isNotEmpty() -> {
+                    val bill = bills.minByOrNull { it.dueDayOfMonth }!!
+                    val daysUntilNextMonth = (ym.lengthOfMonth() - today.dayOfMonth) + bill.dueDayOfMonth
+                    bill to daysUntilNextMonth
+                }
+                else -> null to 0
+            }
 
             // PendingIntent to launch app
             val intent = Intent(context, MainActivity::class.java).apply {
@@ -123,12 +134,12 @@ object WidgetUpdater : KoinComponent {
                     setTextViewText(R.id.widget_safe_spend_tag, "LEFT TO SPEND")
                     if (hideAmounts) {
                         setTextViewText(R.id.widget_safe_spend_amount, "••••")
-                        setTextViewText(R.id.widget_safe_spend_subtitle, "$daysLeftInMonth days remaining")
+                        setTextViewText(R.id.widget_safe_spend_subtitle, "$daysLeftInMonth ${if (daysLeftInMonth == 1) "day" else "days"} remaining")
                     } else {
-                        setTextViewText(R.id.widget_safe_spend_amount, Money.formatDecimal(leftMinor, homeCurrency))
+                        setTextViewText(R.id.widget_safe_spend_amount, Money.formatMinorWhole(leftMinor, homeCurrency))
                         setTextViewText(
                             R.id.widget_safe_spend_subtitle,
-                            "${Money.formatDecimal(safeTodayMinor, homeCurrency)} safe today • $daysLeftInMonth days left",
+                            "${Money.formatMinorWhole(safeTodayMinor, homeCurrency)} safe today • $daysLeftInMonth ${if (daysLeftInMonth == 1) "day" else "days"} left",
                         )
                     }
                 }
@@ -153,8 +164,8 @@ object WidgetUpdater : KoinComponent {
                         setTextViewText(R.id.widget_month_spent, "••••")
                         setTextViewText(R.id.widget_month_budget_status, "")
                     } else {
-                        setTextViewText(R.id.widget_month_left, Money.formatMinorCompact(leftMinor, homeCurrency))
-                        setTextViewText(R.id.widget_month_spent, Money.formatMinorCompact(spentMinor, homeCurrency))
+                        setTextViewText(R.id.widget_month_left, Money.formatMinorWhole(leftMinor, homeCurrency))
+                        setTextViewText(R.id.widget_month_spent, Money.formatMinorWhole(spentMinor, homeCurrency))
                         setTextViewText(R.id.widget_month_budget_status, budgetStatus)
                     }
 
@@ -162,17 +173,23 @@ object WidgetUpdater : KoinComponent {
                         setTextViewText(R.id.widget_bill_title, nextBill.title)
                         setTextViewText(
                             R.id.widget_bill_amount,
-                            if (hideAmounts) "••••" else Money.formatMinorCompact(nextBill.amountMinor, homeCurrency),
+                            if (hideAmounts) "••••" else Money.formatMinorWhole(nextBill.amountMinor, homeCurrency),
                         )
-                        val statusText = when (nextBillDays) {
-                            0 -> "Due today!"
-                            1 -> "Due tomorrow"
-                            else -> "In $nextBillDays days"
+                        val statusText = when {
+                            nextBillDays < 0 -> "Overdue by ${-nextBillDays} ${if (-nextBillDays == 1) "day" else "days"}"
+                            nextBillDays == 0 -> "Due today!"
+                            nextBillDays == 1 -> "Due tomorrow"
+                            nextBillDays in 2..7 -> "In $nextBillDays days"
+                            else -> {
+                                val targetDate = today.plusDays(nextBillDays.toLong())
+                                val dateStr = targetDate.format(DateTimeFormatter.ofPattern("d MMM", Money.DISPLAY_LOCALE))
+                                "In $nextBillDays days ($dateStr)"
+                            }
                         }
                         setTextViewText(R.id.widget_bill_status, statusText)
                     } else {
                         setTextViewText(R.id.widget_bill_title, "No bills")
-                        setTextViewText(R.id.widget_bill_amount, Money.formatMinorCompact(0L, homeCurrency))
+                        setTextViewText(R.id.widget_bill_amount, Money.formatMinorWhole(0L, homeCurrency))
                         setTextViewText(R.id.widget_bill_status, "All paid")
                     }
                 }
@@ -221,7 +238,7 @@ object WidgetUpdater : KoinComponent {
                         setTextViewText(R.id.widget_goal_title, primaryGoal.name)
                         setTextViewText(
                             R.id.widget_goal_amount,
-                            if (hideAmounts) "••••" else "${Money.formatMinorCompact(primaryGoal.savedAmountMinor, homeCurrency)} of ${Money.formatMinorCompact(primaryGoal.targetAmountMinor, homeCurrency)}",
+                            if (hideAmounts) "••••" else "${Money.formatMinorWhole(primaryGoal.savedAmountMinor, homeCurrency)} of ${Money.formatMinorWhole(primaryGoal.targetAmountMinor, homeCurrency)}",
                         )
                         setTextViewText(R.id.widget_goal_sub, "${primaryGoal.progressPercent}% • On track")
                     } else {
@@ -236,7 +253,7 @@ object WidgetUpdater : KoinComponent {
                         setTextViewText(R.id.widget_cap_title, primaryCap.categoryName)
                         setTextViewText(
                             R.id.widget_cap_amount,
-                            if (hideAmounts) "••••" else if (isSafe) "${Money.formatMinorCompact(leftPaise, homeCurrency)} left" else "${Money.formatMinorCompact(-leftPaise, homeCurrency)} over",
+                            if (hideAmounts) "••••" else if (isSafe) "${Money.formatMinorWhole(leftPaise, homeCurrency)} left" else "${Money.formatMinorWhole(-leftPaise, homeCurrency)} over",
                         )
                         setTextViewText(
                             R.id.widget_cap_sub,
@@ -253,7 +270,7 @@ object WidgetUpdater : KoinComponent {
                         setTextViewText(R.id.widget_quit_title, primaryQuit.title)
                         setTextViewText(
                             R.id.widget_quit_saved,
-                            if (hideAmounts) "••••" else "${Money.formatMinorCompact(primaryQuit.savedAmountMinor, homeCurrency)} kept",
+                            if (hideAmounts) "••••" else "${Money.formatMinorWhole(primaryQuit.savedAmountMinor, homeCurrency)} kept",
                         )
                     } else {
                         setTextViewText(R.id.widget_quit_days, "🔥 0d")
@@ -274,12 +291,14 @@ object WidgetUpdater : KoinComponent {
                     if (primaryQuit != null) {
                         setTextViewText(R.id.widget_quit_badge, "🔥 ACTIVE")
                         setTextViewText(R.id.widget_quit_days_count, "${primaryQuit.daysClean}")
+                        setTextViewText(R.id.widget_quit_days_label, if (primaryQuit.daysClean == 1) "DAY CLEAN" else "DAYS CLEAN")
                         setTextViewText(R.id.widget_quit_habit_name, primaryQuit.title)
-                        val savedText = if (hideAmounts) "•••• kept" else "${Money.formatMinorCompact(primaryQuit.savedAmountMinor, homeCurrency)} kept"
+                        val savedText = if (hideAmounts) "•••• kept" else "${Money.formatMinorWhole(primaryQuit.savedAmountMinor, homeCurrency)} kept"
                         setTextViewText(R.id.widget_quit_motivation, "$savedText • Keep flame lit!")
                     } else {
                         setTextViewText(R.id.widget_quit_badge, "START")
                         setTextViewText(R.id.widget_quit_days_count, "0")
+                        setTextViewText(R.id.widget_quit_days_label, "DAYS CLEAN")
                         setTextViewText(R.id.widget_quit_habit_name, "No habit yet")
                         setTextViewText(R.id.widget_quit_motivation, "Tap to ignite clean streak")
                     }

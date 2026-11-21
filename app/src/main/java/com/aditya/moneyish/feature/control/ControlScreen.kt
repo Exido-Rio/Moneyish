@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -76,9 +77,11 @@ import androidx.compose.ui.res.vectorResource
 import com.aditya.moneyish.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.aditya.moneyish.core.widget.WidgetUpdater
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -107,6 +110,23 @@ import java.time.format.DateTimeFormatter
  * - Add/Edit via Apple-style Modal Bottom Sheet with 4 tabs.
  * - Enforces max 3 pinned notes sync with Insights dashboard.
  */
+data class PinnedSwapTarget(
+    val type: String, // "GOAL", "CAP", "QUIT", "HABIT"
+    val id: String,
+    val title: String,
+    val subtitle: String = "",
+    val color: Color,
+)
+
+data class CurrentlyPinnedBoardItem(
+    val type: String,
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val color: Color,
+    val onUnpin: () -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ControlScreen(
@@ -135,11 +155,87 @@ fun ControlScreen(
     var selectedQuitForDetail by remember { mutableStateOf<QuitTracker?>(null) }
     var selectedHabitForDetail by remember { mutableStateOf<FinancialHabit?>(null) }
     var activePillTab by remember { mutableStateOf<String?>(null) }
+    var pendingSwapTarget by remember { mutableStateOf<PinnedSwapTarget?>(null) }
 
-    val pinnedCount = state.goals.count { it.isPinned } +
-        state.caps.count { it.isPinned } +
-        state.quitTrackers.count { it.isPinned } +
-        state.habits.count { it.isPinned }
+    val pinnedGoals = state.goals.filter { it.isPinned }
+    val pinnedCaps = state.caps.filter { it.isPinned }
+    val pinnedQuit = state.quitTrackers.filter { it.isPinned }
+    val pinnedHabits = state.habits.filter { it.isPinned }
+
+    val pinnedCount = pinnedGoals.size + pinnedCaps.size + pinnedQuit.size + pinnedHabits.size
+
+    val currentlyPinnedItems = remember(pinnedGoals, pinnedCaps, pinnedQuit, pinnedHabits, currency) {
+        buildList {
+            pinnedGoals.forEach { goal ->
+                add(
+                    CurrentlyPinnedBoardItem(
+                        type = "GOAL",
+                        id = goal.id,
+                        title = goal.name,
+                        subtitle = "${Money.formatMinorWhole(goal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
+                        color = colors.tabGoals,
+                        onUnpin = { viewModel.setPin("GOAL", goal.id, false) },
+                    )
+                )
+            }
+            pinnedCaps.forEach { cap ->
+                add(
+                    CurrentlyPinnedBoardItem(
+                        type = "CAP",
+                        id = cap.id,
+                        title = "${cap.categoryName} Cap",
+                        subtitle = "${Money.formatMinorWhole(cap.spentMinor, currency)} / ${Money.formatMinorWhole(cap.limitMinor, currency)}",
+                        color = colors.tabCaps,
+                        onUnpin = { viewModel.setPin("CAP", cap.id, false) },
+                    )
+                )
+            }
+            pinnedQuit.forEach { quit ->
+                add(
+                    CurrentlyPinnedBoardItem(
+                        type = "QUIT",
+                        id = quit.id,
+                        title = quit.title,
+                        subtitle = "${Money.formatMinorWhole(quit.savedAmountMinor, currency)} saved",
+                        color = colors.tabQuit,
+                        onUnpin = { viewModel.setPin("QUIT", quit.id, false) },
+                    )
+                )
+            }
+            pinnedHabits.forEach { habit ->
+                add(
+                    CurrentlyPinnedBoardItem(
+                        type = "HABIT",
+                        id = habit.id,
+                        title = habit.title,
+                        subtitle = "${habit.streakDays} day streak",
+                        color = Color(0xFFD4B982),
+                        onUnpin = { viewModel.setPin("HABIT", habit.id, false) },
+                    )
+                )
+            }
+        }
+    }
+
+    fun requestTogglePin(
+        type: String,
+        id: String,
+        title: String,
+        subtitle: String = "",
+        color: Color = colors.accent,
+        isCurrentlyPinned: Boolean,
+    ) {
+        if (isCurrentlyPinned) {
+            viewModel.setPin(type, id, false)
+        } else {
+            val livePinnedCount = viewModel.getPinnedCount()
+            if (livePinnedCount >= 3) {
+                pendingSwapTarget = PinnedSwapTarget(type, id, title, subtitle, color)
+            } else {
+                viewModel.setPin(type, id, true)
+            }
+        }
+    }
 
     // Section scroll indices
     val goalsIndex = if (state.goals.isNotEmpty()) 1 else 0
@@ -164,6 +260,9 @@ fun ControlScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -182,7 +281,7 @@ fun ControlScreen(
                     )
                 }
 
-                Column {
+                Column(modifier = Modifier.weight(1f, fill = false)) {
                     Text(
                         text = "Focus",
                         style = MaterialTheme.typography.titleLarge,
@@ -190,7 +289,9 @@ fun ControlScreen(
                         color = colors.textPrimary,
                     )
                     Text(
-                        text = if (pinnedCount > 0) "$pinnedCount active on board" else "0 active · Tap side pills to pin",
+                        text = if (pinnedCount >= 3) "3 / 3 on board (Full)" else "$pinnedCount / 3 on board",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (pinnedCount > 0) colors.textSecondary else colors.textTertiary,
                     )
@@ -220,6 +321,8 @@ fun ControlScreen(
                     )
                     Text(
                         text = if (isArrangeMode) "Done" else "Arrange",
+                        maxLines = 1,
+                        softWrap = false,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (isArrangeMode) colors.accent else colors.textSecondary,
@@ -229,11 +332,6 @@ fun ControlScreen(
         }
 
         // 2. Main Notes Pinboard (Shows Pinned Controls)
-        val pinnedGoals = state.goals.filter { it.isPinned }
-        val pinnedCaps = state.caps.filter { it.isPinned }
-        val pinnedQuit = state.quitTrackers.filter { it.isPinned }
-        val pinnedHabits = state.habits.filter { it.isPinned }
-
         val allPinnedEmpty = pinnedGoals.isEmpty() && pinnedCaps.isEmpty() &&
             pinnedQuit.isEmpty() && pinnedHabits.isEmpty()
 
@@ -249,16 +347,37 @@ fun ControlScreen(
                 onOpenGoal = { creatingType = "GOAL" },
                 onOpenCap = { creatingType = "CAP" },
                 onOpenQuit = { creatingType = "QUIT" },
-                onPinGoal = { viewModel.togglePinGoal(it) },
-                onPinCap = { viewModel.togglePinCap(it) },
-                onPinQuit = { viewModel.togglePinQuit(it) },
+                onPinGoal = { goalId ->
+                    val g = state.goals.find { it.id == goalId }
+                    if (g != null) {
+                        requestTogglePin("GOAL", g.id, g.name, "", colors.tabGoals, g.isPinned)
+                    } else {
+                        viewModel.togglePinGoal(goalId)
+                    }
+                },
+                onPinCap = { capId ->
+                    val c = state.caps.find { it.id == capId }
+                    if (c != null) {
+                        requestTogglePin("CAP", c.id, "${c.categoryName} Cap", "", colors.tabCaps, c.isPinned)
+                    } else {
+                        viewModel.togglePinCap(capId)
+                    }
+                },
+                onPinQuit = { quitId ->
+                    val q = state.quitTrackers.find { it.id == quitId }
+                    if (q != null) {
+                        requestTogglePin("QUIT", q.id, q.title, "", colors.tabQuit, q.isPinned)
+                    } else {
+                        viewModel.togglePinQuit(quitId)
+                    }
+                },
             )
         } else {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp),
+                    .padding(start = 16.dp, end = 52.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item {
@@ -268,32 +387,14 @@ fun ControlScreen(
                 // A. Savings Goals (Pinned)
                 if (pinnedGoals.isNotEmpty()) {
                     item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 6.dp, end = 6.dp, bottom = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "SAVINGS GOALS",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.tabGoals,
-                                letterSpacing = 1.sp,
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { creatingType = "GOAL" }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = "Add Goal", tint = colors.tabGoals, modifier = Modifier.size(14.dp))
-                                Text("Add", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.tabGoals)
-                            }
-                        }
+                        Text(
+                            text = "SAVINGS GOALS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.tabGoals,
+                            letterSpacing = 1.sp,
+                            modifier = Modifier.padding(start = 6.dp, bottom = 4.dp),
+                        )
                     }
                     itemsIndexed(pinnedGoals, key = { _, g -> "goal_${g.id}" }) { idx, goal ->
                         GoalPaperCard(
@@ -303,8 +404,8 @@ fun ControlScreen(
                             onAddMoney = { amount ->
                                 viewModel.addMoneyToGoal(goal.id, amount)
                             },
-                            onTogglePin = { viewModel.togglePinGoal(goal.id) },
-                            onDelete = { viewModel.togglePinGoal(goal.id) },
+                            onTogglePin = { viewModel.setPin("GOAL", goal.id, false) },
+                            onDelete = { viewModel.setPin("GOAL", goal.id, false) },
                             onClick = { selectedGoalForDetail = goal },
                             isArrangeMode = isArrangeMode,
                             canMoveUp = idx > 0,
@@ -318,40 +419,22 @@ fun ControlScreen(
                 // B. Category Caps (Pinned)
                 if (pinnedCaps.isNotEmpty()) {
                     item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "SPENDING CAPS",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.tabCaps,
-                                letterSpacing = 1.sp,
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { creatingType = "CAP" }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = "Add Cap", tint = colors.tabCaps, modifier = Modifier.size(14.dp))
-                                Text("Add", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.tabCaps)
-                            }
-                        }
+                        Text(
+                            text = "SPENDING CAPS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.tabCaps,
+                            letterSpacing = 1.sp,
+                            modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp),
+                        )
                     }
                     itemsIndexed(pinnedCaps, key = { _, c -> "cap_${c.id}" }) { idx, cap ->
                         CapPaperCard(
                             cap = cap,
                             currency = currency,
                             indexLabel = "${idx + 1}",
-                            onTogglePin = { viewModel.togglePinCap(cap.id) },
-                            onDelete = { viewModel.togglePinCap(cap.id) },
+                            onTogglePin = { viewModel.setPin("CAP", cap.id, false) },
+                            onDelete = { viewModel.setPin("CAP", cap.id, false) },
                             onClick = { selectedCapForDetail = cap },
                             isArrangeMode = isArrangeMode,
                             canMoveUp = idx > 0,
@@ -365,32 +448,14 @@ fun ControlScreen(
                 // C. Quit Trackers (Pinned)
                 if (pinnedQuit.isNotEmpty()) {
                     item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "QUIT STREAKS",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.tabQuit,
-                                letterSpacing = 1.sp,
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { creatingType = "QUIT" }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = "Add Quit Habit", tint = colors.tabQuit, modifier = Modifier.size(14.dp))
-                                Text("Add", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.tabQuit)
-                            }
-                        }
+                        Text(
+                            text = "QUIT STREAKS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.tabQuit,
+                            letterSpacing = 1.sp,
+                            modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp),
+                        )
                     }
                     itemsIndexed(pinnedQuit, key = { _, q -> "quit_${q.id}" }) { idx, tracker ->
                         QuitPaperCard(
@@ -398,8 +463,8 @@ fun ControlScreen(
                             currency = currency,
                             indexLabel = "${idx + 1}",
                             onResetStreak = { quitToReset = tracker },
-                            onTogglePin = { viewModel.togglePinQuit(tracker.id) },
-                            onDelete = { viewModel.togglePinQuit(tracker.id) },
+                            onTogglePin = { viewModel.setPin("QUIT", tracker.id, false) },
+                            onDelete = { viewModel.setPin("QUIT", tracker.id, false) },
                             onClick = { selectedQuitForDetail = tracker },
                             isArrangeMode = isArrangeMode,
                             canMoveUp = idx > 0,
@@ -428,8 +493,8 @@ fun ControlScreen(
                             currency = currency,
                             indexLabel = "${idx + 1}",
                             onToggleToday = { viewModel.toggleHabitToday(habit.id) },
-                            onTogglePin = { viewModel.togglePinHabit(habit.id) },
-                            onDelete = { viewModel.togglePinHabit(habit.id) },
+                            onTogglePin = { viewModel.setPin("HABIT", habit.id, false) },
+                            onDelete = { viewModel.setPin("HABIT", habit.id, false) },
                             onClick = { selectedHabitForDetail = habit },
                             isArrangeMode = isArrangeMode,
                             canMoveUp = idx > 0,
@@ -473,9 +538,51 @@ fun ControlScreen(
         onAddGoal = { creatingType = "GOAL" },
         onAddCap = { creatingType = "CAP" },
         onAddQuit = { creatingType = "QUIT" },
-        onTogglePinGoal = { viewModel.togglePinGoal(it) },
-        onTogglePinCap = { viewModel.togglePinCap(it) },
-        onTogglePinQuit = { viewModel.togglePinQuit(it) },
+        onTogglePinGoal = { goalId ->
+            val goal = state.goals.find { it.id == goalId }
+            if (goal != null) {
+                requestTogglePin(
+                    type = "GOAL",
+                    id = goal.id,
+                    title = goal.name,
+                    subtitle = "${Money.formatMinorWhole(goal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
+                    color = colors.tabGoals,
+                    isCurrentlyPinned = goal.isPinned,
+                )
+            } else {
+                viewModel.togglePinGoal(goalId)
+            }
+        },
+        onTogglePinCap = { capId ->
+            val cap = state.caps.find { it.id == capId }
+            if (cap != null) {
+                requestTogglePin(
+                    type = "CAP",
+                    id = cap.id,
+                    title = "${cap.categoryName} Cap",
+                    subtitle = "${Money.formatMinorWhole(cap.spentMinor, currency)} / ${Money.formatMinorWhole(cap.limitMinor, currency)}",
+                    color = colors.tabCaps,
+                    isCurrentlyPinned = cap.isPinned,
+                )
+            } else {
+                viewModel.togglePinCap(capId)
+            }
+        },
+        onTogglePinQuit = { quitId ->
+            val quit = state.quitTrackers.find { it.id == quitId }
+            if (quit != null) {
+                requestTogglePin(
+                    type = "QUIT",
+                    id = quit.id,
+                    title = quit.title,
+                    subtitle = "${Money.formatMinorWhole(quit.savedAmountMinor, currency)} saved",
+                    color = colors.tabQuit,
+                    isCurrentlyPinned = quit.isPinned,
+                )
+            } else {
+                viewModel.togglePinQuit(quitId)
+            }
+        },
         onOpenGoalDetail = { selectedGoalForDetail = it },
         onOpenCapDetail = { selectedCapForDetail = it },
         onOpenQuitDetail = { selectedQuitForDetail = it },
@@ -582,7 +689,16 @@ fun ControlScreen(
             goal = liveGoal,
             currency = currency,
             onDismiss = { selectedGoalForDetail = null },
-            onTogglePin = { viewModel.togglePinGoal(liveGoal.id) },
+            onTogglePin = {
+                requestTogglePin(
+                    type = "GOAL",
+                    id = liveGoal.id,
+                    title = liveGoal.name,
+                    subtitle = "${Money.formatMinorWhole(liveGoal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(liveGoal.targetAmountMinor, currency)}",
+                    color = colors.tabGoals,
+                    isCurrentlyPinned = liveGoal.isPinned,
+                )
+            },
             onAddMoney = { amount -> viewModel.addMoneyToGoal(liveGoal.id, amount) },
             onDelete = {
                 viewModel.deleteGoal(liveGoal.id)
@@ -598,7 +714,16 @@ fun ControlScreen(
             cap = liveCap,
             currency = currency,
             onDismiss = { selectedCapForDetail = null },
-            onTogglePin = { viewModel.togglePinCap(liveCap.id) },
+            onTogglePin = {
+                requestTogglePin(
+                    type = "CAP",
+                    id = liveCap.id,
+                    title = "${liveCap.categoryName} Cap",
+                    subtitle = "${Money.formatMinorWhole(liveCap.spentMinor, currency)} / ${Money.formatMinorWhole(liveCap.limitMinor, currency)}",
+                    color = colors.tabCaps,
+                    isCurrentlyPinned = liveCap.isPinned,
+                )
+            },
             onDelete = {
                 viewModel.deleteCategoryCap(liveCap.id)
                 selectedCapForDetail = null
@@ -613,7 +738,16 @@ fun ControlScreen(
             tracker = liveQuit,
             currency = currency,
             onDismiss = { selectedQuitForDetail = null },
-            onTogglePin = { viewModel.togglePinQuit(liveQuit.id) },
+            onTogglePin = {
+                requestTogglePin(
+                    type = "QUIT",
+                    id = liveQuit.id,
+                    title = liveQuit.title,
+                    subtitle = "${Money.formatMinorWhole(liveQuit.savedAmountMinor, currency)} saved",
+                    color = colors.tabQuit,
+                    isCurrentlyPinned = liveQuit.isPinned,
+                )
+            },
             onResetStreak = { quitToReset = liveQuit },
             onDelete = {
                 viewModel.deleteQuitTracker(liveQuit.id)
@@ -629,13 +763,221 @@ fun ControlScreen(
             habit = liveHabit,
             currency = currency,
             onDismiss = { selectedHabitForDetail = null },
-            onTogglePin = { viewModel.togglePinHabit(liveHabit.id) },
+            onTogglePin = {
+                requestTogglePin(
+                    type = "HABIT",
+                    id = liveHabit.id,
+                    title = liveHabit.title,
+                    subtitle = "${liveHabit.streakDays} day streak",
+                    color = Color(0xFFD4B982),
+                    isCurrentlyPinned = liveHabit.isPinned,
+                )
+            },
             onToggleToday = { viewModel.toggleHabitToday(liveHabit.id) },
             onDelete = {
                 viewModel.deleteHabit(liveHabit.id)
                 selectedHabitForDetail = null
             },
         )
+    }
+
+    // Swap Modal Sheet when Board is Full (max 3 items limit)
+    pendingSwapTarget?.let { target ->
+        BoardFullSwapBottomSheet(
+            target = target,
+            currentPinnedItems = currentlyPinnedItems,
+            onSwap = { replacedItem ->
+                viewModel.swapPinned(
+                    unpinType = replacedItem.type,
+                    unpinId = replacedItem.id,
+                    pinType = target.type,
+                    pinId = target.id,
+                )
+                WidgetUpdater.updateAll(context)
+                pendingSwapTarget = null
+            },
+            onDismiss = { pendingSwapTarget = null },
+        )
+    }
+}
+
+/**
+ * Apple-style Modal Bottom Sheet shown when board already has 3 controls pinned.
+ * "Board is full. Replace which one?"
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BoardFullSwapBottomSheet(
+    target: PinnedSwapTarget,
+    currentPinnedItems: List<CurrentlyPinnedBoardItem>,
+    onSwap: (CurrentlyPinnedBoardItem) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = MoneyishTheme.colors
+    val haptic = LocalHapticFeedback.current
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                color = colors.surfaceHigh,
+            )
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Header
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.spend.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PushPin,
+                        contentDescription = null,
+                        tint = colors.spend,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column {
+                    Text(
+                        text = "Board is full",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        text = "Maximum 3 controls on your board. Replace which one?",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                }
+            }
+
+            // Incoming target preview
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = target.color.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, target.color.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(target.color),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "PINNING NEW CONTROL",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.8.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = target.color,
+                        )
+                        Text(
+                            text = target.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary,
+                        )
+                    }
+                }
+            }
+
+            // List of currently pinned items to replace
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                currentPinnedItems.forEach { item ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.background,
+                        border = BorderStroke(1.dp, colors.surfaceHigh),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onSwap(item)
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(4.dp)
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(item.color),
+                                )
+                                Column {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.textPrimary,
+                                    )
+                                    if (item.subtitle.isNotBlank()) {
+                                        Text(
+                                            text = item.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.textSecondary,
+                                        )
+                                    }
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = colors.surfaceHigh,
+                                modifier = Modifier.padding(start = 8.dp),
+                            ) {
+                                Text(
+                                    text = "Replace",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.accent,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp),
+            ) {
+                Text("Cancel", color = colors.textSecondary)
+            }
+        }
     }
 }
 
@@ -681,7 +1023,7 @@ private fun CreateControlBottomSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = "New Control Note",
+                text = "New Focus Note",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = colors.textPrimary,
@@ -785,7 +1127,7 @@ private fun GoalTabContent(
                     )
                     if (targetMinor > 0L) {
                         Text(
-                            text = "${Money.formatMinor(haveMinor, currency)} of ${Money.formatMinor(targetMinor, currency)}",
+                            text = "${Money.formatMinorWhole(haveMinor, currency)} of ${Money.formatMinorWhole(targetMinor, currency)}",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = colors.tabGoals,
@@ -814,9 +1156,9 @@ private fun GoalTabContent(
 
                 Text(
                     text = if (targetMinor > 0L && paceMinor > 0L) {
-                        "Arrive by $targetDate at ${Money.formatMinorCompact(paceMinor, currency)} a month ($monthsNeeded months)"
+                        "Arrive by $targetDate at ${Money.formatMinorWhole(paceMinor, currency)} a month ($monthsNeeded months)"
                     } else if (targetMinor > 0L) {
-                        "Target: ${Money.formatMinor(targetMinor, currency)} · Deposit: ${Money.formatMinor(haveMinor, currency)}"
+                        "Target: ${Money.formatMinorWhole(targetMinor, currency)} · Deposit: ${Money.formatMinorWhole(haveMinor, currency)}"
                     } else {
                         "Enter target cost, starting deposit & monthly pace"
                     },
@@ -919,7 +1261,7 @@ private fun GoalTabContent(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = if (paceMinor > 0L) "${Money.formatMinor(paceMinor, currency)} / mo" else "Set monthly pace",
+                    text = if (paceMinor > 0L) "${Money.formatMinorWhole(paceMinor, currency)} / mo" else "Set monthly pace",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = colors.tabGoals,
@@ -1080,7 +1422,7 @@ private fun CapTabContent(
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
-                        text = "₹0 of ${if (limitMinor > 0) Money.formatMinorCompact(limitMinor, currency) else "₹0"} this month",
+                        text = "₹0 of ${if (limitMinor > 0) Money.formatMinorWhole(limitMinor, currency) else "₹0"} this month",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = colors.textSecondary,
@@ -1090,7 +1432,7 @@ private fun CapTabContent(
 
                 Text(
                     text = if (limitMinor > 0) {
-                        "${Money.formatMinor(limitMinor, currency)} left · about ${Money.formatMinorCompact(dailyAllowanceMinor, currency)} a day until the month ends"
+                        "${Money.formatMinorWhole(limitMinor, currency)} left · about ${Money.formatMinorWhole(dailyAllowanceMinor, currency)} a day until the month ends"
                     } else {
                         "Enter cap limit to calculate daily budget"
                     },

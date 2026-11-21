@@ -81,10 +81,10 @@ import com.aditya.moneyish.feature.insights.SavingsGoal
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
-// Authentic dark ink tokens for paper notes
-val InkPrimary = Color(0xFF16151F)
-val InkSecondary = Color(0xFF4C4958)
-val InkMuted = Color(0xFF757284)
+// Authentic high-contrast dark ink tokens for pastel paper notes (crisp legibility)
+val InkPrimary = Color(0xFF100F17)
+val InkSecondary = Color(0xFF23212C)
+val InkMuted = Color(0xFF383545)
 val StampCrimson = Color(0xFFC92A2A)
 
 /**
@@ -217,24 +217,34 @@ fun PaperNoteCard(
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f),
                 )
 
-                // Top-right folded corner flap if pinned
+                // Top-right folded corner flap if pinned (matching Image 2)
                 if (isPinned) {
-                    val foldSize = 22.dp.toPx()
+                    val foldSize = 24.dp.toPx()
+                    val shadowPath = Path().apply {
+                        moveTo(size.width - foldSize - 2f, 0f)
+                        lineTo(size.width, foldSize + 2f)
+                        lineTo(size.width - foldSize, foldSize + 2f)
+                        close()
+                    }
+                    drawPath(
+                        path = shadowPath,
+                        color = Color.Black.copy(alpha = 0.16f),
+                    )
                     val foldPath = Path().apply {
                         moveTo(size.width - foldSize, 0f)
                         lineTo(size.width, foldSize)
                         lineTo(size.width - foldSize, foldSize)
                         close()
                     }
-                    // Drop shadow behind fold
                     drawPath(
                         path = foldPath,
-                        color = Color.Black.copy(alpha = 0.15f),
+                        color = Color.White.copy(alpha = 0.45f),
                     )
-                    // Lighter folded flap
-                    drawPath(
-                        path = foldPath,
-                        color = Color.White.copy(alpha = 0.35f),
+                    drawLine(
+                        color = InkSecondary.copy(alpha = 0.22f),
+                        start = Offset(size.width - foldSize, 0f),
+                        end = Offset(size.width, foldSize),
+                        strokeWidth = 1.0f,
                     )
                 }
             },
@@ -343,42 +353,18 @@ fun PaperNoteCard(
                             )
                         }
                     } else {
-                        // Pin Button
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isPinned) InkPrimary.copy(alpha = 0.12f) else Color.Transparent,
+                        // Clean subtle pin action right before the folded corner: single filled pin icon
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(28.dp)
+                                .clip(CircleShape)
                                 .clickable(onClick = onTogglePin),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PushPin,
-                                    contentDescription = if (isPinned) "Unpin" else "Pin",
-                                    tint = if (isPinned) InkPrimary else InkMuted,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                                Text(
-                                    text = if (isPinned) "Pinned" else "Pin",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    fontWeight = if (isPinned) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isPinned) InkPrimary else InkMuted,
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = onDelete,
-                            modifier = Modifier.size(28.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Delete",
-                                tint = InkMuted,
+                                imageVector = Icons.Rounded.PushPin,
+                                contentDescription = "Unpin from board",
+                                tint = InkPrimary,
                                 modifier = Modifier.size(16.dp),
                             )
                         }
@@ -448,7 +434,7 @@ fun GoalPaperCard(
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = "${Money.formatMinor(goal.savedAmountMinor, currency)} of ${Money.formatMinor(goal.targetAmountMinor, currency)}",
+                    text = "${Money.formatMinorWhole(goal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = InkSecondary,
@@ -456,7 +442,7 @@ fun GoalPaperCard(
                 if (goal.monthlyPaceMinor > 0L) {
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "≈ ${Money.formatMinorCompact(goal.monthlyPaceMinor, currency)}/mo · Target ${goal.targetDateMonthYear}",
+                        text = "≈ ${Money.formatMinorWhole(goal.monthlyPaceMinor, currency)}/mo · Target ${goal.targetDateMonthYear}",
                         style = MaterialTheme.typography.labelSmall,
                         color = InkMuted,
                     )
@@ -606,7 +592,7 @@ fun CapPaperCard(
                     color = InkPrimary,
                 )
                 Text(
-                    text = if (isOver) "OVER LIMIT" else "${Money.formatMinorCompact(remaining, currency)} left",
+                    text = if (isOver) "OVER LIMIT" else "${Money.formatMinorWhole(remaining, currency)} left",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = if (isOver) StampCrimson else InkSecondary,
@@ -615,7 +601,7 @@ fun CapPaperCard(
 
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "${Money.formatMinor(cap.spentMinor, currency)} spent of ${Money.formatMinor(cap.limitMinor, currency)} limit",
+                text = "${Money.formatMinorWhole(cap.spentMinor, currency)} spent of ${Money.formatMinorWhole(cap.limitMinor, currency)} limit",
                 style = MaterialTheme.typography.bodySmall,
                 color = InkSecondary,
             )
@@ -696,13 +682,13 @@ fun QuitPaperCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "${Money.formatMinor(tracker.savedAmountMinor, currency)} saved so far",
+                    text = "${Money.formatMinorWhole(tracker.savedAmountMinor, currency)} saved so far",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = InkSecondary,
                 )
                 Text(
-                    text = "≈ ${Money.formatMinorCompact(tracker.dailyCostMinor, currency)}/day cost avoided",
+                    text = "≈ ${Money.formatMinorWhole(tracker.dailyCostMinor, currency)}/day cost avoided",
                     style = MaterialTheme.typography.labelSmall,
                     color = InkMuted,
                 )
@@ -727,7 +713,7 @@ fun QuitPaperCard(
                         color = InkPrimary,
                     )
                     Text(
-                        text = "DAYS CLEAN",
+                        text = if (tracker.daysClean == 1) "day clean" else "days clean",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.6.sp),
                         fontWeight = FontWeight.Bold,
                         color = InkSecondary,

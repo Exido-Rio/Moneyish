@@ -181,9 +181,9 @@ fun HomeScreen(
 
             // 2. Safe-to-Spend-Today Hero Card
             SafeSpendHeroCard(
-                safeTodayText = Money.formatMinor(safeToday, state.homeCurrency),
-                daysLeftText = "${state.daysLeftInMonth} days left",
-                supportingText = "≈ ${Money.formatMinor(dailyAllowance, state.homeCurrency)}/day for rest of month",
+                safeTodayText = Money.formatMinorWhole(safeToday, state.homeCurrency),
+                daysLeftText = "${state.daysLeftInMonth} ${if (state.daysLeftInMonth == 1) "day" else "days"} left",
+                supportingText = "≈ ${Money.formatMinorWhole(dailyAllowance, state.homeCurrency)}/day for rest of month",
                 spentFraction = spentFractionToday,
                 onClick = { showKeypad = true },
             )

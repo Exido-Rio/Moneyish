@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -43,6 +45,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -148,6 +151,11 @@ fun AddEditSheet(
             LocalDateTime.ofInstant(Instant.ofEpochMilli(it), zone).format(fullDateTimeFormatter)
         }
     }
+    val formattedOriginalTime = remember(state.originalTimestamp) {
+        state.originalTimestamp?.let {
+            LocalDateTime.ofInstant(Instant.ofEpochMilli(it), zone).format(timeFormatter)
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -156,10 +164,10 @@ fun AddEditSheet(
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .width(38.dp)
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .width(36.dp)
                     .height(4.dp)
-                    .background(Color(0xFF4A4955), CircleShape),
+                    .background(Color(0xFF3E3D4C), CircleShape),
             )
         },
     ) {
@@ -168,59 +176,62 @@ fun AddEditSheet(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp)
+                .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 1. Header: Title + Close (X) Button
+            // 1. Apple-style Navigation Bar (Cancel, Title, Done)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 2.dp),
+                    .padding(top = 2.dp, bottom = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                TextButton(
+                    onClick = onDismiss,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                ) {
                     Text(
-                        text = if (state.editingId == null) "New Payment" else "Edit Payment",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        fontSize = 24.sp,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = if (state.editingId == null) "Log a transaction" else "Update payment record",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "Cancel",
+                        fontSize = 15.5.sp,
                         color = TextMuted,
-                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
 
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(Color(0xFF22212E), CircleShape),
+                Text(
+                    text = if (state.editingId == null) "New Payment" else "Edit Payment",
+                    fontSize = 17.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+
+                TextButton(
+                    onClick = { viewModel.save { onDismiss() } },
+                    enabled = state.isValid,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
+                    Text(
+                        text = "Done",
+                        fontSize = 15.5.sp,
+                        color = if (state.isValid) MintCta else MintCta.copy(alpha = 0.35f),
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
+
+            Spacer(Modifier.height(2.dp))
 
             // 2. Type Selector Pill Switch (Expense vs Income)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(46.dp)
+                    .height(48.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color(0xFF161522))
                     .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
-                    .padding(3.dp),
+                    .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 // Expense tab
@@ -228,12 +239,12 @@ fun AddEditSheet(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxHeight()
                         .clip(RoundedCornerShape(11.dp))
-                        .background(if (isExpense) Color(0xFF2A1518) else Color.Transparent)
+                        .background(if (isExpense) Color(0xFF33151A) else Color.Transparent)
                         .border(
-                            width = if (isExpense) 1.dp else 0.dp,
-                            color = if (isExpense) Color(0xFF5E262C) else Color.Transparent,
+                            width = if (isExpense) 1.2.dp else 0.dp,
+                            color = if (isExpense) CoralExpense.copy(alpha = 0.60f) else Color.Transparent,
                             shape = RoundedCornerShape(11.dp),
                         )
                         .clickable { viewModel.onTypeChange(TransactionType.EXPENSE) },
@@ -241,19 +252,19 @@ fun AddEditSheet(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowUpward,
                             contentDescription = null,
-                            tint = if (isExpense) CoralExpense else TextMuted,
-                            modifier = Modifier.size(15.dp),
+                            tint = if (isExpense) CoralExpense else Color(0xFF6C6B7C),
+                            modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = "Expense",
-                            fontSize = 14.sp,
-                            fontWeight = if (isExpense) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isExpense) CoralExpense else TextMuted,
+                            fontSize = 14.5.sp,
+                            fontWeight = if (isExpense) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isExpense) Color.White else Color(0xFF8E8D9E),
                         )
                     }
                 }
@@ -263,12 +274,12 @@ fun AddEditSheet(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxHeight()
                         .clip(RoundedCornerShape(11.dp))
-                        .background(if (isIncome) Color(0xFF10281E) else Color.Transparent)
+                        .background(if (isIncome) Color(0xFF123022) else Color.Transparent)
                         .border(
-                            width = if (isIncome) 1.dp else 0.dp,
-                            color = if (isIncome) Color(0xFF1E523A) else Color.Transparent,
+                            width = if (isIncome) 1.2.dp else 0.dp,
+                            color = if (isIncome) GreenIncome.copy(alpha = 0.60f) else Color.Transparent,
                             shape = RoundedCornerShape(11.dp),
                         )
                         .clickable { viewModel.onTypeChange(TransactionType.INCOME) },
@@ -276,19 +287,19 @@ fun AddEditSheet(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowDownward,
                             contentDescription = null,
-                            tint = if (isIncome) GreenIncome else TextMuted,
-                            modifier = Modifier.size(15.dp),
+                            tint = if (isIncome) GreenIncome else Color(0xFF6C6B7C),
+                            modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = "Income",
-                            fontSize = 14.sp,
-                            fontWeight = if (isIncome) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isIncome) GreenIncome else TextMuted,
+                            fontSize = 14.5.sp,
+                            fontWeight = if (isIncome) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isIncome) Color.White else Color(0xFF8E8D9E),
                         )
                     }
                 }
@@ -440,14 +451,14 @@ fun AddEditSheet(
                                 CategoryIcon(
                                     categoryId = category.id,
                                     iconKey = category.icon,
-                                    tint = if (isSelected) jewelColor else Color(0xFF888698),
+                                    tint = if (isSelected) jewelColor else jewelColor.copy(alpha = 0.70f),
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Text(
                                     text = category.name,
                                     fontSize = 13.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else Color(0xFFB0B0BD),
+                                    color = if (isSelected) Color.White else Color(0xFFC7C6D5),
                                 )
                             }
                         }
@@ -543,8 +554,8 @@ fun AddEditSheet(
                 }
             }
 
-            // 6. RECORD DATE & TIME (Defaults to updating current date & time, with option for old records!)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // 6. RECORD DATE & TIME (Apple Inset Grouped Card)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "RECORD DATE & TIME",
                     fontSize = 11.sp,
@@ -553,232 +564,211 @@ fun AddEditSheet(
                     letterSpacing = 0.5.sp,
                 )
 
-                if (state.editingId != null) {
-                    // Updating an existing log:
-                    // Option 1: Update to Current Time (Default!)
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (state.useCurrentDateTime) Color(0xFF12231A) else CardBg,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (state.useCurrentDateTime) Color(0xFF1F4A38) else CardBorder,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { viewModel.setUseCurrentDateTime(true) },
-                    ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = CardBg,
+                    border = BorderStroke(1.dp, CardBorder),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
+                        // Quick Action Presets (When editing an existing record)
+                        if (state.editingId != null) {
+                            val isOriginalActive = !state.useCurrentDateTime &&
+                                state.originalTimestamp == state.selectedDateTime.atZone(zone).toInstant().toEpochMilli()
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                // Preset 1: ⚡ Now
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (state.useCurrentDateTime) MintCta.copy(alpha = 0.16f) else Color(0xFF1E1D2A),
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        color = if (state.useCurrentDateTime) MintCta.copy(alpha = 0.70f) else Color(0xFF2C2A3E),
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { viewModel.setUseCurrentDateTime(true) },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.FlashOn,
+                                            contentDescription = null,
+                                            tint = if (state.useCurrentDateTime) MintCta else TextMuted,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = "Set to Now",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = if (state.useCurrentDateTime) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (state.useCurrentDateTime) MintCta else Color(0xFFC7C6D5),
+                                        )
+                                    }
+                                }
+
+                                // Preset 2: 🕒 Original Time
+                                if (formattedOriginalTime != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isOriginalActive) colors.accent.copy(alpha = 0.16f) else Color(0xFF1E1D2A),
+                                        border = BorderStroke(
+                                            width = 1.dp,
+                                            color = if (isOriginalActive) colors.accent.copy(alpha = 0.70f) else Color(0xFF2C2A3E),
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { viewModel.setUseCurrentDateTime(false) },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.History,
+                                                contentDescription = null,
+                                                tint = if (isOriginalActive) colors.accent else TextMuted,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = "Original ($formattedOriginalTime)",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = if (isOriginalActive) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isOriginalActive) colors.accent else Color(0xFFC7C6D5),
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(thickness = 0.5.dp, color = CardBorder)
+                        }
+
+                        // Row 1: Date
                         Row(
-                            modifier = Modifier.padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val current = state.selectedDateTime
+                                    DatePickerDialog(
+                                        context,
+                                        { _, year, month, dayOfMonth ->
+                                            viewModel.onDateChange(LocalDate.of(year, month + 1, dayOfMonth))
+                                        },
+                                        current.year,
+                                        current.monthValue - 1,
+                                        current.dayOfMonth,
+                                    ).show()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(if (state.useCurrentDateTime) MintCta.copy(alpha = 0.20f) else Color(0xFF242232)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.FlashOn,
-                                        contentDescription = null,
-                                        tint = if (state.useCurrentDateTime) MintCta else TextMuted,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-
-                                Column {
-                                    Text(
-                                        text = "Update to current time (Default)",
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (state.useCurrentDateTime) Color.White else Color(0xFFD4D3E2),
-                                    )
-                                    Text(
-                                        text = "Now · $formattedNow",
-                                        fontSize = 12.sp,
-                                        color = if (state.useCurrentDateTime) MintCta else TextMuted,
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarToday,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                                Text(
+                                    text = "Date",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White,
+                                )
                             }
 
-                            if (state.useCurrentDateTime) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "Selected",
-                                    tint = MintCta,
-                                    modifier = Modifier.size(20.dp),
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = Color(0xFF201E2E),
+                                border = BorderStroke(1.dp, Color(0xFF332F47)),
+                            ) {
+                                Text(
+                                    text = state.selectedDateTime.format(dateFormatter),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                 )
                             }
                         }
-                    }
 
-                    // Option 2: Keep original date & time (in case editing an old record!)
-                    if (formattedOriginal != null) {
-                        val isOriginalSelected = !state.useCurrentDateTime &&
-                            state.originalTimestamp == state.selectedDateTime.atZone(zone).toInstant().toEpochMilli()
+                        HorizontalDivider(thickness = 0.5.dp, color = CardBorder)
 
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isOriginalSelected) Color(0xFF1F1A2E) else CardBg,
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = if (isOriginalSelected) Color(0xFF3F325E) else CardBorder,
-                            ),
+                        // Row 2: Time
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { viewModel.setUseCurrentDateTime(false) },
+                                .clickable {
+                                    val current = state.selectedDateTime
+                                    TimePickerDialog(
+                                        context,
+                                        { _, hourOfDay, minute ->
+                                            viewModel.onTimeChange(hourOfDay, minute)
+                                        },
+                                        current.hour,
+                                        current.minute,
+                                        false,
+                                    ).show()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Row(
-                                modifier = Modifier.padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isOriginalSelected) colors.accent.copy(alpha = 0.20f) else Color(0xFF242232)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.History,
-                                            contentDescription = null,
-                                            tint = if (isOriginalSelected) colors.accent else TextMuted,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-
-                                    Column {
-                                        Text(
-                                            text = "Keep original record time",
-                                            fontSize = 13.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isOriginalSelected) Color.White else Color(0xFFD4D3E2),
-                                        )
-                                        Text(
-                                            text = formattedOriginal,
-                                            fontSize = 12.sp,
-                                            color = if (isOriginalSelected) colors.accent else TextMuted,
-                                        )
-                                    }
-                                }
-
-                                if (isOriginalSelected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = "Selected",
-                                        tint = colors.accent,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.AccessTime,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                                Text(
+                                    text = "Time",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White,
+                                )
                             }
-                        }
-                    }
-                }
 
-                // Custom Date & Time Picker Pills (Always accessible to fine-tune date/time)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    // Date button
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF1B1A28),
-                        border = BorderStroke(1.dp, Color(0xFF2D2A40)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                val current = state.selectedDateTime
-                                DatePickerDialog(
-                                    context,
-                                    { _, year, month, dayOfMonth ->
-                                        viewModel.onDateChange(LocalDate.of(year, month + 1, dayOfMonth))
-                                    },
-                                    current.year,
-                                    current.monthValue - 1,
-                                    current.dayOfMonth,
-                                ).show()
-                            },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CalendarToday,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Text(
-                                text = state.selectedDateTime.format(dateFormatter),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                            )
-                        }
-                    }
-
-                    // Time button
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF1B1A28),
-                        border = BorderStroke(1.dp, Color(0xFF2D2A40)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                val current = state.selectedDateTime
-                                TimePickerDialog(
-                                    context,
-                                    { _, hourOfDay, minute ->
-                                        viewModel.onTimeChange(hourOfDay, minute)
-                                    },
-                                    current.hour,
-                                    current.minute,
-                                    false,
-                                ).show()
-                            },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AccessTime,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Text(
-                                text = state.selectedDateTime.format(timeFormatter),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = Color(0xFF201E2E),
+                                border = BorderStroke(1.dp, Color(0xFF332F47)),
+                            ) {
+                                Text(
+                                    text = state.selectedDateTime.format(timeFormatter),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
 
             // 7. Primary Action Button ("Update Payment" / "Save Payment")
             Button(
@@ -797,24 +787,25 @@ fun AddEditSheet(
             ) {
                 Text(
                     text = if (state.editingId == null) "Save Payment" else "Update Payment",
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
 
-            // 8. Delete Record Button (if editing existing record)
+            // 8. Destructive Delete Action (if editing existing record)
             if (state.editingId != null) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFF201316),
+                    color = Color(0xFF221316),
                     border = BorderStroke(1.dp, Color(0xFF3F1F24)),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .clickable { showDeleteConfirmDialog = true },
                 ) {
                     Row(
-                        modifier = Modifier.padding(vertical = 12.dp),
+                        modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -822,12 +813,12 @@ fun AddEditSheet(
                             imageVector = Icons.Rounded.Delete,
                             contentDescription = null,
                             tint = CoralExpense,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(17.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(7.dp))
                         Text(
-                            text = "Delete this payment record",
-                            fontSize = 13.5.sp,
+                            text = "Delete Payment",
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = CoralExpense,
                         )

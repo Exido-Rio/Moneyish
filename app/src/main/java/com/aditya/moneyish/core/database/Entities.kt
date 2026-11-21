@@ -103,4 +103,11 @@ object SettingKeys {
         "com.google.android.apps.nbu.paisa.user,com.phonepe.app,net.one97.paytm,com.kotak811mobilebankingapp.instantsavingsupiscanandpayrecharge,com.msf.kbank.mobile,com.dreamplug.androidapp,in.org.npci.upiapp,in.amazon.mShop.android.shopping"
     const val DEFAULT_CAPTURE_ACCOUNT = "default_capture_account"
     const val DEFAULT_CAPTURE_ACCOUNT_DEFAULT = "Bank"
+    const val APP_LOCK_ENABLED = "app_lock_enabled"
+    const val APP_LOCK_TIMEOUT_SECONDS = "app_lock_timeout_seconds"
+    const val BILL_REMINDER_DAYS_AHEAD = "bill_reminder_days_ahead"
+    const val BILL_REMINDER_LATE_ALERT = "bill_reminder_late_alert"
+    const val THEME_MODE = "theme_mode"
+    const val STICKY_NOTES_RAIL = "sticky_notes_rail"
+    const val LAST_BACKUP_TIMESTAMP = "last_backup_timestamp"
 }

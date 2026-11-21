@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aditya.moneyish.core.data.BudgetRepository
 import com.aditya.moneyish.core.data.CategoryRepository
+import com.aditya.moneyish.core.data.GoalRepository
 import com.aditya.moneyish.core.data.RecurringBillRepository
 import com.aditya.moneyish.core.data.SettingsRepository
 import com.aditya.moneyish.core.data.TransactionRepository
@@ -45,6 +46,19 @@ data class SettingsUiState(
     val recurringBills: List<RecurringBillEntity> = emptyList(),
     val upcomingBill: RecurringBillEntity? = null,
     val upcomingBillDaysLeft: Int = 0,
+    val appLockEnabled: Boolean = false,
+    val appLockTimeoutSeconds: Int = 0,
+    val billReminderDaysAhead: Int = 2,
+    val billReminderLateAlert: Boolean = true,
+    val themeMode: String = "DARK",
+    val stickyNotesRail: String = "RIGHT",
+    val goalsCount: Int = 0,
+    val activeGoalTitle: String? = null,
+    val activeGoalProgress: Int = 0,
+    val capsCount: Int = 0,
+    val topCategoryName: String? = null,
+    val topCategorySpendMinor: Long = 0L,
+    val lastBackupTimestamp: Long? = null,
 )
 
 class SettingsViewModel(
@@ -54,6 +68,7 @@ class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val backupManager: BackupManager,
     private val recurringBillRepository: RecurringBillRepository,
+    private val goalRepository: GoalRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -98,16 +113,30 @@ class SettingsViewModel(
                 settingsRepository.observeReadTextEnabled(),
                 settingsRepository.observeRemindersEnabled(),
                 settingsRepository.observeHideAmountsWidgets(),
-            ) { capture, readText, reminders, hideWidgets ->
+                settingsRepository.observeAppLockEnabled(),
+            ) { capture, readText, reminders, hideWidgets, appLock ->
                 _uiState.update {
                     it.copy(
                         autoCaptureEnabled = capture,
                         readTextEnabled = readText,
                         remindersEnabled = reminders,
                         hideAmountsWidgets = hideWidgets,
+                        appLockEnabled = appLock,
                     )
                 }
             }.collect {}
+        }
+
+        viewModelScope.launch {
+            settingsRepository.observeLastBackupTimestamp().collect { ts ->
+                _uiState.update { it.copy(lastBackupTimestamp = ts) }
+            }
+        }
+
+        viewModelScope.launch {
+            settingsRepository.observeAppLockTimeoutSeconds().collect { timeout ->
+                _uiState.update { it.copy(appLockTimeoutSeconds = timeout) }
+            }
         }
 
         viewModelScope.launch {
@@ -169,6 +198,83 @@ class SettingsViewModel(
                 }
             }
         }
+
+        viewModelScope.launch {
+            combine(
+                settingsRepository.observeBillReminderDaysAhead(),
+                settingsRepository.observeBillReminderLateAlert(),
+                settingsRepository.observeThemeMode(),
+                settingsRepository.observeStickyNotesRail(),
+            ) { daysAhead, lateAlert, theme, rail ->
+                _uiState.update {
+                    it.copy(
+                        billReminderDaysAhead = daysAhead,
+                        billReminderLateAlert = lateAlert,
+                        themeMode = theme,
+                        stickyNotesRail = rail,
+                    )
+                }
+            }.collect {}
+        }
+
+        viewModelScope.launch {
+            combine(
+                goalRepository.observeGoals(),
+                goalRepository.observeCaps(),
+            ) { goals, caps ->
+                val activeGoal = goals.firstOrNull()
+                val progress = activeGoal?.progressPercent ?: 0
+                _uiState.update {
+                    it.copy(
+                        goalsCount = goals.size,
+                        activeGoalTitle = activeGoal?.name,
+                        activeGoalProgress = progress,
+                        capsCount = caps.size,
+                    )
+                }
+            }.collect {}
+        }
+
+        viewModelScope.launch {
+            val range = Periods.monthRangeMillis(currentMonthKey)
+            combine(
+                transactionRepository.observeCategoryTotals(range.first, range.second),
+                categoryRepository.observeAll(),
+            ) { catTotals, cats ->
+                val topSpend = catTotals.maxByOrNull { it.totalMinor }
+                val topCatName = topSpend?.let { ts -> cats.find { it.id == ts.categoryId }?.name }
+                _uiState.update {
+                    it.copy(
+                        topCategoryName = topCatName,
+                        topCategorySpendMinor = topSpend?.totalMinor ?: 0L,
+                    )
+                }
+            }.collect {}
+        }
+    }
+
+    fun setBillReminderDaysAhead(days: Int) {
+        viewModelScope.launch {
+            settingsRepository.setBillReminderDaysAhead(days)
+        }
+    }
+
+    fun setBillReminderLateAlert(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setBillReminderLateAlert(enabled)
+        }
+    }
+
+    fun setThemeMode(mode: String) {
+        viewModelScope.launch {
+            settingsRepository.setThemeMode(mode)
+        }
+    }
+
+    fun setStickyNotesRail(side: String) {
+        viewModelScope.launch {
+            settingsRepository.setStickyNotesRail(side)
+        }
     }
 
     fun setHomeCurrency(code: String) {
@@ -217,6 +323,18 @@ class SettingsViewModel(
     fun setHideAmountsWidgets(hide: Boolean) {
         viewModelScope.launch {
             settingsRepository.setHideAmountsWidgets(hide)
+        }
+    }
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setAppLockEnabled(enabled)
+        }
+    }
+
+    fun setAppLockTimeoutSeconds(seconds: Int) {
+        viewModelScope.launch {
+            settingsRepository.setAppLockTimeoutSeconds(seconds)
         }
     }
 
@@ -302,6 +420,7 @@ class SettingsViewModel(
                         os.write(json.toByteArray(Charsets.UTF_8))
                     } ?: error("Failed to open output stream")
                 }
+                settingsRepository.setLastBackupTimestamp(System.currentTimeMillis())
                 onSuccess()
             } catch (e: Exception) {
                 onError(e.localizedMessage ?: "Failed to export backup")

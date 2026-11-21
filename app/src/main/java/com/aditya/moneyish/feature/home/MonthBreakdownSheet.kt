@@ -280,7 +280,7 @@ fun MonthBreakdownSheet(
                                     color = Color.White,
                                 )
                                 Text(
-                                    text = Money.formatMinorCompact(summary.totalMinor, state.homeCurrency),
+                                    text = Money.formatMinorWhole(summary.totalMinor, state.homeCurrency),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,

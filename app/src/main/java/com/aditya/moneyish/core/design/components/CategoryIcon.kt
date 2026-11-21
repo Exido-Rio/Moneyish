@@ -13,7 +13,9 @@ import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Paid
 import androidx.compose.material.icons.rounded.Redeem
@@ -60,6 +62,8 @@ object CategoryIcons {
         "drink" to Icons.Rounded.WineBar,
         "shield" to Icons.Rounded.Security,
         "cut" to Icons.Rounded.ContentCut,
+        "dots" to Icons.Rounded.MoreHoriz,
+        "tag" to Icons.Rounded.LocalOffer,
     )
 
     private val BY_KEY: Map<String, ImageVector> = CHOICES.toMap()
@@ -67,6 +71,8 @@ object CategoryIcons {
     fun forKey(key: String?): ImageVector? {
         if (key == null) return null
         val cleanKey = if (key.contains(":")) key.substringBefore(":") else key
+        if (cleanKey == "dots" || cleanKey == "more" || cleanKey == "more_horiz") return Icons.Rounded.MoreHoriz
+        if (cleanKey == "tag") return Icons.Rounded.LocalOffer
         return BY_KEY[cleanKey]
     }
 
@@ -78,7 +84,7 @@ object CategoryIcons {
         5L -> Icons.Rounded.ShoppingBag      // Shopping
         6L -> Icons.Rounded.Home             // Housing
         7L -> Icons.Rounded.Savings          // Financial (Piggy bank)
-        8L -> Icons.Rounded.WineBar          // Miscellaneous
+        8L -> Icons.Rounded.MoreHoriz        // Miscellaneous (neutral dots symbol)
         100L -> Icons.Rounded.Paid           // Income
         else -> Icons.Rounded.Category       // user-created fallback
     }
@@ -97,7 +103,7 @@ object CategoryColors {
         Color(0xFFF43F5E), // 8. Rose / Coral (Dining Out)
         Color(0xFF84CC16), // 9. Lime Green (Fitness)
         Color(0xFF3B82F6), // 10. Royal Blue (Subscriptions)
-        Color(0xFF94A3B8), // 11. Slate Silver (Miscellaneous)
+        Color(0xFFC084FC), // 11. Soft Orchid / Lilac (Miscellaneous)
     )
 
     fun tileColor(categoryId: Long, iconKey: String? = null, categoryName: String? = null): Color {
@@ -109,7 +115,7 @@ object CategoryColors {
             5L -> return Palette[5]  // Shopping: Pink
             6L -> return Palette[6]  // Housing: Indigo
             7L -> return Palette[4]  // Financial: Amber
-            8L -> return Palette[11] // Miscellaneous: Slate
+            8L -> return Palette[11] // Miscellaneous: Soft Orchid / Lilac
             100L -> return Palette[2] // Income: Mint
         }
 
@@ -147,8 +153,13 @@ object CategoryColors {
 
 @Composable
 fun CategoryIcon(categoryId: Long, tint: Color, modifier: Modifier = Modifier, iconKey: String? = null) {
+    val icon = when {
+        categoryId == 8L || iconKey == "dots" || iconKey == "more" || iconKey == "more_horiz" -> Icons.Rounded.MoreHoriz
+        iconKey == "tag" -> Icons.Rounded.LocalOffer
+        else -> CategoryIcons.forKey(iconKey) ?: CategoryIcons.forId(categoryId)
+    }
     Icon(
-        imageVector = CategoryIcons.forKey(iconKey) ?: CategoryIcons.forId(categoryId),
+        imageVector = icon,
         contentDescription = null,
         tint = tint,
         modifier = modifier,

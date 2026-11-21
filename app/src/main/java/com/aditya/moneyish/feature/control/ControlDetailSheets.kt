@@ -2,10 +2,16 @@ package com.aditya.moneyish.feature.control
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,8 +35,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -52,6 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,6 +94,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
 
 /**
  * 3 Floating Side Pills anchored to the right edge (inspired by Reference Images 2 & 4).
@@ -138,59 +149,63 @@ fun ControlSidePills(
     val capsCount = caps.size
     val quitCount = quitTrackers.size
 
-    val goalEntries = remember(goals, currency) {
-        goals.mapIndexed { idx, goal ->
-            PillItemEntry(
-                id = goal.id,
-                title = goal.name,
-                subtitle = "${Money.formatMinorCompact(goal.savedAmountMinor, currency)} of ${Money.formatMinorCompact(goal.targetAmountMinor, currency)}",
-                isPinned = goal.isPinned,
-                onTogglePin = { onTogglePinGoal(goal.id) },
-                onClick = { onOpenGoalDetail(goal) },
-                canMoveUp = idx > 0,
-                canMoveDown = idx < goals.lastIndex,
-                onMoveUp = if (idx > 0) { { onReorderGoal?.invoke(goal.id, goals[idx - 1].id) } } else null,
-                onMoveDown = if (idx < goals.lastIndex) { { onReorderGoal?.invoke(goal.id, goals[idx + 1].id) } } else null,
-            )
-        }
+    val goalEntries = goals.mapIndexed { idx, goal ->
+        PillItemEntry(
+            id = goal.id,
+            title = goal.name,
+            subtitle = "${Money.formatMinorWhole(goal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
+            isPinned = goal.isPinned,
+            onTogglePin = { onTogglePinGoal(goal.id) },
+            onClick = { onOpenGoalDetail(goal) },
+            canMoveUp = idx > 0,
+            canMoveDown = idx < goals.lastIndex,
+            onMoveUp = if (idx > 0) { { onReorderGoal?.invoke(goal.id, goals[idx - 1].id) } } else null,
+            onMoveDown = if (idx < goals.lastIndex) { { onReorderGoal?.invoke(goal.id, goals[idx + 1].id) } } else null,
+        )
     }
 
-    val capEntries = remember(caps, currency) {
-        caps.mapIndexed { idx, cap ->
-            PillItemEntry(
-                id = cap.id,
-                title = "${cap.categoryName} Cap",
-                subtitle = "${Money.formatMinorCompact(cap.spentMinor, currency)} / ${Money.formatMinorCompact(cap.limitMinor, currency)}",
-                isPinned = cap.isPinned,
-                onTogglePin = { onTogglePinCap(cap.id) },
-                onClick = { onOpenCapDetail(cap) },
-                canMoveUp = idx > 0,
-                canMoveDown = idx < caps.lastIndex,
-                onMoveUp = if (idx > 0) { { onReorderCap?.invoke(cap.id, caps[idx - 1].id) } } else null,
-                onMoveDown = if (idx < caps.lastIndex) { { onReorderCap?.invoke(cap.id, caps[idx + 1].id) } } else null,
-            )
-        }
+    val capEntries = caps.mapIndexed { idx, cap ->
+        PillItemEntry(
+            id = cap.id,
+            title = "${cap.categoryName} Cap",
+            subtitle = "${Money.formatMinorWhole(cap.spentMinor, currency)} / ${Money.formatMinorWhole(cap.limitMinor, currency)}",
+            isPinned = cap.isPinned,
+            onTogglePin = { onTogglePinCap(cap.id) },
+            onClick = { onOpenCapDetail(cap) },
+            canMoveUp = idx > 0,
+            canMoveDown = idx < caps.lastIndex,
+            onMoveUp = if (idx > 0) { { onReorderCap?.invoke(cap.id, caps[idx - 1].id) } } else null,
+            onMoveDown = if (idx < caps.lastIndex) { { onReorderCap?.invoke(cap.id, caps[idx + 1].id) } } else null,
+        )
     }
 
-    val quitEntries = remember(quitTrackers, currency) {
-        quitTrackers.mapIndexed { idx, quit ->
-            PillItemEntry(
-                id = quit.id,
-                title = quit.title,
-                subtitle = "${Money.formatMinorCompact(quit.savedAmountMinor, currency)} saved",
-                isPinned = quit.isPinned,
-                onTogglePin = { onTogglePinQuit(quit.id) },
-                onClick = { onOpenQuitDetail(quit) },
-                canMoveUp = idx > 0,
-                canMoveDown = idx < quitTrackers.lastIndex,
-                onMoveUp = if (idx > 0) { { onReorderQuit?.invoke(quit.id, quitTrackers[idx - 1].id) } } else null,
-                onMoveDown = if (idx < quitTrackers.lastIndex) { { onReorderQuit?.invoke(quit.id, quitTrackers[idx + 1].id) } } else null,
-            )
-        }
+    val quitEntries = quitTrackers.mapIndexed { idx, quit ->
+        PillItemEntry(
+            id = quit.id,
+            title = quit.title,
+            subtitle = "${Money.formatMinorWhole(quit.savedAmountMinor, currency)} saved",
+            isPinned = quit.isPinned,
+            onTogglePin = { onTogglePinQuit(quit.id) },
+            onClick = { onOpenQuitDetail(quit) },
+            canMoveUp = idx > 0,
+            canMoveDown = idx < quitTrackers.lastIndex,
+            onMoveUp = if (idx > 0) { { onReorderQuit?.invoke(quit.id, quitTrackers[idx - 1].id) } } else null,
+            onMoveDown = if (idx < quitTrackers.lastIndex) { { onReorderQuit?.invoke(quit.id, quitTrackers[idx + 1].id) } } else null,
+        )
+    }
+
+    val peekOffset = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(400)
+        peekOffset.animateTo(-36f, animationSpec = tween(400, easing = FastOutSlowInEasing))
+        delay(650)
+        peekOffset.animateTo(0f, animationSpec = spring(dampingRatio = 0.65f, stiffness = 220f))
     }
 
     Column(
-        modifier = modifier.padding(end = 0.dp),
+        modifier = modifier
+            .offset(x = peekOffset.value.dp)
+            .padding(end = 0.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.End,
     ) {
@@ -200,7 +215,7 @@ fun ControlSidePills(
                 typeName = "GOALS",
                 count = goalsCount,
                 items = goalEntries,
-                addActionLabel = "+ Add goal",
+                addActionLabel = "Add goal",
                 baseColor = colors.tabGoals,
                 onAddClick = onAddGoal,
                 onClose = { onSelectTab(null) },
@@ -224,7 +239,7 @@ fun ControlSidePills(
                 typeName = "CAPS",
                 count = capsCount,
                 items = capEntries,
-                addActionLabel = "+ Add cap",
+                addActionLabel = "Add cap",
                 baseColor = colors.tabCaps,
                 onAddClick = onAddCap,
                 onClose = { onSelectTab(null) },
@@ -248,7 +263,7 @@ fun ControlSidePills(
                 typeName = "QUIT",
                 count = quitCount,
                 items = quitEntries,
-                addActionLabel = "+ Add habit",
+                addActionLabel = "Add habit",
                 baseColor = colors.tabQuit,
                 onAddClick = onAddQuit,
                 onClose = { onSelectTab(null) },
@@ -409,6 +424,47 @@ fun PillExpandedNoteCard(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    // Header indicating full list affordance (e.g. "All caps · 2")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = when (typeName) {
+                                "GOALS" -> "All goals · $count"
+                                "CAPS" -> "All caps · $count"
+                                else -> "All habits · $count"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.5.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = InkSecondary,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable(onClick = onAddClick)
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = InkPrimary,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = addActionLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                fontWeight = FontWeight.Bold,
+                                color = InkPrimary,
+                            )
+                        }
+                    }
+
                     items.forEachIndexed { index, item ->
                         if (index > 0) {
                             HorizontalDivider(
@@ -505,31 +561,26 @@ fun PillExpandedNoteCard(
                                     Spacer(Modifier.width(1.dp))
                                 }
 
-                                // Pin toggle button for THIS specific item
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (item.isPinned) InkPrimary.copy(alpha = 0.16f) else Color.Transparent,
-                                    border = if (!item.isPinned) BorderStroke(1.dp, InkMuted.copy(alpha = 0.40f)) else null,
-                                    modifier = Modifier.clickable { item.onTogglePin() },
+                                // Pin toggle button for THIS specific item: one pin icon, filled when pinned, outlined when not
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(if (item.isPinned) InkPrimary.copy(alpha = 0.16f) else Color.Transparent)
+                                        .border(
+                                            width = if (!item.isPinned) 1.dp else 0.dp,
+                                            color = if (!item.isPinned) InkMuted.copy(alpha = 0.40f) else Color.Transparent,
+                                            shape = CircleShape,
+                                        )
+                                        .clickable { item.onTogglePin() },
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PushPin,
-                                            contentDescription = null,
-                                            tint = InkPrimary,
-                                            modifier = Modifier.size(11.dp),
-                                        )
-                                        Text(
-                                            text = if (item.isPinned) "Pinned" else "Pin",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                            fontWeight = FontWeight.Bold,
-                                            color = InkPrimary,
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = if (item.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                                        contentDescription = if (item.isPinned) "Unpin from board" else "Pin to board",
+                                        tint = if (item.isPinned) InkPrimary else InkMuted,
+                                        modifier = Modifier.size(15.dp),
+                                    )
                                 }
                             }
                         }
@@ -581,15 +632,23 @@ fun SidePillItem(
         color = backgroundColor,
         shadowElevation = 6.dp,
         modifier = modifier
-            .width(38.dp)
+            .width(42.dp)
             .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
             .clickable(onClick = onClick),
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 2.dp),
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
+            // Interactive affordance chevron pointing left
+            Icon(
+                imageVector = Icons.Rounded.ChevronLeft,
+                contentDescription = "Open $label drawer",
+                tint = InkPrimary.copy(alpha = 0.75f),
+                modifier = Modifier.size(14.dp),
+            )
+
             // Count circle
             Box(
                 modifier = Modifier
@@ -612,7 +671,7 @@ fun SidePillItem(
             Box(
                 modifier = Modifier
                     .height(55.dp)
-                    .width(34.dp),
+                    .width(36.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -702,7 +761,7 @@ fun GoalDetailBottomSheet(
                     )
                 }
 
-                // Unpin / Pin button (matches Image 4)
+                // Pin / Pinned toggle button with consistent pushpin icon
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (goal.isPinned) colors.tabGoals.copy(alpha = 0.2f) else colors.surfaceHigh,
@@ -715,13 +774,24 @@ fun GoalDetailBottomSheet(
                         onTogglePin()
                     },
                 ) {
-                    Text(
-                        text = if (goal.isPinned) "Unpin" else "Pin to board",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (goal.isPinned) colors.tabGoals else colors.textSecondary,
+                    Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (goal.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = if (goal.isPinned) "Pinned" else "Pin",
+                            tint = if (goal.isPinned) colors.tabGoals else colors.textSecondary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = if (goal.isPinned) "Pinned" else "Pin",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (goal.isPinned) colors.tabGoals else colors.textSecondary,
+                        )
+                    }
                 }
             }
 
@@ -734,14 +804,14 @@ fun GoalDetailBottomSheet(
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = "${Money.formatMinor(goal.savedAmountMinor, currency)} of ${Money.formatMinor(goal.targetAmountMinor, currency)}",
+                    text = "${Money.formatMinorWhole(goal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.tabGoals,
                 )
                 if (goal.monthlyPaceMinor > 0L) {
                     Text(
-                        text = "≈ ${Money.formatMinorCompact(goal.monthlyPaceMinor, currency)} a month · Target ${goal.targetDateMonthYear}",
+                        text = "≈ ${Money.formatMinorWhole(goal.monthlyPaceMinor, currency)} a month · Target ${goal.targetDateMonthYear}",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textTertiary,
                     )
@@ -776,20 +846,20 @@ fun GoalDetailBottomSheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "NEXT STOP · ${Money.formatMinorCompact(nextStopMinor, currency)}",
+                            text = "NEXT STOP · ${Money.formatMinorWhole(nextStopMinor, currency)}",
                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
                             fontWeight = FontWeight.Bold,
                             color = colors.tabGoals,
                         )
                         Text(
-                            text = "${Money.formatMinor(awayMinor, currency)} away",
+                            text = "${Money.formatMinorWhole(awayMinor, currency)} away",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = colors.textPrimary,
                         )
                         if (goal.monthlyPaceMinor > 0L) {
                             Text(
-                                text = "Arrive by ${goal.targetDateMonthYear} at ${Money.formatMinorCompact(goal.monthlyPaceMinor, currency)}/mo",
+                                text = "Arrive by ${goal.targetDateMonthYear} at ${Money.formatMinorWhole(goal.monthlyPaceMinor, currency)}/mo",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary,
                             )
@@ -1051,13 +1121,24 @@ fun CapDetailBottomSheet(
                         onTogglePin()
                     },
                 ) {
-                    Text(
-                        text = if (cap.isPinned) "Unpin" else "Pin to board",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (cap.isPinned) colors.tabCaps else colors.textSecondary,
+                    Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (cap.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = if (cap.isPinned) "Pinned" else "Pin",
+                            tint = if (cap.isPinned) colors.tabCaps else colors.textSecondary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = if (cap.isPinned) "Pinned" else "Pin",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (cap.isPinned) colors.tabCaps else colors.textSecondary,
+                        )
+                    }
                 }
             }
 
@@ -1070,7 +1151,7 @@ fun CapDetailBottomSheet(
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = "No more than ${Money.formatMinor(cap.limitMinor, currency)} a month",
+                    text = "No more than ${Money.formatMinorWhole(cap.limitMinor, currency)} a month",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -1111,7 +1192,7 @@ fun CapDetailBottomSheet(
                                 .background(if (isOver) colors.spend else colors.tabCaps),
                         )
                         Text(
-                            text = "${Money.formatMinor(cap.spentMinor, currency)} of ${Money.formatMinor(cap.limitMinor, currency)} this month",
+                            text = "${Money.formatMinorWhole(cap.spentMinor, currency)} of ${Money.formatMinorWhole(cap.limitMinor, currency)} this month",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (fraction > 0.5f) InkPrimary else colors.textPrimary,
@@ -1122,9 +1203,9 @@ fun CapDetailBottomSheet(
                     // Burn rate footnote (directly inspired by Image 5)
                     Text(
                         text = if (isOver) {
-                            "⚠️ Over budget by ${Money.formatMinor(cap.spentMinor - cap.limitMinor, currency)}!"
+                            "⚠️ Over budget by ${Money.formatMinorWhole(cap.spentMinor - cap.limitMinor, currency)}!"
                         } else {
-                            "${Money.formatMinor(remainingMinor, currency)} left · about ${Money.formatMinorCompact(dailyAllowanceMinor, currency)} a day until the month ends"
+                            "${Money.formatMinorWhole(remainingMinor, currency)} left · about ${Money.formatMinorWhole(dailyAllowanceMinor, currency)} a day until the month ends"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
@@ -1153,7 +1234,7 @@ fun CapDetailBottomSheet(
                             color = colors.textTertiary,
                         )
                         Text(
-                            text = "$daysLeft days",
+                            text = "$daysLeft ${if (daysLeft == 1) "day" else "days"}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = colors.textPrimary,
@@ -1287,13 +1368,24 @@ fun QuitDetailBottomSheet(
                         onTogglePin()
                     },
                 ) {
-                    Text(
-                        text = if (tracker.isPinned) "Unpin" else "Pin to board",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (tracker.isPinned) colors.tabQuit else colors.textSecondary,
+                    Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (tracker.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = if (tracker.isPinned) "Pinned" else "Pin",
+                            tint = if (tracker.isPinned) colors.tabQuit else colors.textSecondary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = if (tracker.isPinned) "Pinned" else "Pin",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (tracker.isPinned) colors.tabQuit else colors.textSecondary,
+                        )
+                    }
                 }
             }
 
@@ -1306,7 +1398,7 @@ fun QuitDetailBottomSheet(
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = "${Money.formatMinor(tracker.savedAmountMinor, currency)} kept so far · ${Money.formatMinorCompact(monthlyAvoidedMinor, currency)} more each month",
+                    text = "${Money.formatMinorWhole(tracker.savedAmountMinor, currency)} kept so far · ${Money.formatMinorWhole(monthlyAvoidedMinor, currency)} more each month",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.income,
@@ -1335,14 +1427,14 @@ fun QuitDetailBottomSheet(
                             color = colors.textPrimary,
                         )
                         Text(
-                            text = "${Money.formatMinorCompact(tracker.dailyCostMinor, currency)} a day · since $startDateFormatted",
+                            text = "${Money.formatMinorWhole(tracker.dailyCostMinor, currency)} a day · since $startDateFormatted",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.textSecondary,
                         )
                     }
 
                     Text(
-                        text = "You'd have spent ${Money.formatMinor(tracker.savedAmountMinor, currency)} on ${tracker.title.lowercase()} by now.",
+                        text = "You'd have spent ${Money.formatMinorWhole(tracker.savedAmountMinor, currency)} on ${tracker.title.lowercase()} by now.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = colors.textSecondary,
                     )
@@ -1370,7 +1462,7 @@ fun QuitDetailBottomSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "${tracker.daysClean} days without it",
+                            text = "${tracker.daysClean} ${if (tracker.daysClean == 1) "day" else "days"} without it",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.textSecondary,
                         )
@@ -1501,13 +1593,24 @@ fun HabitDetailBottomSheet(
                         onTogglePin()
                     },
                 ) {
-                    Text(
-                        text = if (habit.isPinned) "Unpin" else "Pin to board",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (habit.isPinned) Color(0xFFD4B982) else colors.textSecondary,
+                    Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (habit.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = if (habit.isPinned) "Pinned" else "Pin",
+                            tint = if (habit.isPinned) Color(0xFFD4B982) else colors.textSecondary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = if (habit.isPinned) "Pinned" else "Pin",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (habit.isPinned) Color(0xFFD4B982) else colors.textSecondary,
+                        )
+                    }
                 }
             }
 
@@ -1526,7 +1629,7 @@ fun HabitDetailBottomSheet(
                     )
                     Text(
                         text = if (habit.targetPillAmountMinor > 0L) {
-                            "Daily Money Pill: ${Money.formatMinor(habit.targetPillAmountMinor, currency)}"
+                            "Daily Money Pill: ${Money.formatMinorWhole(habit.targetPillAmountMinor, currency)}"
                         } else {
                             "Zero Spend Discipline"
                         },
@@ -1562,7 +1665,7 @@ fun HabitDetailBottomSheet(
             val pillCtaText = if (isDoneToday) {
                 "✓ Completed for today!"
             } else if (habit.targetPillAmountMinor > 0L) {
-                "+ Log ${Money.formatMinor(habit.targetPillAmountMinor, currency)} saved today"
+                "+ Log ${Money.formatMinorWhole(habit.targetPillAmountMinor, currency)} saved today"
             } else {
                 "Mark Zero Spend today"
             }

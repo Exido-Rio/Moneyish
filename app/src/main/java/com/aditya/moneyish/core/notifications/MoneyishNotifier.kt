@@ -80,10 +80,10 @@ object MoneyishNotifier {
 
         val formattedAmount = Money.formatMinorCompact(bill.amountMinor, "INR")
         val title = when {
-            isOverdue -> "⚠️ ${bill.title} is OVERDUE by $overdueDays days"
+            isOverdue -> "⚠️ ${bill.title} is OVERDUE by $overdueDays ${if (overdueDays == 1) "day" else "days"}"
             daysLeft == 0 -> "🔔 ${bill.title} is due today!"
             daysLeft == 1 -> "🔔 ${bill.title} is due tomorrow"
-            else -> "🔔 ${bill.title} is due in $daysLeft days"
+            else -> "🔔 ${bill.title} is due in $daysLeft ${if (daysLeft == 1) "day" else "days"}"
         }
 
         // Action: OK / Dismiss

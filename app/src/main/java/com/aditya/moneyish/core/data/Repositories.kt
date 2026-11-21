@@ -119,6 +119,48 @@ class SettingsRepository(private val dao: SettingsDao) {
     suspend fun setHideAmountsWidgets(hide: Boolean) =
         put(SettingKeys.HIDE_AMOUNTS_WIDGETS, hide.toString())
 
+    fun observeAppLockEnabled(): Flow<Boolean> =
+        dao.observeValue(SettingKeys.APP_LOCK_ENABLED).map { it?.toBooleanStrictOrNull() ?: false }
+
+    suspend fun setAppLockEnabled(enabled: Boolean) =
+        put(SettingKeys.APP_LOCK_ENABLED, enabled.toString())
+
+    fun observeAppLockTimeoutSeconds(): Flow<Int> =
+        dao.observeValue(SettingKeys.APP_LOCK_TIMEOUT_SECONDS).map { it?.toIntOrNull() ?: 0 }
+
+    suspend fun setAppLockTimeoutSeconds(seconds: Int) =
+        put(SettingKeys.APP_LOCK_TIMEOUT_SECONDS, seconds.toString())
+
+    fun observeBillReminderDaysAhead(): Flow<Int> =
+        dao.observeValue(SettingKeys.BILL_REMINDER_DAYS_AHEAD).map { it?.toIntOrNull() ?: 2 }
+
+    suspend fun setBillReminderDaysAhead(days: Int) =
+        put(SettingKeys.BILL_REMINDER_DAYS_AHEAD, days.toString())
+
+    fun observeBillReminderLateAlert(): Flow<Boolean> =
+        dao.observeValue(SettingKeys.BILL_REMINDER_LATE_ALERT).map { it?.toBooleanStrictOrNull() ?: true }
+
+    suspend fun setBillReminderLateAlert(enabled: Boolean) =
+        put(SettingKeys.BILL_REMINDER_LATE_ALERT, enabled.toString())
+
+    fun observeThemeMode(): Flow<String> =
+        dao.observeValue(SettingKeys.THEME_MODE).map { it ?: "DARK" }
+
+    suspend fun setThemeMode(mode: String) =
+        put(SettingKeys.THEME_MODE, mode)
+
+    fun observeStickyNotesRail(): Flow<String> =
+        dao.observeValue(SettingKeys.STICKY_NOTES_RAIL).map { it ?: "RIGHT" }
+
+    suspend fun setStickyNotesRail(side: String) =
+        put(SettingKeys.STICKY_NOTES_RAIL, side)
+
+    fun observeLastBackupTimestamp(): Flow<Long?> =
+        dao.observeValue(SettingKeys.LAST_BACKUP_TIMESTAMP).map { it?.toLongOrNull() }
+
+    suspend fun setLastBackupTimestamp(timestamp: Long) =
+        put(SettingKeys.LAST_BACKUP_TIMESTAMP, timestamp.toString())
+
     fun observeCapturedPackages(): Flow<Set<String>> =
         dao.observeValue(SettingKeys.CAPTURED_PACKAGES).map { raw ->
             val effective = if (raw == null || raw == SettingKeys.OLD_DEFAULT_PACKAGES) {

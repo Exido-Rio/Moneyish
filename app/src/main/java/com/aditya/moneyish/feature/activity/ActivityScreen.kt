@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aditya.moneyish.core.database.CategoryEntity
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.design.components.CategoryColors
+import com.aditya.moneyish.core.design.components.CategoryIcon
 import com.aditya.moneyish.core.money.Money
 import org.koin.androidx.compose.koinViewModel
 import java.time.LocalDate
@@ -162,13 +163,14 @@ fun ActivityScreen(
 
                 Spacer(Modifier.height(2.dp))
 
-                // Calendar Days Grid
+                // Calendar Days Grid (7 cells per row guaranteed for perfect alignment)
                 state.gridCells.chunked(7).forEach { week ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        week.forEach { cell ->
+                        for (i in 0 until 7) {
+                            val cell = week.getOrNull(i)
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -212,14 +214,13 @@ fun ActivityScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LegendItem(color = Color(0xFFF87171), label = "Spent")
-                    LegendRing(color = Color(0xFFC084FC), label = "Bill paid")
+                    LegendItem(color = colors.accent, label = "Spending")
                     LegendRing(color = colors.income, label = "No spending")
                 }
             }
         }
 
-        // 2. No-Spend Streak Banner
+        // 2. No-Spend Streak Banner (Correct singular/plural: 1 day vs X days)
         if (state.noSpendDays > 0) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -234,7 +235,7 @@ fun ActivityScreen(
                 ) {
                     RingDot(color = colors.income, size = 11.dp)
                     Text(
-                        text = "${state.noSpendDays} days with no spending this month",
+                        text = "${state.noSpendDays} ${if (state.noSpendDays == 1) "day" else "days"} with no spending this month",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = colors.textPrimary,
@@ -474,9 +475,7 @@ private fun RecentDayCard(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = Money.formatMinorCompact(day.totalMinor, currency) +
-                        " · " + day.rows.size +
-                        if (day.rows.size == 1) " payment" else " payments",
+                    text = "${Money.formatMinorWhole(day.totalMinor, currency)} · ${day.rows.size} ${if (day.rows.size == 1) "payment" else "payments"}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.textPrimary,
@@ -492,12 +491,11 @@ private fun RecentDayCard(
                     verticalAlignment = Alignment.Top,
                 ) {
                     day.rows.take(4).forEach { item ->
-                        val bubbleLabel = item.transaction.note?.takeIf { it.isNotBlank() } ?: item.category.name
                         val bubbleColor = CategoryColors.tileColor(item.category.id, item.category.icon, item.category.name)
 
                         PaymentBubble(
-                            amountText = Money.formatMinorCompact(item.transaction.amountMinor, item.transaction.currencyCode),
-                            label = bubbleLabel,
+                            amountText = Money.formatMinorWhole(item.transaction.amountMinor, item.transaction.currencyCode),
+                            category = item.category,
                             bubbleColor = bubbleColor,
                             fraction = if (maxAmount > 0) {
                                 item.transaction.amountMinor.toFloat() / maxAmount
@@ -509,20 +507,27 @@ private fun RecentDayCard(
                     }
 
                     if (day.rows.size > 4) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(colors.surfaceHigh)
-                                .clickable { onOpenTimeline(day) },
-                            contentAlignment = Alignment.Center,
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.width(56.dp),
                         ) {
-                            Text(
-                                text = "+${day.rows.size - 4}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.textSecondary,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.surfaceHigh)
+                                    .clickable { onOpenTimeline(day) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "+${day.rows.size - 4}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textSecondary,
+                                )
+                            }
+                            Spacer(Modifier.height(24.dp))
                         }
                     }
                 }
@@ -531,11 +536,11 @@ private fun RecentDayCard(
     }
 }
 
-/** Amount-sized payment coin badge in the day-detail card. */
+/** Amount-sized payment coin badge with category icon badge below it. */
 @Composable
 private fun PaymentBubble(
     amountText: String,
-    label: String,
+    category: CategoryEntity,
     bubbleColor: Color,
     fraction: Float,
     onClick: () -> Unit,
@@ -545,7 +550,7 @@ private fun PaymentBubble(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
         modifier = Modifier.width(56.dp),
     ) {
         Box(
@@ -562,21 +567,30 @@ private fun PaymentBubble(
                 fontWeight = FontWeight.Bold,
                 color = CategoryColors.TileIconDark,
                 textAlign = TextAlign.Center,
-                fontSize = 11.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
             )
         }
 
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.textSecondary,
-            fontSize = 10.5.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // Category icon badge (replaces truncated text like "panner...")
+        Surface(
+            shape = CircleShape,
+            color = bubbleColor.copy(alpha = 0.16f),
+            border = BorderStroke(1.dp, bubbleColor.copy(alpha = 0.35f)),
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onClick),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                CategoryIcon(
+                    categoryId = category.id,
+                    iconKey = category.icon,
+                    tint = bubbleColor,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
     }
 }
 

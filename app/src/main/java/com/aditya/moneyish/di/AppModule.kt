@@ -39,6 +39,11 @@ val appModule = module {
                     override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                         CategorySeed.onCreate(db)
                     }
+
+                    override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        super.onOpen(db)
+                        db.execSQL("UPDATE categories SET icon = 'dots' WHERE id = 8")
+                    }
                 },
             )
             .build()
@@ -64,5 +69,5 @@ val appModule = module {
     viewModel { com.aditya.moneyish.feature.activity.ActivityViewModel(get(), get(), get()) }
     viewModel { com.aditya.moneyish.feature.insights.InsightsViewModel(get(), get(), get(), get()) }
     viewModel { com.aditya.moneyish.feature.moneyflow.MoneyFlowViewModel(get(), get(), get()) }
-    viewModel { com.aditya.moneyish.feature.settings.SettingsViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { com.aditya.moneyish.feature.settings.SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
 }

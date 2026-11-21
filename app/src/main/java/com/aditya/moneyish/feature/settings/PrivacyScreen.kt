@@ -1,5 +1,6 @@
 package com.aditya.moneyish.feature.settings
 
+import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,11 +20,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SignalCellularConnectedNoInternet0Bar
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,6 +40,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -65,6 +73,7 @@ fun PrivacyScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     var showDeleteActionSheet by remember { mutableStateOf(false) }
+    var showCsvUpcomingDialog by remember { mutableStateOf(false) }
 
     val earliestDateStr = remember(state.earliestTransactionTimestamp) {
         state.earliestTransactionTimestamp?.let {
@@ -117,17 +126,17 @@ fun PrivacyScreen(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Privacy highlights card
+            // ON THIS PHONE Hero Card (Matches Image 4)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = colors.surface,
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -149,88 +158,192 @@ fun PrivacyScreen(
                             )
                         }
                         Text(
-                            text = "100% OFFLINE & ENCRYPTED",
+                            text = "ON THIS PHONE",
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
                             color = colors.income,
                         )
                     }
 
                     Text(
-                        text = "Your money is your business",
+                        text = if (state.totalTransactions > 0) {
+                            "${state.totalTransactions} entries since $earliestDateStr"
+                        } else {
+                            "No transactions recorded yet • Ready to start"
+                        },
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         color = colors.textPrimary,
                     )
+
+                    // 4 Stat Pill Badges Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StatPill(text = "1 account", modifier = Modifier.weight(1f))
+                        StatPill(text = "${state.recurringBills.size} recurring", modifier = Modifier.weight(1f))
+                        StatPill(text = "${state.goalsCount} goals", modifier = Modifier.weight(1f))
+                        StatPill(text = "${state.capsCount} caps", modifier = Modifier.weight(1f))
+                    }
+
                     Text(
                         text = "Moneyish does not request internet permission and cannot send data anywhere. Everything stays on this phone inside a SQLCipher encrypted database protected by Android Keystore.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = if (state.totalTransactions > 0) {
-                            "${state.totalTransactions} entries recorded since $earliestDateStr"
-                        } else {
-                            "No transactions recorded yet • 100% offline"
-                        },
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            lineHeight = 18.sp,
-                        ),
-                        color = colors.textTertiary,
+                        lineHeight = 18.sp,
                     )
                 }
             }
 
-            // Backup & Data Actions Card (max 3 elements)
-            Column {
-                SettingSectionHeader("Backup & Restore")
-                SettingSectionCard {
-                    SettingRow(
-                        title = "Export backup",
-                        subtitle = "Save a JSON backup to your files",
-                        icon = Icons.Rounded.Upload,
-                        iconBgColor = Color(0xFF10B981).copy(alpha = 0.22f),
-                        iconTint = Color(0xFF6EE7B7),
-                        onClick = {
-                            val filename = "moneyish_backup_${System.currentTimeMillis()}.json"
-                            exportLauncher.launch(filename)
-                        },
-                    )
-                    SettingDivider(startIndent = 66.dp)
+            // 1. Security Architecture Card
+            SettingSectionHeader("Security & Encryption Architecture")
+            SettingSectionCard {
+                SettingRow(
+                    title = "Database encryption",
+                    subtitle = "SQLCipher 256-bit AES encrypted storage",
+                    icon = Icons.Rounded.Shield,
+                    iconBgColor = Color(0xFF10B981).copy(alpha = 0.2f),
+                    iconTint = Color(0xFF6EE7B7),
+                    trailingText = "Active",
+                )
+                SettingDivider(startIndent = 66.dp)
 
-                    SettingRow(
-                        title = "Import backup",
-                        subtitle = "Restore entries from a JSON backup file",
-                        icon = Icons.Rounded.Download,
-                        iconBgColor = Color(0xFF06B6D4).copy(alpha = 0.22f),
-                        iconTint = Color(0xFF67E8F9),
-                        onClick = {
-                            importLauncher.launch(arrayOf("application/json", "text/*"))
-                        },
-                    )
-                }
+                SettingRow(
+                    title = "Hardware key storage",
+                    subtitle = "Android Keystore hardware-backed master key",
+                    icon = Icons.Rounded.Key,
+                    iconBgColor = Color(0xFF8B5CF6).copy(alpha = 0.2f),
+                    iconTint = Color(0xFFC4B5FD),
+                    trailingText = "Enforced",
+                )
+                SettingDivider(startIndent = 66.dp)
+
+                SettingRow(
+                    title = "Network access",
+                    subtitle = "Zero INTERNET permission · Zero telemetry",
+                    icon = Icons.Rounded.SignalCellularConnectedNoInternet0Bar,
+                    iconBgColor = Color(0xFF06B6D4).copy(alpha = 0.2f),
+                    iconTint = Color(0xFF67E8F9),
+                    trailingText = "Offline",
+                )
+                SettingDivider(startIndent = 66.dp)
+
+                SettingRow(
+                    title = "On-device intelligence",
+                    subtitle = "Google ML Kit runs entirely on this phone",
+                    icon = Icons.Rounded.Psychology,
+                    iconBgColor = Color(0xFFF97316).copy(alpha = 0.2f),
+                    iconTint = Color(0xFFFDBA74),
+                    trailingText = "Private",
+                )
             }
 
-            // Danger Zone Card (1 item)
-            Column {
-                SettingSectionHeader("Reset")
-                SettingSectionCard {
-                    SettingRow(
-                        title = "Delete all data",
-                        subtitle = "Erase all transactions, budgets and start fresh",
-                        icon = Icons.Rounded.DeleteForever,
-                        iconBgColor = colors.spend.copy(alpha = 0.22f),
-                        iconTint = colors.spend,
-                        isDestructive = true,
-                        onClick = { showDeleteActionSheet = true },
-                    )
-                }
+            // 2. Data Portability & Safety Card
+            SettingSectionHeader("Data Portability & Safety")
+            SettingSectionCard {
+                // Export a copy
+                SettingRow(
+                    title = "Export a copy",
+                    subtitle = "All ${state.totalTransactions} entries in one JSON file",
+                    icon = Icons.Rounded.Upload,
+                    iconBgColor = Color(0xFF10B981).copy(alpha = 0.2f),
+                    iconTint = Color(0xFF6EE7B7),
+                    onClick = {
+                        val filename = "moneyish_backup_${System.currentTimeMillis()}.json"
+                        exportLauncher.launch(filename)
+                    },
+                )
+                SettingDivider(startIndent = 66.dp)
+
+                // Import a copy
+                SettingRow(
+                    title = "Import a copy",
+                    subtitle = "Replaces everything here with a JSON file",
+                    icon = Icons.Rounded.Download,
+                    iconBgColor = Color(0xFF06B6D4).copy(alpha = 0.2f),
+                    iconTint = Color(0xFF67E8F9),
+                    onClick = {
+                        importLauncher.launch(arrayOf("application/json", "text/*"))
+                    },
+                )
+                SettingDivider(startIndent = 66.dp)
+
+                // Import from your bank (Upcoming feature)
+                SettingRow(
+                    title = "Import from your bank",
+                    subtitle = "Adds payments from a CSV export",
+                    icon = Icons.Rounded.AccountBalance,
+                    iconBgColor = Color(0xFFF59E0B).copy(alpha = 0.2f),
+                    iconTint = Color(0xFFFCD34D),
+                    trailingText = "Upcoming",
+                    onClick = { showCsvUpcomingDialog = true },
+                )
+                SettingDivider(startIndent = 66.dp)
+
+                // Delete all data
+                SettingRow(
+                    title = "Delete all data",
+                    subtitle = "Erase all transactions, budgets and start fresh",
+                    icon = Icons.Rounded.DeleteForever,
+                    iconBgColor = colors.spend.copy(alpha = 0.2f),
+                    iconTint = colors.spend,
+                    isDestructive = true,
+                    onClick = { showDeleteActionSheet = true },
+                )
             }
 
-            Spacer(Modifier.height(115.dp))
+            Spacer(Modifier.height(80.dp))
         }
     }
 
-    // Apple-style Action Sheet for Erase All Data (No popup dialog)
+    // Bank Statement CSV Upcoming Dialog
+    if (showCsvUpcomingDialog) {
+        AlertDialog(
+            onDismissRequest = { showCsvUpcomingDialog = false },
+            containerColor = colors.surface,
+            icon = {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFF59E0B).copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AccountBalance,
+                        contentDescription = null,
+                        tint = Color(0xFFFBBF24),
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            },
+            title = {
+                Text(
+                    text = "Bank CSV Import",
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    textAlign = TextAlign.Center,
+                )
+            },
+            text = {
+                Text(
+                    text = "Direct bank statement import (HDFC, SBI, ICICI, Axis, Kotak, etc.) is planned for the upcoming release.\n\nIn the meantime, you can use JSON Backup Export/Import to safeguard your records or transfer them between phones.",
+                    color = colors.textSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showCsvUpcomingDialog = false }) {
+                    Text("Got it", color = colors.income, fontWeight = FontWeight.Bold)
+                }
+            },
+        )
+    }
+
+    // Apple-style Action Sheet for Erase All Data
     if (showDeleteActionSheet) {
         ModalBottomSheet(
             onDismissRequest = { showDeleteActionSheet = false },
@@ -279,7 +392,6 @@ fun PrivacyScreen(
 
                 Spacer(Modifier.height(28.dp))
 
-                // Destructive Button
                 Button(
                     onClick = {
                         viewModel.wipeAllData {
@@ -304,7 +416,6 @@ fun PrivacyScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Cancel Button
                 OutlinedButton(
                     onClick = { showDeleteActionSheet = false },
                     shape = RoundedCornerShape(16.dp),
@@ -322,5 +433,27 @@ fun PrivacyScreen(
                 Spacer(Modifier.height(8.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun StatPill(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MoneyishTheme.colors
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = colors.surfaceHigh,
+        modifier = modifier,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+            maxLines = 1,
+        )
     }
 }

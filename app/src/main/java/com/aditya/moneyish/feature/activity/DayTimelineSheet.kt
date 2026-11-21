@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,7 +33,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +48,7 @@ import com.aditya.moneyish.core.database.TransactionWithCategory
 import com.aditya.moneyish.core.design.components.CategoryColors
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.core.money.TransactionType
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -79,18 +85,39 @@ fun DayTimelineSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val zone = remember { ZoneId.systemDefault() }
+    val coroutineScope = rememberCoroutineScope()
 
-    val formattedDateTitle = remember(day.date) {
-        val dayOfWeek = day.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-        val monthName = day.date.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-        "$dayOfWeek, $monthName ${day.date.dayOfMonth}"
+    // Chronological ordering: older dates on left, newer dates on right
+    val chronologicalDays = remember(allDays, day) {
+        val list = if (allDays.any { it.date == day.date }) allDays else allDays + day
+        list.sortedBy { it.date }
     }
 
-    val currentDayIndex = remember(day, allDays) {
-        allDays.indexOfFirst { it.date == day.date }
+    val initialPage = remember(day, chronologicalDays) {
+        chronologicalDays.indexOfFirst { it.date == day.date }.coerceAtLeast(0)
     }
-    val hasNext = currentDayIndex > 0 // more recent
-    val hasPrevious = currentDayIndex >= 0 && currentDayIndex < allDays.size - 1 // older
+
+    val pagerState = rememberPagerState(
+        initialPage = initialPage,
+        pageCount = { chronologicalDays.size },
+    )
+
+    val currentDay = chronologicalDays.getOrNull(pagerState.currentPage) ?: day
+
+    val formattedDateTitle = remember(currentDay.date) {
+        val dayOfWeek = currentDay.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+        val monthName = currentDay.date.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+        "$dayOfWeek, $monthName ${currentDay.date.dayOfMonth}"
+    }
+
+    val hasPrevious = pagerState.currentPage > 0 // older day (<)
+    val hasNext = pagerState.currentPage < chronologicalDays.size - 1 // newer day (>)
+
+    LaunchedEffect(pagerState.currentPage) {
+        chronologicalDays.getOrNull(pagerState.currentPage)?.let {
+            onNavigateDay(it)
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -110,13 +137,13 @@ fun DayTimelineSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
                 .navigationBarsPadding(),
         ) {
             // 1. Header: Date Title & Close (X)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
                     .padding(top = 4.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -148,7 +175,8 @@ fun DayTimelineSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 20.dp),
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -161,7 +189,7 @@ fun DayTimelineSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "${Money.formatMinorCompact(day.totalMinor, currency)} out",
+                        text = "${Money.formatMinorWhole(currentDay.totalMinor, currency)} out",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
@@ -176,7 +204,9 @@ fun DayTimelineSheet(
                     IconButton(
                         onClick = {
                             if (hasPrevious) {
-                                onNavigateDay(allDays[currentDayIndex + 1])
+                                coroutineScope.launch {
+                                    pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                                }
                             }
                         },
                         enabled = hasPrevious,
@@ -193,7 +223,9 @@ fun DayTimelineSheet(
                     IconButton(
                         onClick = {
                             if (hasNext) {
-                                onNavigateDay(allDays[currentDayIndex - 1])
+                                coroutineScope.launch {
+                                    pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                                }
                             }
                         },
                         enabled = hasNext,
@@ -209,13 +241,25 @@ fun DayTimelineSheet(
                 }
             }
 
-            // 3. Transactions Timeline List
-            Column(
+            // 3. Transactions Timeline Pager (Swipe left & right between days!)
+            HorizontalPager(
+                state = pagerState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = 36.dp),
-            ) {
+                    .heightIn(min = 260.dp, max = 560.dp),
+            ) { page ->
+                val pageDay = chronologicalDays.getOrNull(page) ?: day
+                val sortedRows = remember(pageDay.rows) {
+                    pageDay.rows.sortedBy { it.transaction.timestamp }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 36.dp),
+                ) {
                 val timeFormatter = remember { DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH) }
                 // Sort transactions chronologically (or reverse as preferred)
                 val sortedRows = remember(day.rows) {
@@ -262,6 +306,7 @@ fun DayTimelineSheet(
             }
         }
     }
+}
 }
 
 @Composable

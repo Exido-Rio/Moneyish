@@ -346,6 +346,97 @@ class GoalRepository(
         }
     }
 
+    suspend fun setPin(type: String, id: String, isPinned: Boolean) {
+        when (type) {
+            "GOAL" -> {
+                val current = observeGoals().first()
+                val updated = current.map { if (it.id == id) it.copy(isPinned = isPinned) else it }
+                saveGoals(updated)
+            }
+            "CAP" -> {
+                val current = observeCaps().first()
+                val updated = current.map { if (it.id == id) it.copy(isPinned = isPinned) else it }
+                saveCaps(updated)
+            }
+            "QUIT" -> {
+                val current = observeQuitTrackers().first()
+                val updated = current.map { if (it.id == id) it.copy(isPinned = isPinned) else it }
+                saveQuitTrackers(updated)
+            }
+            "HABIT" -> {
+                val current = observeHabits().first()
+                val updated = current.map { if (it.id == id) it.copy(isPinned = isPinned) else it }
+                saveHabits(updated)
+            }
+        }
+    }
+
+    suspend fun swapPinned(
+        unpinType: String,
+        unpinId: String,
+        pinType: String,
+        pinId: String,
+    ) {
+        // 1. Explicitly unpin the replaced item
+        when (unpinType) {
+            "GOAL" -> {
+                val current = observeGoals().first()
+                val updated = current.map { if (it.id == unpinId) it.copy(isPinned = false) else it }
+                val serialized = jsonFormat.encodeToString(updated)
+                settingsDao.put(AppSettingEntity(KEY_GOALS, serialized))
+            }
+            "CAP" -> {
+                val current = observeCaps().first()
+                val updated = current.map { if (it.id == unpinId) it.copy(isPinned = false) else it }
+                val serialized = jsonFormat.encodeToString(updated)
+                settingsDao.put(AppSettingEntity(KEY_CAPS, serialized))
+            }
+            "QUIT" -> {
+                val current = observeQuitTrackers().first()
+                val updated = current.map { if (it.id == unpinId) it.copy(isPinned = false) else it }
+                val serialized = jsonFormat.encodeToString(updated)
+                settingsDao.put(AppSettingEntity(KEY_QUIT, serialized))
+            }
+            "HABIT" -> {
+                val current = observeHabits().first()
+                val updated = current.map { if (it.id == unpinId) it.copy(isPinned = false) else it }
+                val serialized = jsonFormat.encodeToString(updated)
+                settingsDao.put(AppSettingEntity(KEY_HABITS, serialized))
+            }
+        }
+
+        // 2. Explicitly pin the incoming item
+        when (pinType) {
+            "GOAL" -> {
+                val current = observeGoals().first()
+                val updated = current.map { if (it.id == pinId) it.copy(isPinned = true) else it }
+                val serialized = jsonFormat.encodeToString(updated)
+                settingsDao.put(AppSettingEntity(KEY_GOALS, serialized))
+            }
+            "CAP" -> {
+                val current = observeCaps().first()
+                val updated = current.map { if (it.id == pinId) it.copy(isPinned = true) else it }
+                val serialized = jsonFormat.encodeToString(updated)
+                settingsDao.put(AppSettingEntity(KEY_CAPS, serialized))
+            }
+            "QUIT" -> {
+                val current = observeQuitTrackers().first()
+                val updated = current.map { if (it.id == pinId) it.copy(isPinned = true) else it }
+                val serialized = jsonFormat.encodeToString(updated)
+                settingsDao.put(AppSettingEntity(KEY_QUIT, serialized))
+            }
+            "HABIT" -> {
+                val current = observeHabits().first()
+                val updated = current.map { if (it.id == pinId) it.copy(isPinned = true) else it }
+                val serialized = jsonFormat.encodeToString(updated)
+                settingsDao.put(AppSettingEntity(KEY_HABITS, serialized))
+            }
+        }
+
+        // 3. Atomically sync all pinned items
+        syncPinnedItems()
+    }
+
     // 5. Pinned Item Synchronization
     private suspend fun countTotalPinned(): Int {
         val g = observeGoals().first().count { it.isPinned }

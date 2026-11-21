@@ -64,6 +64,20 @@ object Money {
         }
     }
 
+    /**
+     * Format minor units as whole number currency text, dropping paise/decimals (e.g. ₹1,23,456).
+     * Ideal for summary dashboards, cards, budgets, and daily pace values.
+     */
+    fun formatMinorWhole(minor: Long, currencyCode: String): String {
+        val scale = defaultFractionDigits(currencyCode)
+        val major = BigDecimal(minor).movePointLeft(scale).setScale(0, RoundingMode.HALF_UP)
+        val format = NumberFormat.getCurrencyInstance(DISPLAY_LOCALE)
+        format.currency = Currency.getInstance(currencyCode)
+        format.minimumFractionDigits = 0
+        format.maximumFractionDigits = 0
+        return format.format(major)
+    }
+
     /** Plain decimal string without symbol, e.g. "1234.50" or "500". */
     fun formatDecimal(minor: Long, currencyCode: String): String {
         return BigDecimal(minor).movePointLeft(defaultFractionDigits(currencyCode)).stripTrailingZeros().toPlainString()

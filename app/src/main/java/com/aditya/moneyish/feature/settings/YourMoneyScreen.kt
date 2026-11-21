@@ -25,10 +25,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CurrencyExchange
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,19 +64,6 @@ import com.aditya.moneyish.core.design.components.CategoryColors
 import com.aditya.moneyish.core.design.components.CategoryIcon
 import com.aditya.moneyish.core.money.Money
 
-private val POPULAR_CURRENCIES = listOf(
-    "INR" to "Indian Rupee (₹)",
-    "USD" to "US Dollar ($)",
-    "EUR" to "Euro (€)",
-    "GBP" to "British Pound (£)",
-    "JPY" to "Japanese Yen (¥)",
-    "CAD" to "Canadian Dollar ($)",
-    "AUD" to "Australian Dollar ($)",
-    "SGD" to "Singapore Dollar ($)",
-    "AED" to "UAE Dirham (د.إ)",
-    "CHF" to "Swiss Franc (Fr.)",
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun YourMoneyScreen(
@@ -84,16 +74,21 @@ fun YourMoneyScreen(
     val colors = MoneyishTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    var showCurrencySheet by remember { mutableStateOf(false) }
-    var showBudgetSheet by remember { mutableStateOf(false) }
-    var showOpeningSheet by remember { mutableStateOf(false) }
+    var showSpacesSheet by remember { mutableStateOf(false) }
+    var showAccountsSheet by remember { mutableStateOf(false) }
+    var showGoalsSheet by remember { mutableStateOf(false) }
     var showCategorySheet by remember { mutableStateOf(false) }
+    var showRecurringSheet by remember { mutableStateOf(false) }
+    var showSavingPotsSheet by remember { mutableStateOf(false) }
+    var showBudgetSheet by remember { mutableStateOf(false) }
+    var showNetWorthSheet by remember { mutableStateOf(false) }
 
     var budgetInput by remember(state.budgetMinor) {
         mutableStateOf(
             state.budgetMinor?.let { Money.formatDecimal(it, state.homeCurrency) } ?: "",
         )
     }
+
     var openingInput by remember(state.openingBalanceMinor) {
         mutableStateOf(
             if (state.openingBalanceMinor > 0) {
@@ -117,122 +112,621 @@ fun YourMoneyScreen(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Group 1: Monthly Targets (2 items)
-            Column {
-                SettingSectionHeader("Monthly Targets")
-                SettingSectionCard {
-                    val budgetText = state.budgetMinor?.let {
-                        Money.formatMinor(it, state.homeCurrency)
-                    } ?: "Not set"
+            // Grouped Apple-style Inset Card matching Image 10 exactly
+            SettingSectionCard {
+                // 1. Spaces
+                val spacesTrailing = Money.formatMinorWhole(state.netWorthMinor, state.homeCurrency)
+                SettingRow(
+                    title = "Spaces",
+                    subtitle = "Personal · left this month",
+                    icon = Icons.Rounded.Layers,
+                    iconBgColor = Color(0xFFF43F5E).copy(alpha = 0.2f),
+                    iconTint = Color(0xFFFDA4AF),
+                    trailingText = spacesTrailing,
+                    onClick = { showSpacesSheet = true },
+                )
+                SettingDivider(startIndent = 66.dp)
 
-                    SettingRow(
-                        title = "Monthly budget",
-                        subtitle = "Spending target for current month",
-                        icon = Icons.Rounded.TrendingUp,
-                        iconBgColor = Color(0xFF10B981).copy(alpha = 0.22f),
-                        iconTint = Color(0xFF6EE7B7),
-                        trailingText = budgetText,
-                        onClick = {
-                            budgetInput = state.budgetMinor?.let {
-                                Money.formatDecimal(it, state.homeCurrency)
-                            } ?: ""
-                            showBudgetSheet = true
-                        },
-                    )
-                    SettingDivider(startIndent = 66.dp)
+                // 2. Accounts
+                val accountsTrailing = Money.formatMinorWhole(state.netWorthMinor, state.homeCurrency)
+                SettingRow(
+                    title = "Accounts",
+                    subtitle = "1 account · what you owe taken off",
+                    icon = Icons.Rounded.AccountBalanceWallet,
+                    iconBgColor = Color(0xFF10B981).copy(alpha = 0.2f),
+                    iconTint = Color(0xFF6EE7B7),
+                    trailingText = accountsTrailing,
+                    onClick = { showAccountsSheet = true },
+                )
+                SettingDivider(startIndent = 66.dp)
 
-                    SettingRow(
-                        title = "Opening balance",
-                        subtitle = "Starting balance across accounts",
-                        icon = Icons.Rounded.AccountBalance,
-                        iconBgColor = Color(0xFF06B6D4).copy(alpha = 0.22f),
-                        iconTint = Color(0xFF67E8F9),
-                        trailingText = Money.formatMinor(state.openingBalanceMinor, state.homeCurrency),
-                        onClick = {
-                            openingInput = if (state.openingBalanceMinor > 0) {
-                                Money.formatDecimal(state.openingBalanceMinor, state.homeCurrency)
-                            } else ""
-                            showOpeningSheet = true
-                        },
-                    )
+                // 3. Goals
+                val goalSubtitle = if (state.activeGoalTitle != null) {
+                    "${state.activeGoalTitle} · ${state.activeGoalProgress}% there"
+                } else {
+                    "Set target goals for savings"
                 }
+                val goalTrailing = "${state.goalsCount} ${if (state.goalsCount == 1) "goal" else "goals"}"
+                SettingRow(
+                    title = "Goals",
+                    subtitle = goalSubtitle,
+                    icon = Icons.Rounded.Flag,
+                    iconBgColor = Color(0xFFF59E0B).copy(alpha = 0.2f),
+                    iconTint = Color(0xFFFCD34D),
+                    trailingText = goalTrailing,
+                    onClick = { showGoalsSheet = true },
+                )
+                SettingDivider(startIndent = 66.dp)
+
+                // 4. Categories
+                val catSubtitle = if (state.topCategoryName != null && state.topCategorySpendMinor > 0) {
+                    "${state.topCategoryName} the most · ${Money.formatMinorWhole(state.topCategorySpendMinor, state.homeCurrency)}"
+                } else {
+                    "${state.categories.size} tags configured"
+                }
+                SettingRow(
+                    title = "Categories",
+                    subtitle = catSubtitle,
+                    icon = Icons.Rounded.Category,
+                    iconBgColor = Color(0xFF8B5CF6).copy(alpha = 0.2f),
+                    iconTint = Color(0xFFC4B5FD),
+                    trailingText = "${state.categories.size}",
+                    onClick = { showCategorySheet = true },
+                )
+                SettingDivider(startIndent = 66.dp)
+
+                // 5. Recurring
+                val totalRecurringMinor = state.recurringBills.sumOf { it.amountMinor }
+                val recSubtitle = "${state.recurringBills.size} ${if (state.recurringBills.size == 1) "bill" else "bills"} a month"
+                val recTrailing = if (totalRecurringMinor > 0) {
+                    Money.formatMinorWhole(totalRecurringMinor, state.homeCurrency)
+                } else "₹0"
+                SettingRow(
+                    title = "Recurring",
+                    subtitle = recSubtitle,
+                    icon = Icons.Rounded.Autorenew,
+                    iconBgColor = Color(0xFFE11D48).copy(alpha = 0.2f),
+                    iconTint = Color(0xFFFB7185),
+                    trailingText = recTrailing,
+                    onClick = { showRecurringSheet = true },
+                )
+                SettingDivider(startIndent = 66.dp)
+
+                // 6. Saving pots
+                SettingRow(
+                    title = "Saving pots",
+                    subtitle = "For costs that come now and then",
+                    icon = Icons.Rounded.Savings,
+                    iconBgColor = Color(0xFFD97706).copy(alpha = 0.2f),
+                    iconTint = Color(0xFFFBBF24),
+                    trailingText = "None yet",
+                    onClick = { showSavingPotsSheet = true },
+                )
+                SettingDivider(startIndent = 66.dp)
+
+                // 7. Budget from income
+                val budgetTrailing = state.budgetMinor?.let {
+                    Money.formatMinorWhole(it, state.homeCurrency)
+                } ?: "Off"
+                SettingRow(
+                    title = "Budget from income",
+                    subtitle = "Spending target for current month",
+                    icon = Icons.Rounded.TrendingUp,
+                    iconBgColor = Color(0xFF10B981).copy(alpha = 0.2f),
+                    iconTint = Color(0xFF6EE7B7),
+                    trailingText = budgetTrailing,
+                    onClick = {
+                        budgetInput = state.budgetMinor?.let {
+                            Money.formatDecimal(it, state.homeCurrency)
+                        } ?: ""
+                        showBudgetSheet = true
+                    },
+                )
+                SettingDivider(startIndent = 66.dp)
+
+                // 8. Net worth
+                val netWorthTrailing = Money.formatMinorWhole(state.netWorthMinor, state.homeCurrency)
+                SettingRow(
+                    title = "Net worth",
+                    subtitle = "What you have, less what you owe",
+                    icon = Icons.Rounded.BarChart,
+                    iconBgColor = Color(0xFF6366F1).copy(alpha = 0.2f),
+                    iconTint = Color(0xFFA5B4FC),
+                    trailingText = netWorthTrailing,
+                    onClick = { showNetWorthSheet = true },
+                )
             }
 
-            // Group 2: Currency & Categories (2 items)
-            Column {
-                SettingSectionHeader("Preferences & Tags")
-                SettingSectionCard {
-                    SettingRow(
-                        title = "Currency",
-                        subtitle = "Home currency for all calculations",
-                        icon = Icons.Rounded.CurrencyExchange,
-                        iconBgColor = Color(0xFF6366F1).copy(alpha = 0.22f),
-                        iconTint = Color(0xFFA5B4FC),
-                        trailingText = state.homeCurrency,
-                        onClick = { showCurrencySheet = true },
-                    )
-                    SettingDivider(startIndent = 66.dp)
+            Spacer(Modifier.height(80.dp))
+        }
+    }
 
-                    SettingRow(
-                        title = "Categories",
-                        subtitle = "Manage expense and income tags",
-                        icon = Icons.Rounded.Category,
-                        iconBgColor = Color(0xFFF59E0B).copy(alpha = 0.22f),
-                        iconTint = Color(0xFFFCD34D),
-                        trailingText = "${state.categories.size} tags",
-                        onClick = { showCategorySheet = true },
-                    )
-                }
-            }
-
-            // Group 3: Financial Overview (1 hero item)
-            Column {
-                SettingSectionHeader("Financial Overview")
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = colors.surface,
-                    modifier = Modifier.fillMaxWidth(),
+    // Modal Bottom Sheet: Spaces Info (Upcoming feature)
+    if (showSpacesSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showSpacesSheet = false },
+            containerColor = colors.surface,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFFF43F5E).copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Column(
+                    Icon(
+                        imageVector = Icons.Rounded.Layers,
+                        contentDescription = null,
+                        tint = Color(0xFFFDA4AF),
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                Text(
+                    text = "Money Spaces",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    text = "Separate Personal, Shared, and Business expenses cleanly without mixing your personal daily budget.\n\nMulti-space management with independent pacing is planned for the upcoming release.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 22.sp,
+                )
+
+                Spacer(Modifier.height(28.dp))
+
+                Button(
+                    onClick = { showSpacesSheet = false },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.ctaCream,
+                        contentColor = colors.onCtaCream,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                ) {
+                    Text(text = "Got it", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                }
+
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+
+    // Modal Bottom Sheet: Accounts Manager & Opening Balance
+    if (showAccountsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showAccountsSheet = false },
+            containerColor = colors.surface,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .navigationBarsPadding(),
+            ) {
+                Text(
+                    text = "Accounts",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Opening capital & active accounts",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textTertiary,
+                )
+
+                Spacer(Modifier.height(18.dp))
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surfaceHigh,
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
+                        Column {
                             Text(
-                                text = "NET WORTH",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textTertiary,
+                                text = "Bank & Liquid Cash",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary,
                             )
-                            Icon(
-                                imageVector = Icons.Rounded.BarChart,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(18.dp),
+                            Text(
+                                text = "Default capture account",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textTertiary,
                             )
                         }
 
                         Text(
-                            text = Money.formatMinor(state.netWorthMinor, state.homeCurrency),
-                            style = MaterialTheme.typography.displaySmall,
-                            color = if (state.netWorthMinor >= 0) colors.textPrimary else colors.spend,
-                        )
-
-                        Text(
-                            text = "Opening Balance + Total Income − Total Expenses",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary,
+                            text = Money.formatMinorWhole(state.netWorthMinor, state.homeCurrency),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.income,
                         )
                     }
                 }
-            }
 
-            Spacer(Modifier.height(115.dp))
+                Spacer(Modifier.height(14.dp))
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            openingInput = if (state.openingBalanceMinor > 0) {
+                                Money.formatDecimal(state.openingBalanceMinor, state.homeCurrency)
+                            } else ""
+                            showAccountsSheet = false
+                            // User can edit opening balance below
+                        }
+                        .background(colors.surfaceHigh)
+                        .padding(16.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column {
+                            Text(
+                                text = "Opening Balance",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.textPrimary,
+                            )
+                            Text(
+                                text = "Starting balance across your accounts",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textTertiary,
+                            )
+                        }
+
+                        Text(
+                            text = Money.formatMinorWhole(state.openingBalanceMinor, state.homeCurrency),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(24.dp))
+
+                Button(
+                    onClick = { showAccountsSheet = false },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.ctaCream,
+                        contentColor = colors.onCtaCream,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                ) {
+                    Text(text = "Done", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                }
+
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+
+    // Modal Bottom Sheet: Goals
+    if (showGoalsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showGoalsSheet = false },
+            containerColor = colors.surface,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .navigationBarsPadding(),
+            ) {
+                Text(
+                    text = "Savings Goals (${state.goalsCount})",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Targets tracked on Focus and Insights",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textTertiary,
+                )
+
+                Spacer(Modifier.height(18.dp))
+
+                if (state.activeGoalTitle != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.surfaceHigh,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = state.activeGoalTitle!!,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary,
+                            )
+                            Text(
+                                text = "${state.activeGoalProgress}% completed",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.income,
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "No savings goals created yet. Head to the Focus tab to add your first goal ticket!",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textTertiary,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                }
+
+                Spacer(Modifier.height(24.dp))
+
+                Button(
+                    onClick = { showGoalsSheet = false },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.ctaCream,
+                        contentColor = colors.onCtaCream,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                ) {
+                    Text(text = "Close", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                }
+
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+
+    // Modal Bottom Sheet: Recurring Bills
+    if (showRecurringSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showRecurringSheet = false },
+            containerColor = colors.surface,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .navigationBarsPadding(),
+            ) {
+                Text(
+                    text = "Recurring Bills (${state.recurringBills.size})",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Tracked regular payments and subscriptions",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textTertiary,
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.height(300.dp),
+                ) {
+                    items(state.recurringBills) { bill ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.surfaceHigh)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column {
+                                Text(
+                                    text = bill.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary,
+                                )
+                                Text(
+                                    text = "Due day ${bill.dueDayOfMonth} of month",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textTertiary,
+                                )
+                            }
+                            Text(
+                                text = Money.formatMinorWhole(bill.amountMinor, state.homeCurrency),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.income,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(20.dp))
+
+                Button(
+                    onClick = { showRecurringSheet = false },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.ctaCream,
+                        contentColor = colors.onCtaCream,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                ) {
+                    Text(text = "Close", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                }
+
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+
+    // Modal Bottom Sheet: Saving Pots (Upcoming feature)
+    if (showSavingPotsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showSavingPotsSheet = false },
+            containerColor = colors.surface,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFFD97706).copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Savings,
+                        contentDescription = null,
+                        tint = Color(0xFFFBBF24),
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                Text(
+                    text = "Saving Pots",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    text = "Saving pots let you tuck away money for infrequent or lumpy expenses — such as annual car insurance, festival shopping, or medical contingencies — without distorting your monthly spend pace.\n\nComing soon in the next release!",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 22.sp,
+                )
+
+                Spacer(Modifier.height(28.dp))
+
+                Button(
+                    onClick = { showSavingPotsSheet = false },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.ctaCream,
+                        contentColor = colors.onCtaCream,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                ) {
+                    Text(text = "Got it", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                }
+
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+
+    // Modal Bottom Sheet: Net Worth Breakdown
+    if (showNetWorthSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showNetWorthSheet = false },
+            containerColor = colors.surface,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "Net Worth",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                Text(
+                    text = Money.formatMinorWhole(state.netWorthMinor, state.homeCurrency),
+                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (state.netWorthMinor >= 0) colors.textPrimary else colors.spend,
+                )
+
+                Spacer(Modifier.height(6.dp))
+
+                Text(
+                    text = "Opening Balance + Total Income − Total Expenses",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textTertiary,
+                    textAlign = TextAlign.Center,
+                )
+
+                Spacer(Modifier.height(28.dp))
+
+                Button(
+                    onClick = { showNetWorthSheet = false },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.ctaCream,
+                        contentColor = colors.onCtaCream,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                ) {
+                    Text(text = "Done", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                }
+
+                Spacer(Modifier.height(12.dp))
+            }
         }
     }
 
@@ -255,88 +749,7 @@ fun YourMoneyScreen(
         )
     }
 
-    // Modal Bottom Sheet: Opening Balance (Apple-style, no popups)
-    if (showOpeningSheet) {
-        AmountInputBottomSheet(
-            title = "Opening Balance",
-            subtitle = "Starting capital across your bank accounts & cash",
-            currencySymbol = if (state.homeCurrency.equals("INR", ignoreCase = true)) "₹" else state.homeCurrency,
-            currencyCode = state.homeCurrency,
-            value = openingInput,
-            onValueChange = { openingInput = it },
-            quickPresets = listOf(0L, 25000L, 50000L, 100000L),
-            onSave = {
-                val minor = Money.parseToMinor(openingInput, state.homeCurrency) ?: 0L
-                viewModel.setOpeningBalance(minor)
-                showOpeningSheet = false
-            },
-            onDismiss = { showOpeningSheet = false },
-        )
-    }
-
-    // Modal Bottom Sheet: Currency
-    if (showCurrencySheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showCurrencySheet = false },
-            containerColor = colors.surface,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-                    .navigationBarsPadding(),
-            ) {
-                Text(
-                    text = "Select Home Currency",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textPrimary,
-                    modifier = Modifier.padding(bottom = 16.dp),
-                )
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(POPULAR_CURRENCIES) { (code, name) ->
-                        val selected = state.homeCurrency.equals(code, ignoreCase = true)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) colors.surfaceHigh else Color.Transparent)
-                                .clickable {
-                                    viewModel.setHomeCurrency(code)
-                                    showCurrencySheet = false
-                                }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column {
-                                Text(
-                                    text = code,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.textPrimary,
-                                )
-                                Text(
-                                    text = name,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.textTertiary,
-                                )
-                            }
-                            if (selected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = "Selected",
-                                    tint = colors.income,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Modal Bottom Sheet: Categories
+    // Modal Bottom Sheet: Categories (Existing)
     if (showCategorySheet) {
         ModalBottomSheet(
             onDismissRequest = { showCategorySheet = false },
@@ -520,7 +933,6 @@ private fun AmountInputBottomSheet(
 
             Spacer(Modifier.height(32.dp))
 
-            // Primary Apple-style 52dp CTA Button
             Button(
                 onClick = onSave,
                 shape = RoundedCornerShape(16.dp),

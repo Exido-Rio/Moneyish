@@ -1,24 +1,59 @@
 package com.aditya.moneyish
 
+import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
+import com.aditya.moneyish.core.data.SettingsRepository
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.design.splash.BrandSplash
 import com.aditya.moneyish.core.design.splash.BrandSplashState
@@ -27,9 +62,12 @@ import com.aditya.moneyish.core.design.splash.SplashTiming
 import com.aditya.moneyish.core.navigation.MoneyishNavHost
 import com.aditya.moneyish.core.widget.WidgetUpdater
 import com.aditya.moneyish.feature.home.HomeViewModel
+import org.koin.android.ext.android.inject
 import org.koin.androidx.compose.koinViewModel
 
 class MainActivity : ComponentActivity() {
+
+    private val settingsRepository: SettingsRepository by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 1. System splash screen install before super.onCreate()
@@ -43,10 +81,116 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MoneyishTheme {
-                val isColdStart = remember { !BrandSplashState.hasShownSplash }
-                var showSplash by remember { mutableStateOf(isColdStart) }
+                val context = LocalContext.current
+                val securityPrefs = remember { context.getSharedPreferences("moneyish_security", Context.MODE_PRIVATE) }
+                val initialAppLock = remember { securityPrefs.getBoolean("app_lock_enabled", false) }
+                val initialTimeoutSeconds = remember { securityPrefs.getInt("app_lock_timeout_seconds", 0) }
 
-                // Collect Home data readiness from Room in parallel with the splash animation
+                // App Lock State: Synchronous initialValue from SharedPreferences, Flow synced with Room
+                val appLockEnabled by settingsRepository.observeAppLockEnabled()
+                    .collectAsStateWithLifecycle(initialValue = initialAppLock)
+                val appLockTimeoutSeconds by settingsRepository.observeAppLockTimeoutSeconds()
+                    .collectAsStateWithLifecycle(initialValue = initialTimeoutSeconds)
+
+                val lastBgTimestamp = remember { securityPrefs.getLong("last_background_timestamp", 0L) }
+                val shouldLockInitially = remember {
+                    if (!initialAppLock) false
+                    else if (initialTimeoutSeconds == 0 || lastBgTimestamp == 0L) true
+                    else (System.currentTimeMillis() - lastBgTimestamp) >= (initialTimeoutSeconds * 1000L)
+                }
+
+                var isSessionUnlocked by remember { mutableStateOf(!shouldLockInitially) }
+                var isAuthenticating by remember { mutableStateOf(false) }
+
+                // Keep securityPrefs in sync with Room Flow updates
+                LaunchedEffect(appLockEnabled) {
+                    securityPrefs.edit().putBoolean("app_lock_enabled", appLockEnabled).apply()
+                    if (!appLockEnabled) {
+                        isSessionUnlocked = true
+                    }
+                }
+
+                LaunchedEffect(appLockTimeoutSeconds) {
+                    securityPrefs.edit().putInt("app_lock_timeout_seconds", appLockTimeoutSeconds).apply()
+                }
+
+                // If app lock is enabled, splash is skipped so security gate is front and center
+                val isColdStart = remember { !BrandSplashState.hasShownSplash }
+                var showSplash by remember { mutableStateOf(isColdStart && !initialAppLock) }
+
+                val keyguardManager = remember {
+                    context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                }
+
+                val authLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartActivityForResult(),
+                ) { result ->
+                    isAuthenticating = false
+                    if (result.resultCode == Activity.RESULT_OK) {
+                        isSessionUnlocked = true
+                        securityPrefs.edit().putLong("last_background_timestamp", 0L).apply()
+                    }
+                }
+
+                val launchUnlock: () -> Unit = {
+                    if (keyguardManager?.isDeviceSecure == true) {
+                        val intent = keyguardManager.createConfirmDeviceCredentialIntent(
+                            "Unlock Moneyish",
+                            "Confirm your fingerprint, face, or device PIN to continue",
+                        )
+                        if (intent != null) {
+                            isAuthenticating = true
+                            authLauncher.launch(intent)
+                        } else {
+                            isSessionUnlocked = true
+                        }
+                    } else {
+                        isSessionUnlocked = true
+                    }
+                }
+
+                // Launch unlock prompt immediately when app lock is active and session is locked
+                LaunchedEffect(appLockEnabled, isSessionUnlocked) {
+                    if (appLockEnabled && !isSessionUnlocked && !isAuthenticating) {
+                        launchUnlock()
+                    }
+                }
+
+                // Re-lock the session based on configured timeout when backgrounded
+                val lifecycleOwner = LocalLifecycleOwner.current
+                DisposableEffect(lifecycleOwner, appLockEnabled, appLockTimeoutSeconds) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (appLockEnabled && !isAuthenticating) {
+                            when (event) {
+                                Lifecycle.Event.ON_STOP -> {
+                                    val now = System.currentTimeMillis()
+                                    securityPrefs.edit().putLong("last_background_timestamp", now).apply()
+                                    if (appLockTimeoutSeconds == 0) {
+                                        isSessionUnlocked = false
+                                    }
+                                }
+                                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> {
+                                    if (appLockTimeoutSeconds > 0 && isSessionUnlocked) {
+                                        val lastBg = securityPrefs.getLong("last_background_timestamp", 0L)
+                                        if (lastBg > 0L) {
+                                            val elapsed = System.currentTimeMillis() - lastBg
+                                            if (elapsed >= appLockTimeoutSeconds * 1000L) {
+                                                isSessionUnlocked = false
+                                            }
+                                        }
+                                    }
+                                }
+                                else -> Unit
+                            }
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose {
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                    }
+                }
+
+                // Collect Home data readiness from Room in parallel
                 val homeViewModel: HomeViewModel = koinViewModel()
                 val isDataReady by homeViewModel.isDataReady.collectAsStateWithLifecycle()
 
@@ -55,16 +199,16 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(SplashColors.Background),
                 ) {
-                // Main navigation host initializes underneath so Home data and UI are warm
-                val initialPage = intent?.getIntExtra("target_page", 2) ?: 2
-                MoneyishNavHost(
-                    navController = rememberNavController(),
-                    initialPage = if (initialPage in 0..4) initialPage else 2,
-                )
+                    // Main navigation host initializes underneath so Home data and UI are warm
+                    val initialPage = intent?.getIntExtra("target_page", 2) ?: 2
+                    MoneyishNavHost(
+                        navController = rememberNavController(),
+                        initialPage = if (initialPage in 0..4) initialPage else 2,
+                    )
 
-                    // In-app animated logo splash overlay (cold start only)
+                    // In-app animated logo splash overlay (cold start only, when app lock is off)
                     AnimatedVisibility(
-                        visible = showSplash,
+                        visible = showSplash && !appLockEnabled,
                         enter = EnterTransition.None,
                         exit = fadeOut(animationSpec = tween(SplashTiming.CROSSFADE_DURATION_MS)),
                     ) {
@@ -76,6 +220,16 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
+
+                    // App Lock Security Gate Overlay:
+                    // Instant opaque display (no fadeIn transparency window), smooth fadeOut upon unlock
+                    AnimatedVisibility(
+                        visible = appLockEnabled && !isSessionUnlocked,
+                        enter = EnterTransition.None,
+                        exit = fadeOut(animationSpec = tween(200)),
+                    ) {
+                        AppLockGateScreen(onUnlock = launchUnlock)
+                    }
                 }
             }
         }
@@ -84,5 +238,78 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         WidgetUpdater.updateAll(this)
+    }
+}
+
+@Composable
+private fun AppLockGateScreen(
+    onUnlock: () -> Unit,
+) {
+    val colors = MoneyishTheme.colors
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SplashColors.Background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(80.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(colors.income.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = colors.income,
+                    modifier = Modifier.size(42.dp),
+                )
+            }
+
+            Spacer(Modifier.height(24.dp))
+
+            Text(
+                text = "Moneyish is Locked",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.textPrimary,
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                text = "Protected by device biometric & PIN encryption.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(36.dp))
+
+            Button(
+                onClick = onUnlock,
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.ctaCream,
+                    contentColor = colors.onCtaCream,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) {
+                Text(
+                    text = "Unlock",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                )
+            }
+        }
     }
 }

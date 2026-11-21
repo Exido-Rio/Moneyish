@@ -31,6 +31,7 @@ fun SplitBentoCard(
     amountText: String,
     captionText: String,
     modifier: Modifier = Modifier,
+    tagColor: Color = dotColor,
     onClick: (() -> Unit)? = null,
 ) {
     val colors = MoneyishTheme.colors
@@ -61,7 +62,7 @@ fun SplitBentoCard(
                 Text(
                     text = tag,
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.textSecondary,
+                    color = tagColor,
                     fontWeight = FontWeight.SemiBold,
                 )
             }

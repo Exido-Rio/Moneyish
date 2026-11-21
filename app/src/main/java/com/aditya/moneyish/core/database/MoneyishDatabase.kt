@@ -87,7 +87,7 @@ abstract class MoneyishDatabase : RoomDatabase() {
                         " (5,'Shopping','EXPENSE',0,'bag')," +
                         " (6,'Housing','EXPENSE',0,'home')," +
                         " (7,'Financial','EXPENSE',0,'money')," +
-                        " (8,'Miscellaneous','EXPENSE',0,'drink')," +
+                        " (8,'Miscellaneous','EXPENSE',0,'dots')," +
                         " (100,'Income','INCOME',0,'money')",
                 )
             }
@@ -153,7 +153,7 @@ object CategorySeed {
         CategoryEntity(id = 5, name = "Shopping", type = "EXPENSE", isUserCreated = false, icon = "bag"),
         CategoryEntity(id = 6, name = "Housing", type = "EXPENSE", isUserCreated = false, icon = "home"),
         CategoryEntity(id = 7, name = "Financial", type = "EXPENSE", isUserCreated = false, icon = "money"),
-        CategoryEntity(id = 8, name = "Miscellaneous", type = "EXPENSE", isUserCreated = false, icon = "drink"),
+        CategoryEntity(id = 8, name = "Miscellaneous", type = "EXPENSE", isUserCreated = false, icon = "dots"),
         CategoryEntity(id = 100, name = "Income", type = "INCOME", isUserCreated = false, icon = "money"),
     )
 
