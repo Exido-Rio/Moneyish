@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.design.components.FloatingNavDock
 import com.aditya.moneyish.core.design.components.NAV_PAGE_CALENDAR
@@ -129,10 +130,12 @@ fun HomePager(
         }
     }
 
+    val isGlass = LocalLiquidGlassEnabled.current
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(if (isGlass) Color.Transparent else colors.background),
     ) {
         HorizontalPager(
             state = pagerState,
@@ -182,6 +185,7 @@ fun HomePager(
         }
 
         // Subtle vertical dark gradient fade behind the floating navigation bar
+        val scrimBg = if (isGlass) Color.Transparent else colors.background
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -191,10 +195,10 @@ fun HomePager(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             0.0f to Color.Transparent,
-                            0.30f to colors.background.copy(alpha = 0.35f),
-                            0.60f to colors.background.copy(alpha = 0.80f),
-                            0.85f to colors.background.copy(alpha = 0.96f),
-                            1.0f to colors.background,
+                            0.30f to scrimBg.copy(alpha = 0.35f),
+                            0.60f to scrimBg.copy(alpha = 0.80f),
+                            0.85f to scrimBg.copy(alpha = 0.96f),
+                            1.0f to scrimBg,
                         ),
                     ),
                 ),
