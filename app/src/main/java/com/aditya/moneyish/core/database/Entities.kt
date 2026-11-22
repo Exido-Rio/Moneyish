@@ -68,6 +68,7 @@ data class RecurringBillEntity(
     val accountName: String = "Bank",
     val lastPaidMonthKey: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    val lastPaidTimestamp: Long? = null,
 )
 
 /** Tiny key-value settings (home currency, opening balance, …). */

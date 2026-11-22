@@ -221,8 +221,8 @@ class RecurringBillRepository(
         if (current.lastPaidMonthKey == monthKey) {
             return -1L
         }
-        dao.markPaidForMonth(bill.id, monthKey)
         val now = System.currentTimeMillis()
+        dao.markPaidForMonth(bill.id, monthKey, now)
         return transactionRepository.save(
             TransactionEntity(
                 id = 0,
@@ -240,7 +240,7 @@ class RecurringBillRepository(
     }
 
     suspend fun unmarkPaid(billId: Long, previousMonthKey: String?, transactionId: Long) {
-        dao.markPaidForMonth(billId, previousMonthKey)
+        dao.markPaidForMonth(billId, previousMonthKey, null)
         transactionRepository.delete(transactionId)
     }
 

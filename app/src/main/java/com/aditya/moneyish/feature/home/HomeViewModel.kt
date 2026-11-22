@@ -15,13 +15,20 @@ import com.aditya.moneyish.core.export.BackupCodec
 import com.aditya.moneyish.core.export.BackupManager
 import com.aditya.moneyish.core.money.Periods
 import com.aditya.moneyish.core.money.TransactionType
+import com.aditya.moneyish.core.money.SafeToSpendCalculation
+import com.aditya.moneyish.core.money.SafeToSpendCalculator
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.time.Duration
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.YearMonth
 
 data class CategorySpendingSummary(
@@ -49,6 +56,8 @@ data class HomeUiState(
     val upcomingBill: RecurringBillEntity? = null,
     val upcomingBillDaysLeft: Int = 0,
     val unpaidBillsThisMonthMinor: Long = 0L,
+    val safeToSpendCalculation: SafeToSpendCalculation? = null,
+    val allBills: List<RecurringBillEntity> = emptyList(),
 ) {
     /** May go negative; the UI shows negative values in the spend (coral) token. */
     val leftToSpendMinor: Long? get() = budgetMinor?.minus(everydaySpendMinor)
@@ -95,9 +104,26 @@ class HomeViewModel(
 
     private val monthKey = Periods.currentMonthKey()
     private val monthRange = Periods.monthRangeMillis(monthKey)
-    private val today = LocalDate.now()
-    private val todayStart = Periods.toMillis(today)
-    private val todayEnd = todayStart + 86_399_999L
+    private val _dateTick = MutableStateFlow(LocalDate.now())
+
+    fun refreshDate() {
+        val now = LocalDate.now()
+        if (_dateTick.value != now) {
+            _dateTick.value = now
+        }
+    }
+
+    init {
+        viewModelScope.launch {
+            while (isActive) {
+                val now = LocalDateTime.now()
+                val nextMidnight = LocalDate.now().plusDays(1).atStartOfDay()
+                val delayMillis = Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1000L) + 500L
+                delay(delayMillis)
+                _dateTick.value = LocalDate.now()
+            }
+        }
+    }
 
     val uiState: StateFlow<HomeUiState> = combine(
         transactionRepository.observeRecent(limit = 50),
@@ -107,15 +133,21 @@ class HomeViewModel(
         budgetRepository.observeForMonth(monthKey),
         settingsRepository.observeHomeCurrency(),
         settingsRepository.observeOpeningBalanceMinor(),
-        transactionRepository.observeMonthTotal(TransactionType.EXPENSE, todayStart, todayEnd),
         categoryRepository.observeByType(TransactionType.EXPENSE),
         recurringBillRepository.observeAll(),
         transactionRepository.observeBetweenWithCategory(monthRange.first, monthRange.second),
+        _dateTick,
     ) { values: Array<*> ->
+        val today = values[10] as LocalDate
+        val todayStart = Periods.toMillis(today)
+        val todayEnd = todayStart + 86_399_999L
         val ym = YearMonth.of(today.year, today.month)
-        val bills = values[9] as List<RecurringBillEntity>
+        val daysInMonth = ym.lengthOfMonth()
+        val daysLeftInMonth = daysInMonth - today.dayOfMonth + 1
+
+        val bills = values[8] as List<RecurringBillEntity>
         val unpaid = bills.filter { it.lastPaidMonthKey != monthKey }
-        val unpaidThisMonth = unpaid.filter { it.dueDayOfMonth <= ym.lengthOfMonth() }
+        val unpaidThisMonth = unpaid.filter { it.dueDayOfMonth <= daysInMonth }
         val unpaidBillsThisMonthMinor = unpaidThisMonth.sumOf { it.amountMinor }
         val overdueBills = unpaid.filter { it.dueDayOfMonth < today.dayOfMonth }.sortedBy { it.dueDayOfMonth }
         val upcomingBills = unpaid.filter { it.dueDayOfMonth >= today.dayOfMonth }.sortedBy { it.dueDayOfMonth }
@@ -131,14 +163,28 @@ class HomeViewModel(
             }
             bills.isNotEmpty() -> {
                 val bill = bills.minByOrNull { it.dueDayOfMonth }!!
-                val daysUntilNextMonth = (ym.lengthOfMonth() - today.dayOfMonth) + bill.dueDayOfMonth
+                val daysUntilNextMonth = (daysInMonth - today.dayOfMonth) + bill.dueDayOfMonth
                 bill to daysUntilNextMonth
             }
             else -> null to 0
         }
 
-        val monthTx = values[10] as List<TransactionWithCategory>
+        val monthTx = values[9] as List<TransactionWithCategory>
         val breakdown = com.aditya.moneyish.core.money.SpendBreakdownCalculator.calculate(monthTx)
+        val spentToday = monthTx
+            .filter { it.transaction.type == TransactionType.EXPENSE.name && it.transaction.timestamp in todayStart..todayEnd }
+            .sumOf { it.transaction.amountMinor }
+
+        val budgetEntity = values[4] as MonthlyBudgetEntity?
+        val safeSpendCalc = SafeToSpendCalculator.calculateFromData(
+            everydayBudgetMinor = budgetEntity?.amountMinor,
+            monthTransactions = monthTx,
+            bills = bills,
+            startOfTodayMillis = todayStart,
+            daysLeftIncludingToday = daysLeftInMonth,
+            daysInMonth = daysInMonth,
+            currentMonthKey = monthKey,
+        )
 
         HomeUiState(
             loading = false,
@@ -149,14 +195,16 @@ class HomeViewModel(
             everydaySpendMinor = breakdown.everydaySpend,
             oneOffSpendMinor = breakdown.oneOffSpend,
             balanceMinor = (values[2] as Long) - (values[3] as Long) + (values[6] as Long),
-            budgetMinor = (values[4] as MonthlyBudgetEntity?)?.amountMinor,
+            budgetMinor = budgetEntity?.amountMinor,
             homeCurrency = values[5] as String,
-            spentTodayMinor = values[7] as Long,
-            daysLeftInMonth = ym.lengthOfMonth() - today.dayOfMonth + 1,
-            expenseCategories = values[8] as List<CategoryEntity>,
+            spentTodayMinor = spentToday,
+            daysLeftInMonth = daysLeftInMonth,
+            expenseCategories = values[7] as List<CategoryEntity>,
             upcomingBill = next,
             upcomingBillDaysLeft = daysLeft,
             unpaidBillsThisMonthMinor = unpaidBillsThisMonthMinor,
+            safeToSpendCalculation = safeSpendCalc,
+            allBills = bills,
             monthTransactions = monthTx,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(loading = true))

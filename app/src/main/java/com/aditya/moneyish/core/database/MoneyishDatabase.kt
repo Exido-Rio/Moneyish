@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecurringBillEntity::class,
         PinnedItemEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class MoneyishDatabase : RoomDatabase() {
@@ -141,12 +141,22 @@ abstract class MoneyishDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v6 → v7: recurring_bills gains `lastPaidTimestamp` to record when paid.
+         */
+        private val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `recurring_bills` ADD COLUMN `lastPaidTimestamp` INTEGER")
+            }
+        }
+
         val ALL_MIGRATIONS = arrayOf<androidx.room.migration.Migration>(
             MIGRATION_1_2,
             MIGRATION_2_3,
             MIGRATION_3_4,
             MIGRATION_4_5,
             MIGRATION_5_6,
+            MIGRATION_6_7,
         )
     }
 }

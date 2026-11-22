@@ -207,8 +207,8 @@ interface RecurringBillDao {
     @Query("DELETE FROM recurring_bills WHERE id = :id")
     suspend fun deleteById(id: Long)
 
-    @Query("UPDATE recurring_bills SET lastPaidMonthKey = :monthKey WHERE id = :id")
-    suspend fun markPaidForMonth(id: Long, monthKey: String?)
+    @Query("UPDATE recurring_bills SET lastPaidMonthKey = :monthKey, lastPaidTimestamp = :timestamp WHERE id = :id")
+    suspend fun markPaidForMonth(id: Long, monthKey: String?, timestamp: Long? = null)
 
     @Query("SELECT * FROM recurring_bills")
     suspend fun all(): List<RecurringBillEntity>

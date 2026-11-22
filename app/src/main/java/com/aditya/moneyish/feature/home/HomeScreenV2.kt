@@ -58,6 +58,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aditya.moneyish.core.database.CategoryEntity
 import com.aditya.moneyish.core.database.RecurringBillEntity
@@ -88,6 +90,18 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+private data class SafeSpendCardUi(
+    val heroText: String,
+    val heroColor: Color,
+    val dotColor: Color,
+    val showProgressBar: Boolean,
+    val spentFraction: Float,
+    val barColor: Color,
+    val progressLabel: String?,
+    val supportingText: String,
+    val contentDescription: String,
+)
+
 /**
  * HomeScreenV2: Minimal, Apple-style premium dashboard.
  * - Single hero number with 240° segmented tachometer gauge.
@@ -110,6 +124,10 @@ fun HomeScreenV2(
     val colors = MoneyishTheme.colors
     val viewModel: HomeViewModel = org.koin.androidx.compose.koinViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshDate()
+    }
 
     var showAddSheet by remember { mutableStateOf(false) }
     var editId by remember { mutableStateOf<Long?>(null) }
@@ -267,43 +285,97 @@ fun HomeScreenV2Content(
 
     val overAmount = if (isOverBudget && left != null) -left else 0L
 
-    val safeSpend = remember(left, state.unpaidBillsThisMonthMinor, state.daysLeftInMonth) {
-        SafeToSpendCalculator.calculateSafeToSpendPerDay(
-            everydayBudgetLeft = left,
-            unpaidBillsDueThisMonth = state.unpaidBillsThisMonthMinor,
-            daysLeftIncludingToday = state.daysLeftInMonth,
-        )
-    }
+    val calc = state.safeToSpendCalculation
+    val daysUnit = if (state.daysLeftInMonth == 1) "day" else "days"
+    val daysLeftText = "${state.daysLeftInMonth} $daysUnit left"
+    val currency = state.homeCurrency
 
-    val safeTodayText = if (budget == null) {
-        "—"
-    } else {
-        Money.formatMinorWhole(safeSpend.safeToSpendPerDayMinor, state.homeCurrency)
-    }
-
-    val supportingText = when {
-        budget == null -> "Set a monthly budget to unlock daily pace"
-        safeSpend.billsCoverRemainder -> {
-            val billsText = Money.formatMinorWhole(state.unpaidBillsThisMonthMinor, state.homeCurrency)
-            "Bills due ($billsText) cover what's left this month"
+    val safeSpendUi = when {
+        budget == null || calc == null -> {
+            SafeSpendCardUi(
+                heroText = "—",
+                heroColor = colors.textPrimary,
+                dotColor = colors.income,
+                showProgressBar = false,
+                spentFraction = 0f,
+                barColor = colors.income,
+                progressLabel = null,
+                supportingText = "Set a monthly budget to unlock daily pace",
+                contentDescription = "Safe to spend. Set a monthly budget to unlock daily pace. $daysLeftText.",
+            )
         }
-        isOverBudget || (left ?: 0L) <= 0L -> {
-            "₹0 remaining in everyday budget"
+        calc.displayedAllowanceMinor == 0L -> {
+            val msg = if (calc.billsCoverRemainder) {
+                "Bills due (${Money.formatMinorWhole(calc.reservedBills0Minor, currency)}) cover what's left this month"
+            } else {
+                "Everyday budget used up"
+            }
+            SafeSpendCardUi(
+                heroText = "${Money.formatMinorWhole(0L, currency)} safe today",
+                heroColor = colors.textPrimary,
+                dotColor = colors.travel,
+                showProgressBar = false,
+                spentFraction = 0f,
+                barColor = colors.income,
+                progressLabel = null,
+                supportingText = msg,
+                contentDescription = "${Money.formatMinorWhole(0L, currency)} safe today. $msg. $daysLeftText.",
+            )
+        }
+        calc.isOverToday -> {
+            val billsQuiet = if (calc.reservedBills0Minor > 0L) " · ${Money.formatMinorWhole(calc.reservedBills0Minor, currency)} of bills set aside" else ""
+            val fromTomorrowPart = if (calc.fromTomorrowMinor != null) {
+                "From tomorrow: ${Money.formatMinorWhole(calc.fromTomorrowMinor, currency)}/day"
+            } else ""
+            val supp = if (fromTomorrowPart.isNotEmpty()) {
+                "$fromTomorrowPart$billsQuiet"
+            } else if (billsQuiet.isNotEmpty()) {
+                billsQuiet.removePrefix(" · ")
+            } else ""
+
+            val allowanceStr = Money.formatMinorWhole(calc.displayedAllowanceMinor, currency)
+            val overStr = Money.formatMinorWhole(calc.overTodayMinor, currency)
+            val fromTomorrowA11y = if (calc.fromTomorrowMinor != null) {
+                "From tomorrow ${Money.formatMinorWhole(calc.fromTomorrowMinor, currency)} per day. "
+            } else ""
+
+            SafeSpendCardUi(
+                heroText = "$overStr over today",
+                heroColor = colors.travel, // Calm amber, never red!
+                dotColor = colors.travel,
+                showProgressBar = true,
+                spentFraction = 1f, // Full in amber
+                barColor = colors.travel,
+                progressLabel = null,
+                supportingText = supp,
+                contentDescription = "$overStr over today's $allowanceStr. $fromTomorrowA11y$daysLeftText.",
+            )
         }
         else -> {
-            val daysText = "${state.daysLeftInMonth} ${if (state.daysLeftInMonth == 1) "day" else "days"}"
-            val base = "per day for the next $daysText"
-            if (state.unpaidBillsThisMonthMinor > 0L) {
-                val billsText = Money.formatMinorWhole(state.unpaidBillsThisMonthMinor, state.homeCurrency)
-                "$base · $billsText of bills set aside"
-            } else {
-                base
-            }
+            val leftStr = Money.formatMinorWhole(calc.leftTodayMinor, currency)
+            val allowanceStr = Money.formatMinorWhole(calc.displayedAllowanceMinor, currency)
+            val usedStr = Money.formatMinorWhole(calc.usedTodayMinor, currency)
+            val fraction = if (calc.displayedAllowanceMinor > 0L) {
+                (calc.usedTodayMinor.toFloat() / calc.displayedAllowanceMinor.toFloat()).coerceIn(0f, 1f)
+            } else 0f
+
+            val billsQuiet = if (calc.reservedBills0Minor > 0L) {
+                "${Money.formatMinorWhole(calc.reservedBills0Minor, currency)} of bills set aside"
+            } else ""
+
+            SafeSpendCardUi(
+                heroText = "$leftStr left today",
+                heroColor = colors.textPrimary,
+                dotColor = colors.income,
+                showProgressBar = true,
+                spentFraction = fraction,
+                barColor = colors.income,
+                progressLabel = "$usedStr of $allowanceStr used",
+                supportingText = billsQuiet,
+                contentDescription = "$leftStr left today of $allowanceStr. $daysLeftText.${if (billsQuiet.isNotEmpty()) " $billsQuiet." else ""}",
+            )
         }
     }
-
-    val isSafeSpendLow = budget != null && (safeSpend.safeToSpendPerDayMinor <= 0L || safeSpend.billsCoverRemainder)
-    val showSafeSpendProgress = budget != null && safeSpend.safeToSpendPerDayMinor > 0L
 
     var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
 
@@ -475,20 +547,17 @@ fun HomeScreenV2Content(
             }
 
             // 4. Safe-to-Spend Hero Card
-            val progressLabel = if (safeSpend.safeToSpendPerDayMinor > 0L) {
-                "${Money.formatMinorWhole(state.spentTodayMinor, state.homeCurrency)} of ${Money.formatMinorWhole(safeSpend.safeToSpendPerDayMinor, state.homeCurrency)} used today"
-            } else null
-
             SafeSpendHeroCard(
-                safeTodayText = safeTodayText,
-                supportingText = supportingText,
-                daysLeftText = "${state.daysLeftInMonth} ${if (state.daysLeftInMonth == 1) "day" else "days"} left",
-                spentFraction = if (safeSpend.safeToSpendPerDayMinor > 0L) {
-                    (state.spentTodayMinor.toFloat() / (safeSpend.safeToSpendPerDayMinor + state.spentTodayMinor).toFloat()).coerceIn(0f, 1f)
-                } else 0f,
-                isLow = isSafeSpendLow,
-                showProgressBar = showSafeSpendProgress,
-                progressLabel = progressLabel,
+                heroText = safeSpendUi.heroText,
+                heroColor = safeSpendUi.heroColor,
+                dotColor = safeSpendUi.dotColor,
+                daysLeftText = daysLeftText,
+                spentFraction = safeSpendUi.spentFraction,
+                barColor = safeSpendUi.barColor,
+                showProgressBar = safeSpendUi.showProgressBar,
+                progressLabel = safeSpendUi.progressLabel,
+                supportingText = safeSpendUi.supportingText,
+                contentDescriptionText = safeSpendUi.contentDescription,
                 onClick = onNavigateToActivity,
             )
 
