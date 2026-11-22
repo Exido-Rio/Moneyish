@@ -26,3 +26,4 @@ class FocusListWidgetProvider : AppWidgetProvider() {
         }
     }
 }
+

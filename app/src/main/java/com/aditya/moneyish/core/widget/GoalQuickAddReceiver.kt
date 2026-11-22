@@ -45,3 +45,4 @@ class GoalQuickAddReceiver : BroadcastReceiver(), KoinComponent {
         const val EXTRA_AMOUNT_MINOR = "extra_amount_minor"
     }
 }
+

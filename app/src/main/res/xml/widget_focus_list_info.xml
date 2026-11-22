@@ -8,3 +8,4 @@
     android:initialLayout="@layout/widget_focus_list"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />
+

@@ -220,16 +220,18 @@ object WidgetGraphicsRenderer {
     }
 
     /**
-     * Renders a 58 x 5dp mini progress bar with rounded corners for the Focus list.
+     * Renders a 64 x 6dp mini progress bar with rounded corners for the Focus list.
      */
     fun renderMiniProgressBar(
         context: Context,
         fraction: Float,
         fillColor: Int,
+        widthDp: Float = 64f,
+        heightDp: Float = 6f,
     ): Bitmap {
         val density = context.resources.displayMetrics.density
-        val widthPx = (58f * density).roundToInt()
-        val heightPx = (5f * density).roundToInt()
+        val widthPx = (widthDp * density).roundToInt()
+        val heightPx = (heightDp * density).roundToInt()
         val cornerRadiusPx = heightPx / 2f
 
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
@@ -272,3 +274,4 @@ object WidgetGraphicsRenderer {
         return (color and 0x00FFFFFF) or (alpha shl 24)
     }
 }
+

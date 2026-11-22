@@ -525,11 +525,11 @@ object WidgetUpdater : KoinComponent {
                         if (isSafe) {
                             setTextViewText(R.id.widget_cap_shield_status, "Shield intact")
                             setTextColor(R.id.widget_cap_shield_status, Color.parseColor("#F5A524"))
-                            setInt(R.id.widget_cap_shield_icon, "setColorFilter", Color.parseColor("#F5A524"))
+                            setImageViewResource(R.id.widget_cap_shield_icon, R.drawable.ic_widget_shield_amber)
                         } else {
                             setTextViewText(R.id.widget_cap_shield_status, "Shield broken")
                             setTextColor(R.id.widget_cap_shield_status, Color.parseColor("#FF7A6B"))
-                            setInt(R.id.widget_cap_shield_icon, "setColorFilter", Color.parseColor("#FF7A6B"))
+                            setImageViewResource(R.id.widget_cap_shield_icon, R.drawable.ic_widget_shield_coral)
                         }
                     }
                     appWidgetManager.updateAppWidget(id, views)

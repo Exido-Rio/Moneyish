@@ -26,3 +26,4 @@ class GoalCompactWidgetProvider : AppWidgetProvider() {
         }
     }
 }
+

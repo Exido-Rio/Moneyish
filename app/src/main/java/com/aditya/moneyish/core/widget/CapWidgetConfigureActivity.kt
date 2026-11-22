@@ -143,3 +143,4 @@ class CapWidgetConfigureActivity : ComponentActivity() {
         const val KEY_CAP_PREFIX = "cap_id_"
     }
 }
+

@@ -143,3 +143,4 @@ class GoalWidgetConfigureActivity : ComponentActivity() {
         const val KEY_GOAL_PREFIX = "goal_id_"
     }
 }
+
