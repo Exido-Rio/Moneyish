@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,34 +56,36 @@ fun SettingTopBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MoneyishTheme.colors
     Row(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Surface(
-            shape = CircleShape,
-            color = colors.surface,
-            border = BorderStroke(0.5.dp, colors.surfaceHigh.copy(alpha = 0.5f)),
-            modifier = Modifier.size(40.dp),
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF1C1A24))
+                .border(1.dp, Color(0xFF2A2735), CircleShape)
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
+            )
         }
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = colors.textPrimary,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            fontSize = 24.sp,
         )
     }
 }
@@ -92,12 +95,14 @@ fun SettingSectionHeader(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MoneyishTheme.colors
     Text(
         text = text.uppercase(),
         style = MaterialTheme.typography.labelSmall,
-        color = colors.textTertiary,
-        modifier = modifier.padding(start = 16.dp, bottom = 6.dp),
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.2.sp,
+        fontSize = 11.sp,
+        color = Color(0xFF7E7C8B),
+        modifier = modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
     )
 }
 
@@ -106,12 +111,11 @@ fun SettingSectionCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = MoneyishTheme.colors
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = colors.surface,
-        border = BorderStroke(0.5.dp, colors.surfaceHigh.copy(alpha = 0.6f)),
+        shape = RoundedCornerShape(24.dp),
+        color = Color(0xFF15141B),
+        border = BorderStroke(1.dp, Color(0xFF24222E)),
     ) {
         Column(
             modifier = Modifier
@@ -130,6 +134,7 @@ fun SettingRow(
     iconBgColor: Color = Color(0xFF2A2834),
     iconTint: Color = Color.White,
     trailingText: String? = null,
+    trailingTextColor: Color? = null,
     showChevron: Boolean = true,
     isDestructive: Boolean = false,
     onClick: (() -> Unit)? = null,
@@ -144,15 +149,15 @@ fun SettingRow(
         modifier = modifier
             .fillMaxWidth()
             .then(clickableModifier)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (icon != null) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(iconBgColor),
                 contentAlignment = Alignment.Center,
             ) {
@@ -160,7 +165,7 @@ fun SettingRow(
                     imageVector = icon,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(19.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -169,33 +174,43 @@ fun SettingRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (isDestructive) colors.spend else colors.textPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.5.sp,
+                color = if (isDestructive) colors.spend else Color.White,
             )
             if (subtitle != null) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.textTertiary,
+                    fontSize = 12.5.sp,
+                    color = Color(0xFF7E7C8B),
                 )
             }
         }
 
-        if (trailingText != null) {
-            Text(
-                text = trailingText,
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.textSecondary,
-            )
-        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (trailingText != null) {
+                Text(
+                    text = trailingText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    color = trailingTextColor ?: Color(0xFFD1CEE0),
+                )
+            }
 
-        if (showChevron && onClick != null) {
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = colors.textTertiary.copy(alpha = 0.7f),
-                modifier = Modifier.size(18.dp),
-            )
+            if (showChevron && onClick != null) {
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = Color(0xFF7E7C8B),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -307,15 +322,15 @@ fun SettingSwitchRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (icon != null) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(iconBgColor),
                 contentAlignment = Alignment.Center,
             ) {
@@ -323,7 +338,7 @@ fun SettingSwitchRow(
                     imageVector = icon,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(19.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -332,14 +347,17 @@ fun SettingSwitchRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = colors.textPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.5.sp,
+                color = Color.White,
             )
             if (subtitle != null) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.textTertiary,
+                    fontSize = 12.5.sp,
+                    color = Color(0xFF7E7C8B),
                 )
             }
         }
@@ -348,10 +366,10 @@ fun SettingSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = colors.onCtaCream,
-                checkedTrackColor = colors.income,
-                uncheckedThumbColor = colors.textTertiary,
-                uncheckedTrackColor = colors.surfaceHigh,
+                checkedThumbColor = Color.White,
+                checkedTrackColor = Color(0xFF10B981),
+                uncheckedThumbColor = Color(0xFFE2E0EB),
+                uncheckedTrackColor = Color(0xFF383545),
                 uncheckedBorderColor = Color.Transparent,
             ),
         )
@@ -361,13 +379,12 @@ fun SettingSwitchRow(
 @Composable
 fun SettingDivider(
     modifier: Modifier = Modifier,
-    startIndent: Dp = 16.dp,
+    startIndent: Dp = 68.dp,
 ) {
-    val colors = MoneyishTheme.colors
     HorizontalDivider(
         modifier = modifier.padding(start = startIndent, end = 16.dp),
-        thickness = 0.5.dp,
-        color = colors.surfaceHigh.copy(alpha = 0.5f),
+        thickness = 0.8.dp,
+        color = Color(0xFF22202C),
     )
 }
 

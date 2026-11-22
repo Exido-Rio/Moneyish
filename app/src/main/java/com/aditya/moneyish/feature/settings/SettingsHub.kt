@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -66,6 +68,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -216,7 +220,7 @@ fun SettingsHubScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(Color(0xFF0C0B10)),
     ) {
         SettingTopBar(title = "Settings", onBack = onBack)
 
@@ -228,117 +232,253 @@ fun SettingsHubScreen(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 1. "Vault status" Card
+            // 1. "Security / Vault Status" Bento Card (Matching screenshot)
+            val encryptionActive = true
+            val appLockActive = state.appLockEnabled
+            val backupActive = state.lastBackupTimestamp != null
+            val attentionCount = (if (!appLockActive) 1 else 0) + (if (!backupActive) 1 else 0)
+
+            val statusTitle = when (attentionCount) {
+                0 -> "Vault secure"
+                1 -> "1 thing needs attention"
+                else -> "$attentionCount things need attention"
+            }
+            val statusColor = if (attentionCount == 0) Color(0xFF10B981) else Color(0xFFF59E0B)
+
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = colors.surface,
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFF15141B),
+                border = BorderStroke(1.dp, Color(0xFF24222E)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics {
-                        contentDescription = "Vault status: $vaultStatusTitle. Encrypted on this phone, no trackers, no internet."
+                        contentDescription = "Vault status: $statusTitle. Encrypted on this phone, no trackers, no internet."
                     },
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                        .padding(20.dp),
                 ) {
-                    // Header Row: Shield + Title + Subtitle (no separate OFFLINE pill)
+                    // Header: Title & Subtitle
+                    Text(
+                        text = statusTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        fontSize = 19.sp,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = "Encrypted on this phone · No trackers · No internet",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF7E7C8B),
+                        fontSize = 12.5.sp,
+                    )
+
+                    Spacer(Modifier.height(18.dp))
+
+                    // Content: Left segmented donut ring + Right 3 status bullet rows
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        // Left Donut Ring (72dp) with lock icon
                         Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(vaultStatusColor.copy(alpha = 0.15f)),
+                            modifier = Modifier.size(72.dp),
                             contentAlignment = Alignment.Center,
                         ) {
+                            val mintColor = Color(0xFF10B981)
+                            val amberColor = Color(0xFFF59E0B)
+
+                            val seg1Color = mintColor // Encryption always active
+                            val seg2Color = if (appLockActive) mintColor else amberColor
+                            val seg3Color = if (backupActive) mintColor else amberColor
+
+                            Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+                                val strokeWidth = 6.5.dp.toPx()
+                                val arcLength = 100f
+
+                                // Segment 1: Encryption (top-right arc, around -30°)
+                                drawArc(
+                                    color = seg1Color,
+                                    startAngle = -30f,
+                                    sweepAngle = arcLength,
+                                    useCenter = false,
+                                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                                )
+                                // Segment 2: App lock (bottom-right/bottom arc, around 90°)
+                                drawArc(
+                                    color = seg2Color,
+                                    startAngle = 90f,
+                                    sweepAngle = arcLength,
+                                    useCenter = false,
+                                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                                )
+                                // Segment 3: Backup (bottom-left/top-left arc, around 210°)
+                                drawArc(
+                                    color = seg3Color,
+                                    startAngle = 210f,
+                                    sweepAngle = arcLength,
+                                    useCenter = false,
+                                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                                )
+                            }
+
                             Icon(
-                                imageVector = Icons.Rounded.Shield,
+                                imageVector = Icons.Rounded.Lock,
                                 contentDescription = null,
-                                tint = vaultStatusColor,
+                                tint = statusColor,
                                 modifier = Modifier.size(22.dp),
                             )
                         }
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = vaultStatusTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.textPrimary,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "Encrypted on this phone · No trackers · No internet",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textTertiary,
-                            )
-                        }
-                    }
+                        Spacer(Modifier.width(20.dp))
 
-                    SettingDivider()
-
-                    // Check Rows inside the status card (Strictly Green for Good, Amber for Needs Attention)
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // a) Encryption: always active & secure (Green check)
-                        VaultCheckRow(
-                            title = "Database encryption",
-                            statusText = "Active",
-                            isWarning = false,
-                            icon = Icons.Rounded.CheckCircle,
-                            iconTint = colors.income,
-                            onClick = null,
-                            accessibilityLabel = "Database encryption active. Encrypted with SQLCipher.",
-                        )
-
-                        // b) App lock: done if enabled (Green check), otherwise warning (Amber) that jumps directly to toggle below
-                        val appLockStatus = if (state.appLockEnabled) "Protected · $timeoutShortLabel" else "Needs setup"
-                        VaultCheckRow(
-                            title = "App lock",
-                            statusText = appLockStatus,
-                            isWarning = !state.appLockEnabled,
-                            icon = if (state.appLockEnabled) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
-                            iconTint = if (state.appLockEnabled) colors.income else Color(0xFFF59E0B),
-                            onClick = {
-                                coroutineScope.launch {
-                                    highlightAppLock = true
-                                    appLockRequester.bringIntoView()
-                                    delay(2000)
-                                    highlightAppLock = false
+                        // Right 3 bullet rows
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            // Row 1: Encryption
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF10B981)),
+                                    )
+                                    Text(
+                                        text = "Encryption",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.White,
+                                        fontSize = 14.5.sp,
+                                    )
                                 }
-                            },
-                            accessibilityLabel = if (state.appLockEnabled) {
-                                "App lock protected, auto-lock timeout $timeoutLabel. Tap to view toggle below."
-                            } else {
-                                "App lock needs setup. Tap to jump to App lock toggle below."
-                            },
-                        )
+                                Text(
+                                    text = "Active",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF10B981),
+                                    fontSize = 13.5.sp,
+                                )
+                            }
 
-                        // c) Backup: done if backed up (Green check), otherwise warning (Amber) showing "Never backed up"
-                        val hasBackup = state.lastBackupTimestamp != null
-                        VaultCheckRow(
-                            title = "Data backup",
-                            statusText = if (hasBackup) "Last backup: $backupDateStr" else "Never backed up",
-                            isWarning = !hasBackup,
-                            icon = if (hasBackup) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
-                            iconTint = if (hasBackup) colors.income else Color(0xFFF59E0B),
-                            onClick = { showBackupSheet = true },
-                            accessibilityLabel = if (hasBackup) {
-                                "Data backup: Last backup $backupDateStr. Tap to export or restore backup."
-                            } else {
-                                "Data backup: Never backed up. Tap to export backup."
-                            },
-                        )
+                            // Row 2: App lock
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        coroutineScope.launch {
+                                            highlightAppLock = true
+                                            appLockRequester.bringIntoView()
+                                            delay(2000)
+                                            highlightAppLock = false
+                                        }
+                                    },
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(if (appLockActive) Color(0xFF10B981) else Color(0xFFF59E0B)),
+                                    )
+                                    Text(
+                                        text = "App lock",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.White,
+                                        fontSize = 14.5.sp,
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = if (appLockActive) "Protected" else "Needs setup",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (appLockActive) Color(0xFF10B981) else Color(0xFFF59E0B),
+                                        fontSize = 13.5.sp,
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = if (appLockActive) Color(0xFF10B981) else Color(0xFFF59E0B),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+
+                            // Row 3: Backup
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { showBackupSheet = true },
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(if (backupActive) Color(0xFF10B981) else Color(0xFFF59E0B)),
+                                    )
+                                    Text(
+                                        text = "Backup",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.White,
+                                        fontSize = 14.5.sp,
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = if (backupActive) backupDateStr ?: "Active" else "Never backed up",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (backupActive) Color.White else Color(0xFFF59E0B),
+                                        fontSize = 13.5.sp,
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = if (backupActive) Color(0xFF7E7C8B) else Color(0xFFF59E0B),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            // 2. Group: PREFERENCES (Top group, includes "How it looks")
+            // 2. Group: PREFERENCES (Matching screenshot)
             Column {
                 SettingSectionHeader("Preferences")
                 SettingSectionCard {
@@ -350,63 +490,57 @@ fun SettingsHubScreen(
                         title = "Your money",
                         subtitle = "Budget, accounts, categories & net worth",
                         icon = Icons.Rounded.AccountBalanceWallet,
-                        iconBgColor = Color(0xFF10B981).copy(alpha = 0.20f),
-                        iconTint = Color(0xFF6EE7B7),
+                        iconBgColor = Color(0xFF132E27),
+                        iconTint = Color(0xFF10B981),
                         trailingText = budgetText,
+                        trailingTextColor = Color.White,
                         onClick = { onNavigate(Routes.SETTINGS_YOUR_MONEY) },
                     )
-                    SettingDivider(startIndent = 66.dp)
+                    SettingDivider()
 
                     // Item 2: Auto-capture payments
-                    val autoCaptureCount = state.capturedPackages.size
-                    val autoCaptureSubtitle = if (state.autoCaptureEnabled) {
-                        if (autoCaptureCount > 0) {
-                            "Listening to ${pluralize(autoCaptureCount, "bank app", "bank apps")}"
-                        } else {
-                            "Listening to payment notifications"
-                        }
-                    } else {
-                        "Auto-detect payment notifications"
-                    }
                     SettingRow(
                         title = "Auto-capture payments",
-                        subtitle = autoCaptureSubtitle,
+                        subtitle = "Auto-detect payment notifications",
                         icon = Icons.Rounded.Contactless,
-                        iconBgColor = Color(0xFFF97316).copy(alpha = 0.20f),
-                        iconTint = Color(0xFFFDBA74),
+                        iconBgColor = Color(0xFF2E2214),
+                        iconTint = Color(0xFFF59E0B),
                         trailingText = if (state.autoCaptureEnabled) "Active" else "Off",
+                        trailingTextColor = if (state.autoCaptureEnabled) Color(0xFF10B981) else Color(0xFF7E7C8B),
                         onClick = { onNavigate(Routes.SETTINGS_LOGGING) },
                     )
-                    SettingDivider(startIndent = 66.dp)
+                    SettingDivider()
 
-                    // Item 3: Reminders & widgets (Plural helper applied)
+                    // Item 3: Reminders & widgets
                     val billCount = state.recurringBills.size
                     val remindersSubtitle = "${pluralize(state.billReminderDaysAhead, "day", "days")} ahead • ${pluralize(billCount, "bill", "bills")} tracked"
                     SettingRow(
                         title = "Reminders & widgets",
                         subtitle = remindersSubtitle,
                         icon = Icons.Rounded.Notifications,
-                        iconBgColor = Color(0xFFF43F5E).copy(alpha = 0.20f),
-                        iconTint = Color(0xFFFDA4AF),
+                        iconBgColor = Color(0xFF2E1818),
+                        iconTint = Color(0xFFF87171),
                         trailingText = if (state.remindersEnabled) "On" else "Off",
+                        trailingTextColor = if (state.remindersEnabled) Color(0xFF10B981) else Color(0xFF7E7C8B),
                         onClick = { onNavigate(Routes.SETTINGS_REMINDERS) },
                     )
-                    SettingDivider(startIndent = 66.dp)
+                    SettingDivider()
 
-                    // Item 4: How it looks (Reordered into Preferences group)
+                    // Item 4: How it looks
                     SettingRow(
                         title = "How it looks",
                         subtitle = "Pure dark theme, currency & ring display",
                         icon = Icons.Rounded.Palette,
-                        iconBgColor = Color(0xFF06B6D4).copy(alpha = 0.20f),
-                        iconTint = Color(0xFF67E8F9),
+                        iconBgColor = Color(0xFF10282C),
+                        iconTint = Color(0xFF2DD4BF),
                         trailingText = state.homeCurrency,
+                        trailingTextColor = Color.White,
                         onClick = { onNavigate(Routes.SETTINGS_APPEARANCE) },
                     )
                 }
             }
 
-            // 3. Group: SYSTEM & DATA SAFETY
+            // 3. Group: SYSTEM & DATA SAFETY (Matching screenshot)
             Column {
                 SettingSectionHeader("System & Data Safety")
                 SettingSectionCard {
@@ -428,7 +562,7 @@ fun SettingsHubScreen(
                         Column {
                             SettingSwitchRow(
                                 title = "App lock",
-                                subtitle = if (state.appLockEnabled) "Protected by biometric & device PIN" else "Biometric & device PIN encryption",
+                                subtitle = "Biometric & device PIN encryption",
                                 checked = state.appLockEnabled,
                                 onCheckedChange = { enable ->
                                     if (enable) {
@@ -448,12 +582,12 @@ fun SettingsHubScreen(
                                     }
                                 },
                                 icon = Icons.Rounded.Lock,
-                                iconBgColor = Color(0xFF8B5CF6).copy(alpha = 0.20f),
-                                iconTint = Color(0xFFC4B5FD),
+                                iconBgColor = Color(0xFF221B32),
+                                iconTint = Color(0xFFA78BFA),
                             )
 
                             if (state.appLockEnabled) {
-                                SettingDivider(startIndent = 66.dp)
+                                SettingDivider()
                                 SettingRow(
                                     title = "Require lock",
                                     subtitle = "When to ask for authentication",
@@ -466,42 +600,39 @@ fun SettingsHubScreen(
                             }
                         }
                     }
-                    SettingDivider(startIndent = 66.dp)
+                    SettingDivider()
 
-                    // Item 6: Data backup (Shows actual backup date or null if not yet backed up)
-                    val txCount = state.totalTransactions
-                    val backupSubtitle = "${pluralize(txCount, "transaction", "transactions")} saved on this phone"
-                    val backupTrailing = if (state.lastBackupTimestamp != null) backupDateStr else null
+                    // Item 6: Data backup
                     SettingRow(
                         title = "Data backup",
-                        subtitle = backupSubtitle,
+                        subtitle = null,
                         icon = Icons.Rounded.Upload,
-                        iconBgColor = Color(0xFF38BDF8).copy(alpha = 0.20f),
-                        iconTint = Color(0xFF7DD3FC),
-                        trailingText = backupTrailing,
+                        iconBgColor = Color(0xFF122432),
+                        iconTint = Color(0xFF38BDF8),
+                        trailingText = null,
                         onClick = { showBackupSheet = true },
                     )
-                    SettingDivider(startIndent = 66.dp)
+                    SettingDivider()
 
-                    // Item 7: Privacy & storage (Opens Privacy architecture & stats details)
+                    // Item 7: Data privacy & storage
                     SettingRow(
-                        title = "Privacy & storage",
-                        subtitle = "Local-only database encryption & Keystore",
+                        title = "Data privacy & storage",
+                        subtitle = null,
                         icon = Icons.Rounded.Shield,
-                        iconBgColor = Color(0xFF14B8A6).copy(alpha = 0.20f),
-                        iconTint = Color(0xFF5EEAD4),
-                        trailingText = "Details",
+                        iconBgColor = Color(0xFF132B25),
+                        iconTint = Color(0xFF14B8A6),
+                        trailingText = null,
                         onClick = { onNavigate(Routes.SETTINGS_PRIVACY) },
                     )
-                    SettingDivider(startIndent = 66.dp)
+                    SettingDivider()
 
                     // Item 8: Delete all data button
                     SettingRow(
                         title = "Delete all data",
                         subtitle = "Permanently wipe everything from this phone",
                         icon = Icons.Rounded.DeleteForever,
-                        iconBgColor = colors.spend.copy(alpha = 0.20f),
-                        iconTint = colors.spend,
+                        iconBgColor = Color(0xFF2D161A),
+                        iconTint = Color(0xFFEF4444),
                         isDestructive = true,
                         onClick = { showDeleteActionSheet = true },
                     )
@@ -514,12 +645,12 @@ fun SettingsHubScreen(
             Text(
                 text = "Moneyish v1.0 • 100% Local & Offline",
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.textTertiary,
+                color = Color(0xFF7E7C8B),
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
 
-            // Layout padding: nav bar height (72dp) + 16dp = 88dp + navigation bar insets
-            Spacer(Modifier.height(88.dp))
+            // Safe bottom padding for floating dock
+            Spacer(Modifier.height(100.dp))
         }
     }
 
@@ -527,7 +658,7 @@ fun SettingsHubScreen(
     if (showBackupSheet) {
         ModalBottomSheet(
             onDismissRequest = { showBackupSheet = false },
-            containerColor = colors.surface,
+            containerColor = Color(0xFF15141B),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -607,7 +738,7 @@ fun SettingsHubScreen(
     if (showDeleteActionSheet) {
         ModalBottomSheet(
             onDismissRequest = { showDeleteActionSheet = false },
-            containerColor = colors.surface,
+            containerColor = Color(0xFF15141B),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -699,7 +830,7 @@ fun SettingsHubScreen(
     if (showCsvUpcomingDialog) {
         AlertDialog(
             onDismissRequest = { showCsvUpcomingDialog = false },
-            containerColor = colors.surface,
+            containerColor = Color(0xFF15141B),
             icon = {
                 Box(
                     modifier = Modifier
@@ -745,7 +876,7 @@ fun SettingsHubScreen(
     if (showTimeoutSheet) {
         ModalBottomSheet(
             onDismissRequest = { showTimeoutSheet = false },
-            containerColor = colors.surface,
+            containerColor = Color(0xFF15141B),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -833,78 +964,6 @@ fun SettingsHubScreen(
                 }
 
                 Spacer(Modifier.height(24.dp))
-            }
-        }
-    }
-}
-
-/**
- * Vault status check row with explicit icon, title, and status text.
- * Strictly pairs green for good and amber for needs-attention. Never relies on color alone.
- * Touch target at least 44x44.
- */
-@Composable
-private fun VaultCheckRow(
-    title: String,
-    statusText: String,
-    isWarning: Boolean,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    iconTint: Color,
-    onClick: (() -> Unit)?,
-    accessibilityLabel: String,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MoneyishTheme.colors
-    val clickableModifier = if (onClick != null) {
-        Modifier.clickable(onClick = onClick)
-    } else Modifier
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .then(clickableModifier)
-            .padding(vertical = 8.dp, horizontal = 4.dp)
-            .semantics { contentDescription = accessibilityLabel },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.weight(1f),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = colors.textPrimary,
-            )
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isWarning) Color(0xFFF59E0B) else colors.textTertiary,
-            )
-            if (onClick != null) {
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = if (isWarning) Color(0xFFF59E0B) else colors.textTertiary,
-                    modifier = Modifier.size(16.dp),
-                )
             }
         }
     }
