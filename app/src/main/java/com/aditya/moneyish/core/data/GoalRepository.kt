@@ -3,6 +3,7 @@ package com.aditya.moneyish.core.data
 import com.aditya.moneyish.core.database.AppSettingEntity
 import com.aditya.moneyish.core.database.PinnedItemDao
 import com.aditya.moneyish.core.database.PinnedItemEntity
+import com.aditya.moneyish.core.database.SettingKeys
 import com.aditya.moneyish.core.database.SettingsDao
 import com.aditya.moneyish.feature.insights.CategoryCap
 import com.aditya.moneyish.feature.insights.FinancialHabit
@@ -25,12 +26,12 @@ class GoalRepository(
 ) {
 
     private companion object {
-        const val KEY_GOALS = "insights_savings_goals_json"
-        const val KEY_CAPS = "insights_category_caps_json"
-        const val KEY_QUIT = "insights_quit_trackers_json"
-        const val KEY_HABITS = "insights_financial_habits_json"
-        const val KEY_PINNED_TAB = "insights_active_pinned_tab"
-        const val KEY_NOTE_PINNED = "insights_note_pinned_state"
+        const val KEY_GOALS = SettingKeys.KEY_GOALS
+        const val KEY_CAPS = SettingKeys.KEY_CAPS
+        const val KEY_QUIT = SettingKeys.KEY_QUIT
+        const val KEY_HABITS = SettingKeys.KEY_HABITS
+        const val KEY_PINNED_TAB = SettingKeys.KEY_PINNED_TAB
+        const val KEY_NOTE_PINNED = SettingKeys.KEY_NOTE_PINNED
         const val MAX_PINNED_ITEMS = 3
     }
 
@@ -69,7 +70,7 @@ class GoalRepository(
         savedMinor: Long = 0L,
     ) {
         val current = observeGoals().first()
-        val shouldPin = true
+        val shouldPin = countTotalPinned() < 3
         val newGoal = SavingsGoal(
             id = UUID.randomUUID().toString(),
             name = name,
@@ -136,7 +137,7 @@ class GoalRepository(
 
     suspend fun addCap(categoryId: Long, categoryName: String, limitMinor: Long) {
         val current = observeCaps().first().filter { it.categoryId != categoryId }
-        val shouldPin = true
+        val shouldPin = countTotalPinned() < 3
         val newCap = CategoryCap(
             id = UUID.randomUUID().toString(),
             categoryId = categoryId,
@@ -202,7 +203,7 @@ class GoalRepository(
 
     suspend fun addQuitTracker(title: String, startDateMillis: Long, dailyCostMinor: Long) {
         val current = observeQuitTrackers().first()
-        val shouldPin = true
+        val shouldPin = countTotalPinned() < 3
         val newTracker = QuitTracker(
             id = UUID.randomUUID().toString(),
             title = title,
@@ -275,13 +276,14 @@ class GoalRepository(
 
     suspend fun addHabit(title: String, targetPillAmountMinor: Long) {
         val current = observeHabits().first()
+        val shouldPin = countTotalPinned() < 3
         val newHabit = FinancialHabit(
             id = UUID.randomUUID().toString(),
             title = title,
             targetPillAmountMinor = targetPillAmountMinor,
             lastCompletedDateEpochDay = -1L,
             streakDays = 0,
-            isPinned = false,
+            isPinned = shouldPin,
         )
         saveHabits(current + newHabit)
     }

@@ -3,6 +3,7 @@ package com.aditya.moneyish.feature.settings
 import android.app.KeyguardManager
 import android.content.Context
 import android.widget.Toast
+import com.aditya.moneyish.core.export.AutoBackupSnapshot
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -86,6 +87,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** Shared pluralization helper for grammatically accurate labels */
 private fun pluralize(count: Int, singular: String, plural: String): String =
@@ -139,6 +141,7 @@ fun SettingsHubScreen(
     var showDeleteActionSheet by remember { mutableStateOf(false) }
     var showTimeoutSheet by remember { mutableStateOf(false) }
     var highlightAppLock by remember { mutableStateOf(false) }
+    var snapshotToRestore by remember { mutableStateOf<AutoBackupSnapshot?>(null) }
 
     val timeoutLabel = remember(state.appLockTimeoutSeconds) {
         when (state.appLockTimeoutSeconds) {
@@ -664,6 +667,7 @@ fun SettingsHubScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 8.dp)
                     .navigationBarsPadding(),
             ) {
@@ -675,9 +679,9 @@ fun SettingsHubScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 val backupHeaderSubtitle = if (state.lastBackupTimestamp != null) {
-                    "Last backup created: $backupDateStr"
+                    "Last backup: $backupDateStr · Encrypted & secure"
                 } else {
-                    "No backup created yet. Save your records to protect against phone loss."
+                    "No backup created yet. Automatic backups protect against phone loss."
                 }
                 Text(
                     text = backupHeaderSubtitle,
@@ -687,10 +691,79 @@ fun SettingsHubScreen(
 
                 Spacer(Modifier.height(20.dp))
 
+                // 1. Automatic Backup Section
+                SettingSectionCard {
+                    SettingSwitchRow(
+                        title = "Automatic daily backup",
+                        subtitle = "Hardware-encrypted (AES-256 GCM) on device",
+                        icon = Icons.Rounded.Shield,
+                        iconBgColor = Color(0xFF10B981).copy(alpha = 0.20f),
+                        iconTint = Color(0xFF6EE7B7),
+                        checked = state.autoBackupEnabled,
+                        onCheckedChange = { viewModel.setAutoBackupEnabled(it) },
+                    )
+                    SettingDivider(startIndent = 66.dp)
+                    SettingRow(
+                        title = "Back up now",
+                        subtitle = "Save an encrypted snapshot immediately",
+                        icon = Icons.Rounded.Upload,
+                        iconBgColor = Color(0xFF0EA5E9).copy(alpha = 0.20f),
+                        iconTint = Color(0xFF38BDF8),
+                        onClick = {
+                            viewModel.createAutoBackupNow(
+                                onSuccess = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
+                                onError = { err -> Toast.makeText(context, err, Toast.LENGTH_LONG).show() },
+                            )
+                        },
+                    )
+                }
+
+                // 2. Saved Snapshots Section
+                if (state.autoBackupSnapshots.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = "SAVED ENCRYPTED SNAPSHOTS (${state.autoBackupSnapshots.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textTertiary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+                    )
+                    SettingSectionCard {
+                        state.autoBackupSnapshots.take(5).forEachIndexed { idx, snapshot ->
+                            if (idx > 0) SettingDivider(startIndent = 66.dp)
+                            val dateStr = remember(snapshot.timestamp) {
+                                val dt = Instant.ofEpochMilli(snapshot.timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime()
+                                dt.format(DateTimeFormatter.ofPattern("MMM d, h:mm a"))
+                            }
+                            SettingRow(
+                                title = dateStr,
+                                subtitle = "${snapshot.transactionCount} entries · AES-256 encrypted",
+                                icon = Icons.Rounded.Download,
+                                iconBgColor = Color(0xFF8B5CF6).copy(alpha = 0.20f),
+                                iconTint = Color(0xFFA78BFA),
+                                trailingText = "Restore",
+                                trailingTextColor = Color(0xFFA78BFA),
+                                onClick = {
+                                    snapshotToRestore = snapshot
+                                },
+                            )
+                        }
+                    }
+                }
+
+                // 3. Manual Export / Import Section
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = "MANUAL FILE EXPORT & IMPORT",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textTertiary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+                )
                 SettingSectionCard {
                     SettingRow(
-                        title = "Export JSON backup",
-                        subtitle = "Save all ${pluralize(state.totalTransactions, "transaction", "transactions")} to a file",
+                        title = "Export JSON file",
+                        subtitle = "Save all ${pluralize(state.totalTransactions, "transaction", "transactions")}, bills & goals to a file",
                         icon = Icons.Rounded.Upload,
                         iconBgColor = Color(0xFF10B981).copy(alpha = 0.20f),
                         iconTint = Color(0xFF6EE7B7),
@@ -703,7 +776,7 @@ fun SettingsHubScreen(
                     SettingDivider(startIndent = 66.dp)
 
                     SettingRow(
-                        title = "Restore from JSON",
+                        title = "Restore from JSON file",
                         subtitle = "Restore entries from an existing backup file",
                         icon = Icons.Rounded.Download,
                         iconBgColor = Color(0xFF06B6D4).copy(alpha = 0.20f),
@@ -732,6 +805,51 @@ fun SettingsHubScreen(
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+    // Confirmation Dialog for Auto-Backup Restoration
+    if (snapshotToRestore != null) {
+        val targetSnapshot = snapshotToRestore!!
+        val dateStr = remember(targetSnapshot.timestamp) {
+            val dt = Instant.ofEpochMilli(targetSnapshot.timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime()
+            dt.format(DateTimeFormatter.ofPattern("MMM d, h:mm a"))
+        }
+        AlertDialog(
+            onDismissRequest = { snapshotToRestore = null },
+            title = { Text("Restore Auto-Backup?", color = colors.textPrimary) },
+            text = {
+                Text(
+                    "This will restore your transactions, bills, goals, habits, and settings from the backup saved on $dateStr (${targetSnapshot.transactionCount} entries). Current records will be replaced.",
+                    color = colors.textSecondary,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.restoreAutoBackup(
+                            file = targetSnapshot.file,
+                            onSuccess = {
+                                Toast.makeText(context, "Data restored from auto-backup", Toast.LENGTH_SHORT).show()
+                                showBackupSheet = false
+                                snapshotToRestore = null
+                            },
+                            onError = { err ->
+                                Toast.makeText(context, "Restore failed: $err", Toast.LENGTH_LONG).show()
+                                snapshotToRestore = null
+                            },
+                        )
+                    },
+                ) {
+                    Text("Restore")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { snapshotToRestore = null }) {
+                    Text("Cancel", color = colors.textTertiary)
+                }
+            },
+            containerColor = Color(0xFF1E1D24),
+        )
     }
 
     // Modal Bottom Sheet: Delete All Data Action Sheet

@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Apple SF Symbol gearshape.fill (6 rounded teeth with center hole) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M 9.93,2.73 A 9.50 9.50 0 0 1 14.07,2.73 L 14.67,5.31 Q 15.40,6.11 16.46,6.34 L 18.99,5.57 A 9.50 9.50 0 0 1 21.07,9.16 L 19.13,10.97 Q 18.80,12.00 19.13,13.03 L 21.07,14.84 A 9.50 9.50 0 0 1 18.99,18.43 L 16.46,17.66 Q 15.40,17.89 14.67,18.69 L 14.07,21.27 A 9.50 9.50 0 0 1 9.93,21.27 L 9.33,18.69 Q 8.60,17.89 7.54,17.66 L 5.01,18.43 A 9.50 9.50 0 0 1 2.93,14.84 L 4.87,13.03 Q 5.20,12.00 4.87,10.97 L 2.93,9.16 A 9.50 9.50 0 0 1 5.01,5.57 L 7.54,6.34 Q 8.60,6.11 9.33,5.31 Z M 12.00,12.00 m -3.20,0 a 3.20,3.20 0 1,1 6.40,0 a 3.20,3.20 0 1,1 -6.40,0 Z" />
+</vector>
+

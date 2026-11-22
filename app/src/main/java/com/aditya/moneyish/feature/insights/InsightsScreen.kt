@@ -85,10 +85,10 @@ import com.aditya.moneyish.core.money.Money
 import org.koin.androidx.compose.koinViewModel
 import java.util.Locale
 
-private val CardBackground = Color(0xFF131318)
-private val CardBorderColor = Color(0xFF22212E)
-private val TextMuted = Color(0xFF9E9EA8)
-private val TextTertiary = Color(0xFF6B6B76)
+private val CardBackground = Color(0xFF15141B)
+private val CardBorderColor = Color(0xFF24222E)
+private val TextMuted = Color(0xFF8E8D99)
+private val TextTertiary = Color(0xFF6B6A78)
 
 /**
  * Insights Screen matching Image 1 & Image 2:
@@ -274,7 +274,7 @@ fun InsightsScreen(
 
             // Card 1: NET WORTH
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = CardBackground,
                 border = BorderStroke(1.dp, CardBorderColor),
                 modifier = Modifier.fillMaxWidth(),
@@ -292,7 +292,7 @@ fun InsightsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Box(modifier = Modifier.size(7.dp).background(Color(0xFFA78BFA), CircleShape))
+                            Box(modifier = Modifier.size(6.dp).background(Color(0xFFA78BFA), CircleShape))
                             Text(
                                 text = "NET WORTH",
                                 fontSize = 11.5.sp,
@@ -320,7 +320,7 @@ fun InsightsScreen(
 
             // Card 2: RUNWAY
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = CardBackground,
                 border = BorderStroke(1.dp, CardBorderColor),
                 modifier = Modifier.fillMaxWidth(),
@@ -338,12 +338,12 @@ fun InsightsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Box(modifier = Modifier.size(7.dp).background(Color(0xFFFBBF24), CircleShape))
+                            Box(modifier = Modifier.size(6.dp).background(Color(0xFFF59E0B), CircleShape))
                             Text(
                                 text = "RUNWAY",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFFBBF24),
+                                color = Color(0xFFF59E0B),
                                 letterSpacing = 0.5.sp,
                             )
                         }
@@ -374,12 +374,12 @@ fun InsightsScreen(
             // Card 3: GOALS (Connected directly to notes & persistent savings goals)
             val primaryGoal = state.primaryGoal
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = CardBackground,
                 border = BorderStroke(1.dp, CardBorderColor),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .clickable {
                         if (primaryGoal != null) {
                             selectedGoalForSheet = primaryGoal
@@ -512,7 +512,7 @@ fun InsightsScreen(
     }
 }
 
-/** Top Cashflow Hero Card: Single clear hero number with small in/out bars (Phase 2). */
+/** Top Cashflow Hero Card: Single clear hero number with small in/out bars (Apple Bento style). */
 @Composable
 private fun TopCashflowCard(
     balanceMinor: Long,
@@ -527,7 +527,7 @@ private fun TopCashflowCard(
     val leftAmount = (incomeMinor - spentMinor).coerceAtLeast(0L)
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = CardBackground,
         border = BorderStroke(1.dp, CardBorderColor),
         modifier = modifier.fillMaxWidth(),
@@ -546,13 +546,13 @@ private fun TopCashflowCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(modifier = Modifier.size(7.dp).background(if (isOver) colors.spend else colors.income, CircleShape))
+                    Box(modifier = Modifier.size(6.dp).background(if (isOver) Color(0xFFF59E0B) else Color(0xFF10B981), CircleShape))
                     Text(
                         text = if (isOver) "CASH FLOW" else "SAVED",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isOver) colors.spend else colors.income,
-                        letterSpacing = 0.5.sp,
+                        color = if (isOver) Color(0xFFF59E0B) else Color(0xFF10B981),
+                        letterSpacing = 0.6.sp,
                     )
                 }
 
@@ -580,7 +580,7 @@ private fun TopCashflowCard(
                         )
                         Text(
                             text = "Nothing in yet",
-                            fontSize = 13.5.sp,
+                            fontSize = 12.5.sp,
                             color = TextMuted,
                         )
                     } else if (isOver) {
@@ -588,11 +588,11 @@ private fun TopCashflowCard(
                             text = "You're ${Money.formatMinorWhole(overAmount, currency)} over",
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
-                            color = colors.spend,
+                            color = Color(0xFFF59E0B),
                         )
                         Text(
                             text = "Spent ${Money.formatMinorWhole(spentMinor, currency)} of ${Money.formatMinorWhole(incomeMinor, currency)} income",
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             color = TextMuted,
                         )
                     } else {
@@ -600,50 +600,45 @@ private fun TopCashflowCard(
                             text = "${Money.formatMinorWhole(leftAmount, currency)} left",
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
-                            color = colors.income,
+                            color = Color(0xFF10B981),
                         )
                         Text(
                             text = "${Money.formatMinorWhole(incomeMinor, currency)} in · ${Money.formatMinorWhole(spentMinor, currency)} out",
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             color = TextMuted,
                         )
                     }
                 }
 
-                // Small Inflow / Outflow Visual Bars
+                // Inflow / Outflow Visual Indicators matching screenshot
                 Column(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    // Inflow mini bar
+                    // Inflow indicator: green arrow + horizontal bar
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text("↓", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.income)
-                        val inWidth = if (incomeMinor > 0L) 28.dp else 6.dp
+                        Text("↓", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
                         Box(
                             modifier = Modifier
-                                .width(inWidth)
+                                .width(24.dp)
                                 .height(4.dp)
-                                .background(colors.income, CircleShape),
+                                .background(Color(0xFF10B981), CircleShape),
                         )
                     }
 
-                    // Outflow mini bar
+                    // Outflow indicator: coral arrow + dot
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text("↑", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.spend)
-                        val outBarWidth = if (incomeMinor > 0L) {
-                            ((spentMinor.toFloat() / incomeMinor.toFloat()) * 28f).coerceIn(8f, 44f)
-                        } else if (spentMinor > 0L) 32f else 6f
+                        Text("↑", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF87171))
                         Box(
                             modifier = Modifier
-                                .width(outBarWidth.dp)
-                                .height(4.dp)
-                                .background(colors.spend, CircleShape),
+                                .size(6.dp)
+                                .background(Color(0xFFF87171), CircleShape),
                         )
                     }
                 }
@@ -653,9 +648,9 @@ private fun TopCashflowCard(
 }
 
 /**
- * Phase 2 Compact Pinned Cards Row (Max 3):
- * Compact dark cards in a horizontal row right below Hero.
- * Unpin from overflow menu (no ✕ button).
+ * Compact Pinned Cards Row (Max 3):
+ * Apple-style dark bento cards in a horizontal row right below Hero.
+ * Matches media_1795335301563_ba6ec085.jpg.
  */
 @Composable
 private fun PinnedNotesRow(
@@ -668,7 +663,6 @@ private fun PinnedNotesRow(
     onOpenGoal: (SavingsGoal) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MoneyishTheme.colors
     val pinnedGoals = state.goals.filter { it.isPinned }
     val pinnedCaps = state.caps.filter { it.isPinned }
     val pinnedQuit = state.quitTrackers.filter { it.isPinned }
@@ -692,15 +686,15 @@ private fun PinnedNotesRow(
                 Icon(
                     imageVector = Icons.Rounded.PushPin,
                     contentDescription = null,
-                    tint = colors.accent,
+                    tint = Color(0xFFA78BFA),
                     modifier = Modifier.size(13.dp),
                 )
                 Text(
                     text = "PINNED CONTROLS",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = colors.accent,
-                    letterSpacing = 0.5.sp,
+                    color = Color(0xFFA78BFA),
+                    letterSpacing = 0.6.sp,
                 )
             }
             Text(
@@ -750,7 +744,10 @@ private fun PinnedNotesRow(
                         title = goal.name,
                         value = "${Money.formatMinorWhole(goal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
                         status = "${goal.progressPercent}%",
-                        accentColor = colors.tabGoals,
+                        typeBgColor = Color(0xFF251E38),
+                        typeTextColor = Color(0xFFA78BFA),
+                        statusBgColor = Color(0xFF251E38),
+                        statusTextColor = Color(0xFFA78BFA),
                         onUnpin = { onUnpinGoal(goal.id) },
                         onClick = { onOpenGoal(goal) },
                     )
@@ -764,8 +761,10 @@ private fun PinnedNotesRow(
                         title = "${cap.categoryName} Cap",
                         value = "${Money.formatMinorWhole(cap.spentMinor, currency)} / ${Money.formatMinorWhole(cap.limitMinor, currency)}",
                         status = if (isOver) "OVER" else "${Money.formatMinorWhole(rem, currency)} left",
-                        accentColor = colors.tabCaps,
-                        statusColor = if (isOver) colors.spend else colors.income,
+                        typeBgColor = Color(0xFF2A2016),
+                        typeTextColor = Color(0xFFF59E0B),
+                        statusBgColor = if (isOver) Color(0xFF2D1616) else Color(0xFF142B23),
+                        statusTextColor = if (isOver) Color(0xFFEF4444) else Color(0xFF10B981),
                         onUnpin = { onUnpinCap(cap.id) },
                     )
                 }
@@ -776,8 +775,10 @@ private fun PinnedNotesRow(
                         title = quit.title,
                         value = "${Money.formatMinorWhole(quit.savedAmountMinor, currency)} saved",
                         status = if (quit.daysClean == 1) "1 day clean" else "${quit.daysClean} days clean",
-                        accentColor = colors.tabQuit,
-                        statusColor = colors.tabQuit,
+                        typeBgColor = Color(0xFF142B23),
+                        typeTextColor = Color(0xFF10B981),
+                        statusBgColor = Color(0xFF142B23),
+                        statusTextColor = Color(0xFF10B981),
                         onUnpin = { onUnpinQuit(quit.id) },
                     )
                 }
@@ -788,8 +789,10 @@ private fun PinnedNotesRow(
                         title = habit.title,
                         value = if (habit.targetPillAmountMinor > 0L) Money.formatMinorWhole(habit.targetPillAmountMinor, currency) else "Zero Spend",
                         status = if (habit.streakDays == 1) "1 day streak" else "${habit.streakDays} days streak",
-                        accentColor = Color(0xFFD4B982),
-                        statusColor = Color(0xFFD4B982),
+                        typeBgColor = Color(0xFF2D2516),
+                        typeTextColor = Color(0xFFD4B982),
+                        statusBgColor = Color(0xFF2D2516),
+                        statusTextColor = Color(0xFFD4B982),
                         onUnpin = { onUnpinHabit(habit.id) },
                     )
                 }
@@ -799,10 +802,10 @@ private fun PinnedNotesRow(
 }
 
 /**
- * Compact Dark Card for pinned items on Insights:
- * - Dark background with accent line
- * - Type tag + Overflow Menu with "Unpin" (no ✕)
- * - Hero value and status label
+ * Compact Dark Bento Card for pinned items on Insights:
+ * - Rounded 20dp dark bento shape
+ * - Type tag + Overflow Menu with "Unpin"
+ * - Hero value and status pill
  */
 @Composable
 private fun CompactPinnedCard(
@@ -810,28 +813,30 @@ private fun CompactPinnedCard(
     title: String,
     value: String,
     status: String,
-    accentColor: Color,
+    typeBgColor: Color,
+    typeTextColor: Color,
+    statusBgColor: Color,
+    statusTextColor: Color,
     onUnpin: () -> Unit,
     modifier: Modifier = Modifier,
-    statusColor: Color = Color(0xFFE2E8F0),
     onClick: (() -> Unit)? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = CardBackground,
         border = BorderStroke(1.dp, CardBorderColor),
         modifier = modifier
-            .width(170.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .width(160.dp)
+            .clip(RoundedCornerShape(20.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Header: Type badge & overflow menu
             Row(
@@ -841,14 +846,14 @@ private fun CompactPinnedCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = accentColor.copy(alpha = 0.18f),
+                    color = typeBgColor,
                 ) {
                     Text(
                         text = typeLabel,
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = accentColor,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        color = typeTextColor,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
                     )
                 }
 
@@ -861,7 +866,7 @@ private fun CompactPinnedCard(
                             imageVector = Icons.Rounded.MoreVert,
                             contentDescription = "Options",
                             tint = TextMuted,
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                     DropdownMenu(
@@ -882,7 +887,7 @@ private fun CompactPinnedCard(
             // Title
             Text(
                 text = title,
-                fontSize = 13.5.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 maxLines = 1,
@@ -891,22 +896,22 @@ private fun CompactPinnedCard(
             // Value
             Text(
                 text = value,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 color = TextMuted,
                 maxLines = 1,
             )
 
-            // Status chip / progress
+            // Status chip / progress pill
             Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = accentColor.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(8.dp),
+                color = statusBgColor,
             ) {
                 Text(
                     text = status,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = statusColor,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    color = statusTextColor,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
         }
@@ -926,18 +931,18 @@ private fun WhereItWentCard(
     var includeOneOffs by remember { mutableStateOf(false) }
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = CardBackground,
         border = BorderStroke(1.dp, CardBorderColor),
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp)),
+            .clip(RoundedCornerShape(24.dp)),
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Header Row: Orange dot + "WHERE IT WENT" + "See Money Flow ›"
+            // Header Row: Amber dot + "WHERE IT WENT" + "See Money Flow ›"
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -947,13 +952,13 @@ private fun WhereItWentCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(modifier = Modifier.size(7.dp).background(Color(0xFFFBBF24), CircleShape))
+                    Box(modifier = Modifier.size(6.dp).background(Color(0xFFF59E0B), CircleShape))
                     Text(
                         text = "WHERE IT WENT",
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFFBBF24),
-                        letterSpacing = 0.5.sp,
+                        color = Color(0xFFF59E0B),
+                        letterSpacing = 0.6.sp,
                     )
                 }
 
@@ -967,20 +972,20 @@ private fun WhereItWentCard(
                 ) {
                     Text(
                         text = "See Money Flow",
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF2DD4BF),
+                        color = Color(0xFF10B981),
                     )
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = "See Money Flow",
-                        tint = Color(0xFF2DD4BF),
+                        tint = Color(0xFF10B981),
                         modifier = Modifier.size(15.dp),
                     )
                 }
             }
 
-            // Amount: "₹2,480 out this month" / "out this week" / "out this year"
+            // Amount: "₹7,338 out this month" / "out this week" / "out this year"
             val periodSuffix = when (period) {
                 InsightsPeriod.WEEK -> "this week"
                 InsightsPeriod.MONTH -> "this month"
@@ -1008,35 +1013,49 @@ private fun WhereItWentCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val summaryText = if (categoryTotals.isNotEmpty()) {
-                    categoryTotals.take(3).joinToString(" · ") {
-                        "${it.categoryName} ${Money.formatMinorWhole(it.totalMinor, currency)}"
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (categoryTotals.isNotEmpty()) {
+                        categoryTotals.take(2).forEach { item ->
+                            val color = CategoryColors.tileColor(item.categoryId, null, item.categoryName)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Box(modifier = Modifier.size(6.dp).background(color, CircleShape))
+                                Text(
+                                    text = "${item.categoryName} ${Money.formatMinorWhole(item.totalMinor, currency)}",
+                                    fontSize = 12.sp,
+                                    color = TextMuted,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "No expenses recorded yet",
+                            fontSize = 12.sp,
+                            color = TextMuted,
+                        )
                     }
-                } else {
-                    "No expenses recorded yet"
                 }
 
-                Text(
-                    text = summaryText,
-                    fontSize = 12.sp,
-                    color = TextMuted,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                )
-
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (includeOneOffs) Color(0x332DD4BF) else Color(0x11FFFFFF),
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF1E1D24),
+                    border = BorderStroke(1.dp, Color(0xFF2C2A36)),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { includeOneOffs = !includeOneOffs }
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { includeOneOffs = !includeOneOffs },
                 ) {
                     Text(
                         text = if (includeOneOffs) "One-offs: Included" else "Hide one-offs",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (includeOneOffs) Color(0xFF2DD4BF) else TextMuted,
+                        fontSize = 10.5.sp,
+                        color = if (includeOneOffs) Color(0xFF10B981) else TextMuted,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
             }
@@ -1044,7 +1063,7 @@ private fun WhereItWentCard(
             if (!includeOneOffs && categoryTotals.isNotEmpty()) {
                 Text(
                     text = "Large one-offs (>60% category) excluded to prevent distortion",
-                    fontSize = 10.5.sp,
+                    fontSize = 11.sp,
                     color = TextTertiary,
                 )
             }
@@ -1075,7 +1094,7 @@ private fun PeriodSegmentedToggle(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(if (isSelected) Color.White else Color.Transparent)
+                        .background(if (isSelected) Color(0xFF2A2838) else Color.Transparent)
                         .clickable { onSelectPeriod(p) },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1083,7 +1102,7 @@ private fun PeriodSegmentedToggle(
                         text = p.label,
                         fontSize = 12.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) Color(0xFF100F17) else TextMuted,
+                        color = if (isSelected) Color.White else TextMuted,
                     )
                 }
             }
@@ -1099,10 +1118,11 @@ private fun MultiColorCategoryBar(
     modifier: Modifier = Modifier,
 ) {
     val fallbackColors = listOf(
-        Color(0xFFA78BFA), // Lifestyle (Lavender)
-        Color(0xFF38BDF8), // Food (Cyan)
-        Color(0xFFF472B6), // Misc (Pink)
-        Color(0xFF34D399), // Transport (Mint)
+        Color(0xFFA78BFA), // Miscellaneous (Lavender)
+        Color(0xFFF59E0B), // Bill (Amber)
+        Color(0xFF14B8A6), // Housing (Teal)
+        Color(0xFF38BDF8), // Food (Sky Blue)
+        Color(0xFF7E7C8B), // Other (Grey)
     )
 
     Row(
@@ -1112,8 +1132,8 @@ private fun MultiColorCategoryBar(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         if (categoryTotals.isNotEmpty() && totalMinor > 0) {
-            categoryTotals.take(4).forEachIndexed { index, item ->
-                val fraction = (item.totalMinor.toFloat() / totalMinor.toFloat()).coerceIn(0.05f, 1f)
+            categoryTotals.take(5).forEachIndexed { index, item ->
+                val fraction = (item.totalMinor.toFloat() / totalMinor.toFloat()).coerceIn(0.04f, 1f)
                 val color = CategoryColors.tileColor(item.categoryId, null, item.categoryName)
                 Box(
                     modifier = Modifier
@@ -1124,14 +1144,15 @@ private fun MultiColorCategoryBar(
                 )
             }
         } else {
-            // Default segmented subtle placeholder styling
-            listOf(0.35f, 0.30f, 0.26f, 0.09f).forEachIndexed { index, weight ->
+            // Default segmented subtle placeholder styling matching sample
+            val weights = listOf(0.38f, 0.24f, 0.13f, 0.09f, 0.16f)
+            weights.forEachIndexed { index, weight ->
                 Box(
                     modifier = Modifier
                         .weight(weight)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(fallbackColors[index % fallbackColors.size].copy(alpha = 0.25f)),
+                        .background(fallbackColors[index % fallbackColors.size]),
                 )
             }
         }

@@ -171,9 +171,9 @@ fun SankeyCanvas(
         val barCorner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
 
         // Column X coordinates
-        val col0X = 0f
-        val col1X = w * 0.35f
-        val col2X = w * 0.62f
+        val col0X = 14.dp.toPx()
+        val col1X = w * 0.38f
+        val col2X = w * 0.65f
 
         // Partition nodes by column
         val col0Nodes = state.nodes.filter { it.column == 0 }
@@ -247,7 +247,7 @@ fun SankeyCanvas(
                 node = col0Nodes.first(),
                 x = col0X,
                 y = col0Top,
-                width = 2.dp.toPx(),
+                width = 4.dp.toPx(),
                 height = (col0Bottom - col0Top).coerceAtLeast(20f),
             )
             nodeMap[col0Nodes.first().id] = renderNode
@@ -277,7 +277,7 @@ fun SankeyCanvas(
                 sourceOffsets[link.sourceId] = srcOffset + srcThick
                 targetOffsets[link.targetId] = dstOffset + dstThick
 
-                val startX = if (src.node.column == 0) col0X else (src.x + src.width)
+                val startX = src.x + src.width
                 val rawEndX = dst.x
                 val endX = startX + (rawEndX - startX) * t
                 val controlX = (startX + endX) / 2f

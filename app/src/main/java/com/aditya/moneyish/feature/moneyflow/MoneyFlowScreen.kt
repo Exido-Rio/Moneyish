@@ -48,7 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -62,28 +61,23 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import java.util.Locale
 
-// Petroleum teal palette matching reference screenshot
-private val ScreenBgTop = Color(0xFF091E21)
-private val ScreenBgMid = Color(0xFF051214)
-private val ScreenBgBottom = Color(0xFF020708)
-
-private val CardBgTop = Color(0xFF0F2B2E)
-private val CardBgBottom = Color(0xFF08191B)
-private val CardBorderColor = Color(0x332DD4BF)
-private val ButtonTealBg = Color(0x221FA898)
-private val ButtonTealBorder = Color(0x2B2DD4BF)
-private val TextTealMuted = Color(0xFF8BA5A2)
-private val TextBodyMuted = Color(0xFF8FA9A5)
+private val ScreenBackground = Color(0xFF0C0B10)
+private val CardBackground = Color(0xFF15141B)
+private val CardBorderColor = Color(0xFF24222E)
+private val ControlPillBg = Color(0xFF1C1A24)
+private val ControlPillBorder = Color(0xFF2A2735)
+private val TextMuted = Color(0xFF8E8D99)
+private val TextTertiary = Color(0xFF6E6D7A)
 
 /**
- * Dedicated "Money Flow" Sankey Diagram screen:
- * - Top app bar with circular Close (X) button, title + month, direct Save button, and Share menu
- * - Smooth horizontal swipe gestures to seamlessly switch between months
- * - Petroleum gradient container card (440dp) with currency / % pill toggle
- * - Explicit toggle between Live Data & Demo Flow
- * - High-resolution visual card export (save to gallery or share to apps)
- * - Custom SankeyCanvas with Cubic Bezier ribbons and jewel-tone nodes
- * - Clean, sleek small tagline
+ * Dedicated Apple-style Dark Bento "Money Flow" Sankey Diagram screen:
+ * Matches media_1795335292060_43c2c80a.jpg 1:1.
+ * - Circular 40dp close (X) and share buttons.
+ * - Metrics header: "Total spent", large bold amount, "Across X categories".
+ * - Controls row: [ • Live | Demo ] and [ ₹ | % ].
+ * - 24dp bento card containing custom SankeyCanvas with smooth month-swipe gesture.
+ * - 2-column bento summary cards: Top Category & Biggest Payment.
+ * - "‹ Swipe to switch months ›" footer.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,14 +98,24 @@ fun MoneyFlowScreen(
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { 56.dp.toPx() }
 
+    val categoryNodes = state.nodes.filter { it.column == 1 }
+    val topCategory = categoryNodes.maxByOrNull { it.amount }
+    val biggestPayment = state.nodes.filter {
+        it.column == 2 && it.id != "dest_other_spends" && it.id != "exp_other"
+    }.maxByOrNull { it.amount }
+
+    val totalSpent = state.totalExpense
+    val topCatPercent = if (totalSpent > 0f && topCategory != null) {
+        Math.round((topCategory.amount / totalSpent) * 100f)
+    } else 0
+    val biggestPaymentPercent = if (totalSpent > 0f && biggestPayment != null) {
+        Math.round((biggestPayment.amount / totalSpent) * 100f)
+    } else 0
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(ScreenBgTop, ScreenBgMid, ScreenBgBottom),
-                ),
-            )
+            .background(ScreenBackground)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
@@ -119,34 +123,34 @@ fun MoneyFlowScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp),
+                .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // 1. Top App Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Circular Close Button (X)
+                // Circular 40dp Close Button (X)
                 IconButton(
                     onClick = onClose,
                     modifier = Modifier
-                        .size(44.dp)
-                        .background(ButtonTealBg, CircleShape)
-                        .border(BorderStroke(1.dp, ButtonTealBorder), CircleShape),
+                        .size(40.dp)
+                        .background(ControlPillBg, CircleShape)
+                        .border(BorderStroke(1.dp, ControlPillBorder), CircleShape),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Close",
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
 
-                // Center Title & Month
+                // Centered Title & Month
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "Money Flow",
@@ -158,29 +162,78 @@ fun MoneyFlowScreen(
                     Text(
                         text = state.monthTitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextTealMuted,
+                        color = TextMuted,
                         fontSize = 12.sp,
                     )
                 }
 
-                // Right Action: Single Share Button (Apple HIG - single primary action)
+                // Circular 40dp Share Button
                 IconButton(
                     onClick = { showShareSheet = true },
                     modifier = Modifier
-                        .size(44.dp)
-                        .background(ButtonTealBg, CircleShape)
-                        .border(BorderStroke(1.dp, ButtonTealBorder), CircleShape),
+                        .size(40.dp)
+                        .background(ControlPillBg, CircleShape)
+                        .border(BorderStroke(1.dp, ControlPillBorder), CircleShape),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Share,
                         contentDescription = "Share Money Flow",
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
 
-            // 2. Main Chart Container Card with Horizontal Swipe to Change Month
+            // 2. Metrics Header: Total spent, big amount, categories count
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = "Total spent",
+                    fontSize = 13.sp,
+                    color = TextMuted,
+                )
+                Text(
+                    text = "${state.currencySymbol}${formatNumber(totalSpent)}",
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+                Text(
+                    text = "Across ${categoryNodes.size} categories",
+                    fontSize = 13.sp,
+                    color = TextMuted,
+                )
+            }
+
+            // 3. Controls Row: [ • Live | Demo ] & [ ₹ | % ]
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Live / Demo Switch
+                ModeSegmentedToggle(
+                    isDemo = state.useSampleData,
+                    onToggleLive = { if (state.useSampleData) viewModel.toggleSampleData() },
+                    onToggleDemo = { if (!state.useSampleData) viewModel.toggleSampleData() },
+                )
+
+                // Currency / % Toggle Pill
+                PillToggle(
+                    currencySymbol = state.currencySymbol,
+                    isPercentage = state.isPercentageMode,
+                    onToggle = { viewModel.togglePercentageMode() },
+                )
+            }
+
+            // 4. Main Chart Bento Card with Month-Switch Gesture
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -201,10 +254,8 @@ fun MoneyFlowScreen(
                         },
                         onDragStopped = { velocity ->
                             if (accumulatedDrag > swipeThresholdPx || velocity > 350f) {
-                                // Swiped right -> go to previous month
                                 viewModel.previousMonth()
                             } else if (accumulatedDrag < -swipeThresholdPx || velocity < -350f) {
-                                // Swiped left -> go to next month
                                 viewModel.nextMonth()
                             }
                             coroutineScope.launch {
@@ -220,160 +271,211 @@ fun MoneyFlowScreen(
                         },
                     ),
                 shape = RoundedCornerShape(24.dp),
-                color = Color.Transparent,
+                color = CardBackground,
                 border = BorderStroke(1.dp, CardBorderColor),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(520.dp)
-                        .background(
-                            Brush.verticalGradient(listOf(CardBgTop, CardBgBottom)),
-                        )
-                        .padding(top = 16.dp, bottom = 12.dp, start = 8.dp, end = 12.dp),
+                        .height(460.dp)
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
                 ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        // Card Header: Live / Demo Segmented Switch & Currency / % Toggle Pill
-                        Row(
+                    if (state.nodes.isEmpty()) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            // Mode Segmented Switch: [ Live Data | Demo Flow ]
-                            ModeSegmentedToggle(
-                                isDemo = state.useSampleData,
-                                onToggleLive = { if (state.useSampleData) viewModel.toggleSampleData() },
-                                onToggleDemo = { if (!state.useSampleData) viewModel.toggleSampleData() },
-                            )
-
-                            // Currency Symbol vs % Toggle Pill
-                            PillToggle(
-                                currencySymbol = state.currencySymbol,
-                                isPercentage = state.isPercentageMode,
-                                onToggle = { viewModel.togglePercentageMode() },
-                            )
-                        }
-
-                        // Chart Content or Clean Empty State
-                        if (state.nodes.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                                    .padding(24.dp),
-                                contentAlignment = Alignment.Center,
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .background(Color(0x2210B981), CircleShape)
+                                        .border(BorderStroke(1.dp, Color(0x3310B981)), CircleShape),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(52.dp)
-                                            .background(Color(0x222DD4BF), CircleShape)
-                                            .border(BorderStroke(1.dp, Color(0x332DD4BF)), CircleShape),
-                                        contentAlignment = Alignment.Center,
+                                    Icon(
+                                        imageVector = Icons.Rounded.AccountTree,
+                                        contentDescription = null,
+                                        tint = Color(0xFF10B981),
+                                        modifier = Modifier.size(26.dp),
+                                    )
+                                }
+                                Text(
+                                    text = "No expenses logged in ${state.monthTitle}",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    text = "Your Money Flow will automatically trace your income into category ribbons as you record transactions.",
+                                    fontSize = 12.5.sp,
+                                    color = TextMuted,
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 18.sp,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = Color(0x2238BDF8),
+                                    border = BorderStroke(1.dp, Color(0x5538BDF8)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .clickable { viewModel.toggleSampleData() },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AccountTree,
-                                            contentDescription = null,
-                                            tint = Color(0xFF2DD4BF),
-                                            modifier = Modifier.size(26.dp),
+                                        Text(
+                                            text = "🎭 Preview with Demo Flow",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF7DD3FC),
                                         )
-                                    }
-                                    Text(
-                                        text = "No expenses logged in ${state.monthTitle}",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        textAlign = TextAlign.Center,
-                                    )
-                                    Text(
-                                        text = "Your Money Flow will automatically trace your income into category ribbons as you record transactions.",
-                                        fontSize = 12.5.sp,
-                                        color = TextTealMuted,
-                                        textAlign = TextAlign.Center,
-                                        lineHeight = 18.sp,
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(20.dp),
-                                        color = Color(0x2238BDF8),
-                                        border = BorderStroke(1.dp, Color(0x5538BDF8)),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(20.dp))
-                                            .clickable { viewModel.toggleSampleData() },
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            Text(
-                                                text = "🎭 Preview with Demo Flow",
-                                                fontSize = 12.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Color(0xFF7DD3FC),
-                                            )
-                                        }
                                     }
                                 }
                             }
-                        } else {
-                            // Main Sankey Canvas
-                            SankeyCanvas(
-                                state = state,
-                                onNodeSelected = { id -> viewModel.selectNode(id) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                                    .padding(top = 8.dp),
-                            )
                         }
+                    } else {
+                        SankeyCanvas(
+                            state = state,
+                            onNodeSelected = { id -> viewModel.selectNode(id) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
             }
 
-            // 3. Sleek, Small Tagline (replacing old bulky definition)
-            Column(
+            // 5. Bottom 2-Column Bento Summary Cards (Top Category & Biggest Payment)
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = "Trace how money moves from income to expenses",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFE2E8F0),
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 13.5.sp,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = "← Swipe left or right to switch months →",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextTealMuted,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                )
+                // Card 1: Top Category
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = CardBackground,
+                    border = BorderStroke(1.dp, CardBorderColor),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(topCategory?.color ?: Color(0xFFA78BFA), CircleShape),
+                            )
+                            Text(
+                                text = "Top category",
+                                fontSize = 11.5.sp,
+                                color = TextMuted,
+                            )
+                        }
+
+                        Text(
+                            text = topCategory?.label ?: "None",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                        )
+
+                        Text(
+                            text = if (topCategory != null) {
+                                "${state.currencySymbol}${formatNumber(topCategory.amount)} · $topCatPercent%"
+                            } else "—",
+                            fontSize = 12.5.sp,
+                            color = TextMuted,
+                        )
+                    }
+                }
+
+                // Card 2: Biggest Payment
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = CardBackground,
+                    border = BorderStroke(1.dp, CardBorderColor),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(biggestPayment?.color ?: Color(0xFFF59E0B), CircleShape),
+                            )
+                            Text(
+                                text = "Biggest payment",
+                                fontSize = 11.5.sp,
+                                color = TextMuted,
+                            )
+                        }
+
+                        Text(
+                            text = biggestPayment?.label ?: "None",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                        )
+
+                        Text(
+                            text = if (biggestPayment != null) {
+                                "${state.currencySymbol}${formatNumber(biggestPayment.amount)} · $biggestPaymentPercent%"
+                            } else "—",
+                            fontSize = 12.5.sp,
+                            color = TextMuted,
+                        )
+                    }
+                }
             }
+
+            // 6. Sleek Month-Switch Footer
+            Text(
+                text = "‹ Swipe to switch months ›",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextTertiary,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            )
         }
 
-        // 4. Share & Save Options Modal Bottom Sheet
+        // 7. Share & Export Modal Bottom Sheet
         if (showShareSheet) {
             ModalBottomSheet(
                 onDismissRequest = { showShareSheet = false },
-                containerColor = Color(0xFF071B1D),
+                containerColor = CardBackground,
                 dragHandle = {
                     Box(
                         modifier = Modifier
                             .padding(vertical = 12.dp)
                             .size(width = 38.dp, height = 4.dp)
-                            .background(Color(0x442DD4BF), CircleShape),
+                            .background(Color(0x44FFFFFF), CircleShape),
                     )
                 },
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -385,7 +487,6 @@ fun MoneyFlowScreen(
                         .padding(bottom = 36.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    // Header
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = "Export Money Flow",
@@ -397,20 +498,20 @@ fun MoneyFlowScreen(
                         Text(
                             text = "${state.monthTitle} • High-resolution visual card",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextTealMuted,
+                            color = TextMuted,
                             fontSize = 12.5.sp,
                         )
                     }
 
-                    // Option 1: Save Image to Device
+                    // Option 1: Save Image
                     Surface(
                         onClick = {
                             showShareSheet = false
                             MoneyFlowShareHelper.saveFlowCardToDevice(context, state)
                         },
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0x1A2DD4BF),
-                        border = BorderStroke(1.dp, Color(0x332DD4BF)),
+                        color = Color(0x1A10B981),
+                        border = BorderStroke(1.dp, Color(0x3310B981)),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
@@ -421,13 +522,13 @@ fun MoneyFlowScreen(
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)
-                                    .background(Color(0x222DD4BF), CircleShape),
+                                    .background(Color(0x2210B981), CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Download,
                                     contentDescription = null,
-                                    tint = Color(0xFF2DD4BF),
+                                    tint = Color(0xFF10B981),
                                     modifier = Modifier.size(22.dp),
                                 )
                             }
@@ -440,7 +541,7 @@ fun MoneyFlowScreen(
                                 )
                                 Text(
                                     text = "Saves high-res PNG to Pictures/Moneyish",
-                                    color = TextTealMuted,
+                                    color = TextMuted,
                                     fontSize = 12.sp,
                                 )
                             }
@@ -485,7 +586,7 @@ fun MoneyFlowScreen(
                                 )
                                 Text(
                                     text = "WhatsApp, Instagram, X, or file transfer",
-                                    color = TextTealMuted,
+                                    color = TextMuted,
                                     fontSize = 12.sp,
                                 )
                             }
@@ -506,10 +607,10 @@ private fun PillToggle(
 ) {
     Row(
         modifier = modifier
-            .height(32.dp)
-            .clip(CircleShape)
-            .background(Color(0x55051214))
-            .border(BorderStroke(1.dp, Color(0x332DD4BF)), CircleShape)
+            .height(34.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(ControlPillBg)
+            .border(BorderStroke(1.dp, ControlPillBorder), RoundedCornerShape(18.dp))
             .clickable { onToggle() }
             .padding(2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -517,32 +618,32 @@ private fun PillToggle(
         // Currency Symbol option
         Box(
             modifier = Modifier
-                .clip(CircleShape)
-                .background(if (!isPercentage) Color(0x442DD4BF) else Color.Transparent)
-                .padding(horizontal = 11.dp, vertical = 4.dp),
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (!isPercentage) Color(0xFF2A2838) else Color.Transparent)
+                .padding(horizontal = 12.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = currencySymbol,
-                color = if (!isPercentage) Color.White else TextTealMuted,
+                color = if (!isPercentage) Color.White else TextMuted,
                 fontWeight = if (!isPercentage) FontWeight.Bold else FontWeight.Normal,
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
             )
         }
 
         // Percentage (%) option
         Box(
             modifier = Modifier
-                .clip(CircleShape)
-                .background(if (isPercentage) Color(0x442DD4BF) else Color.Transparent)
-                .padding(horizontal = 11.dp, vertical = 4.dp),
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (isPercentage) Color(0xFF2A2838) else Color.Transparent)
+                .padding(horizontal = 12.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = "%",
-                color = if (isPercentage) Color.White else TextTealMuted,
+                color = if (isPercentage) Color.White else TextMuted,
                 fontWeight = if (isPercentage) FontWeight.Bold else FontWeight.Normal,
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
             )
         }
     }
@@ -557,36 +658,38 @@ private fun ModeSegmentedToggle(
 ) {
     Row(
         modifier = modifier
-            .height(32.dp)
-            .clip(CircleShape)
-            .background(Color(0x55051214))
-            .border(BorderStroke(1.dp, Color(0x332DD4BF)), CircleShape)
+            .height(34.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(ControlPillBg)
+            .border(BorderStroke(1.dp, ControlPillBorder), RoundedCornerShape(18.dp))
             .padding(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Live Data Option
         Box(
             modifier = Modifier
-                .clip(CircleShape)
-                .background(if (!isDemo) Color(0x3334D399) else Color.Transparent)
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (!isDemo) Color(0xFF242232) else Color.Transparent)
                 .clickable { onToggleLive() }
-                .padding(horizontal = 9.dp, vertical = 4.dp),
+                .padding(horizontal = 10.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .background(if (!isDemo) Color(0xFF34D399) else Color(0x6634D399), CircleShape),
-                )
+                if (!isDemo) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .background(Color(0xFF10B981), CircleShape),
+                    )
+                }
                 Text(
                     text = "Live",
-                    color = if (!isDemo) Color(0xFF6EE7B7) else TextTealMuted,
+                    color = if (!isDemo) Color.White else TextMuted,
                     fontWeight = if (!isDemo) FontWeight.Bold else FontWeight.Normal,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                 )
             }
         }
@@ -594,24 +697,40 @@ private fun ModeSegmentedToggle(
         // Demo Flow Option
         Box(
             modifier = Modifier
-                .clip(CircleShape)
-                .background(if (isDemo) Color(0x3338BDF8) else Color.Transparent)
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (isDemo) Color(0xFF242232) else Color.Transparent)
                 .clickable { onToggleDemo() }
-                .padding(horizontal = 9.dp, vertical = 4.dp),
+                .padding(horizontal = 10.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
+                if (isDemo) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .background(Color(0xFF38BDF8), CircleShape),
+                    )
+                }
                 Text(
                     text = "Demo",
-                    color = if (isDemo) Color(0xFF7DD3FC) else TextTealMuted,
+                    color = if (isDemo) Color(0xFF7DD3FC) else TextMuted,
                     fontWeight = if (isDemo) FontWeight.Bold else FontWeight.Normal,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                 )
             }
         }
     }
 }
 
+private fun formatNumber(amount: Float): String {
+    return if (amount >= 1000f) {
+        String.format(Locale.US, "%,.0f", amount)
+    } else if (amount % 1f == 0f) {
+        String.format(Locale.US, "%.0f", amount)
+    } else {
+        String.format(Locale.US, "%.1f", amount)
+    }
+}

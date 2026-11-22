@@ -1,8 +1,10 @@
 package com.aditya.moneyish.feature.control
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +61,7 @@ val InkMuted = Color(0xFFA19EAA)
  * - Crisp white titles, muted secondary text, vibrant accent metrics
  * - Tactile pin button & arrange controls
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PaperNoteCard(
     noteId: String,
@@ -75,6 +78,7 @@ fun PaperNoteCard(
     modifier: Modifier = Modifier,
     noteName: String = "",
     onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     isArrangeMode: Boolean = false,
     canMoveUp: Boolean = false,
     canMoveDown: Boolean = false,
@@ -89,7 +93,10 @@ fun PaperNoteCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
     ) {
         Row(
             modifier = Modifier
@@ -176,6 +183,7 @@ fun GoalPaperCard(
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     isArrangeMode: Boolean = false,
     canMoveUp: Boolean = false,
     canMoveDown: Boolean = false,
@@ -207,6 +215,7 @@ fun GoalPaperCard(
         onDelete = onDelete,
         noteName = goal.name,
         onClick = onClick,
+        onLongClick = onLongClick,
         isArrangeMode = isArrangeMode,
         canMoveUp = canMoveUp,
         canMoveDown = canMoveDown,
@@ -399,6 +408,7 @@ fun CapPaperCard(
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     isArrangeMode: Boolean = false,
     canMoveUp: Boolean = false,
     canMoveDown: Boolean = false,
@@ -432,6 +442,7 @@ fun CapPaperCard(
         onDelete = onDelete,
         noteName = "${cap.categoryName} Cap",
         onClick = onClick,
+        onLongClick = onLongClick,
         isArrangeMode = isArrangeMode,
         canMoveUp = canMoveUp,
         canMoveDown = canMoveDown,
@@ -560,6 +571,7 @@ fun QuitPaperCard(
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     isArrangeMode: Boolean = false,
     canMoveUp: Boolean = false,
     canMoveDown: Boolean = false,
@@ -589,6 +601,7 @@ fun QuitPaperCard(
         onDelete = onDelete,
         noteName = tracker.title,
         onClick = onClick,
+        onLongClick = onLongClick,
         isArrangeMode = isArrangeMode,
         canMoveUp = canMoveUp,
         canMoveDown = canMoveDown,
@@ -747,6 +760,7 @@ fun HabitPaperCard(
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     isArrangeMode: Boolean = false,
     canMoveUp: Boolean = false,
     canMoveDown: Boolean = false,
@@ -777,6 +791,7 @@ fun HabitPaperCard(
         onDelete = onDelete,
         noteName = habit.title,
         onClick = onClick,
+        onLongClick = onLongClick,
         isArrangeMode = isArrangeMode,
         canMoveUp = canMoveUp,
         canMoveDown = canMoveDown,

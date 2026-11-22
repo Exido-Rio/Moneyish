@@ -12,6 +12,8 @@ import com.aditya.moneyish.core.data.SettingsRepository
 import com.aditya.moneyish.core.data.TransactionRepository
 import com.aditya.moneyish.core.database.CategoryEntity
 import com.aditya.moneyish.core.database.RecurringBillEntity
+import com.aditya.moneyish.core.export.AutoBackupManager
+import com.aditya.moneyish.core.export.AutoBackupSnapshot
 import com.aditya.moneyish.core.export.BackupCodec
 import com.aditya.moneyish.core.export.BackupManager
 import com.aditya.moneyish.core.money.Periods
@@ -59,6 +61,8 @@ data class SettingsUiState(
     val topCategoryName: String? = null,
     val topCategorySpendMinor: Long = 0L,
     val lastBackupTimestamp: Long? = null,
+    val autoBackupEnabled: Boolean = true,
+    val autoBackupSnapshots: List<AutoBackupSnapshot> = emptyList(),
 )
 
 class SettingsViewModel(
@@ -69,6 +73,7 @@ class SettingsViewModel(
     private val backupManager: BackupManager,
     private val recurringBillRepository: RecurringBillRepository,
     private val goalRepository: GoalRepository,
+    private val autoBackupManager: AutoBackupManager? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -132,6 +137,14 @@ class SettingsViewModel(
                 _uiState.update { it.copy(lastBackupTimestamp = ts) }
             }
         }
+
+        viewModelScope.launch {
+            settingsRepository.observeAutoBackupEnabled().collect { enabled ->
+                _uiState.update { it.copy(autoBackupEnabled = enabled) }
+            }
+        }
+
+        refreshSnapshots()
 
         viewModelScope.launch {
             settingsRepository.observeAppLockTimeoutSeconds().collect { timeout ->
@@ -445,6 +458,58 @@ class SettingsViewModel(
                 onSuccess()
             } catch (e: Exception) {
                 onError(e.localizedMessage ?: "Failed to import backup")
+            }
+        }
+    }
+
+    fun refreshSnapshots() {
+        val snapshots = autoBackupManager?.listSnapshots() ?: emptyList()
+        _uiState.update { it.copy(autoBackupSnapshots = snapshots) }
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setAutoBackupEnabled(enabled)
+            _uiState.update { it.copy(autoBackupEnabled = enabled) }
+        }
+    }
+
+    fun createAutoBackupNow(onSuccess: (String) -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val mgr = autoBackupManager ?: error("Auto-backup is not available")
+                val result = mgr.performAutoBackup()
+                result.fold(
+                    onSuccess = { snapshot ->
+                        refreshSnapshots()
+                        onSuccess("Encrypted backup saved (${snapshot.transactionCount} entries)")
+                    },
+                    onFailure = { error ->
+                        onError(error.localizedMessage ?: "Failed to create auto-backup")
+                    },
+                )
+            } catch (e: Exception) {
+                onError(e.localizedMessage ?: "Failed to create auto-backup")
+            }
+        }
+    }
+
+    fun restoreAutoBackup(file: java.io.File, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val mgr = autoBackupManager ?: error("Auto-backup is not available")
+                val result = mgr.restoreSnapshot(file)
+                result.fold(
+                    onSuccess = {
+                        refreshSnapshots()
+                        onSuccess()
+                    },
+                    onFailure = { error ->
+                        onError(error.localizedMessage ?: "Failed to restore snapshot")
+                    },
+                )
+            } catch (e: Exception) {
+                onError(e.localizedMessage ?: "Failed to restore snapshot")
             }
         }
     }

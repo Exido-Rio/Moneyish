@@ -146,6 +146,7 @@ fun ControlScreen(
     viewModel: InsightsViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val colors = MoneyishTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currency = state.currency
@@ -153,6 +154,13 @@ fun ControlScreen(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    var isArrangeMode by remember { mutableStateOf(false) }
+
+    val onLongPressCard: () -> Unit = {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        isArrangeMode = true
+    }
 
     fun unpinItem(type: String, id: String, name: String) {
         viewModel.setPin(type, id, false)
@@ -170,8 +178,6 @@ fun ControlScreen(
             }
         }
     }
-
-    var isArrangeMode by remember { mutableStateOf(false) }
     var creatingType by remember { mutableStateOf<String?>(null) }
     var selectedGoalForAddMoney by remember { mutableStateOf<SavingsGoal?>(null) }
     var quitToReset by remember { mutableStateOf<QuitTracker?>(null) }
@@ -329,36 +335,42 @@ fun ControlScreen(
                 }
             }
 
-            // Action Button: Arrange Mode Toggle
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = if (isArrangeMode) Color(0xFFB4A9FA).copy(alpha = 0.2f) else Color(0xFF1C1A24),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isArrangeMode) Color(0xFFB4A9FA) else Color(0xFF2C2B36),
-                ),
-                modifier = Modifier.clickable { isArrangeMode = !isArrangeMode },
+            // Apple-style Done Button when in Rearrange Mode (hidden when not in arrange mode)
+            AnimatedVisibility(
+                visible = isArrangeMode,
+                enter = fadeIn() + androidx.compose.animation.scaleIn(),
+                exit = fadeOut() + androidx.compose.animation.scaleOut(),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xFFB4A9FA).copy(alpha = 0.2f),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = Color(0xFFB4A9FA),
+                    ),
+                    modifier = Modifier.clickable { isArrangeMode = false },
                 ) {
-                    Icon(
-                        imageVector = if (isArrangeMode) Icons.Rounded.Check else Icons.Rounded.SwapVert,
-                        contentDescription = "Arrange",
-                        tint = if (isArrangeMode) Color(0xFFB4A9FA) else Color(0xFFC3BDE5),
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = if (isArrangeMode) "Done" else "Arrange",
-                        maxLines = 1,
-                        softWrap = false,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isArrangeMode) Color(0xFFB4A9FA) else Color(0xFFC3BDE5),
-                        fontSize = 13.sp,
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Done",
+                            tint = Color(0xFFB4A9FA),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Done",
+                            maxLines = 1,
+                            softWrap = false,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFB4A9FA),
+                            fontSize = 13.sp,
+                        )
+                    }
                 }
             }
         }
@@ -440,6 +452,7 @@ fun ControlScreen(
                             onTogglePin = { unpinItem("GOAL", goal.id, goal.name) },
                             onDelete = { unpinItem("GOAL", goal.id, goal.name) },
                             onClick = { selectedGoalForDetail = goal },
+                            onLongClick = onLongPressCard,
                             isArrangeMode = isArrangeMode,
                             canMoveUp = idx > 0,
                             canMoveDown = idx < pinnedGoals.lastIndex,
@@ -484,6 +497,7 @@ fun ControlScreen(
                             onTogglePin = { unpinItem("CAP", cap.id, "${cap.categoryName} Cap") },
                             onDelete = { unpinItem("CAP", cap.id, "${cap.categoryName} Cap") },
                             onClick = { selectedCapForDetail = cap },
+                            onLongClick = onLongPressCard,
                             isArrangeMode = isArrangeMode,
                             canMoveUp = idx > 0,
                             canMoveDown = idx < pinnedCaps.lastIndex,
@@ -529,6 +543,7 @@ fun ControlScreen(
                             onTogglePin = { unpinItem("QUIT", tracker.id, tracker.title) },
                             onDelete = { unpinItem("QUIT", tracker.id, tracker.title) },
                             onClick = { selectedQuitForDetail = tracker },
+                            onLongClick = onLongPressCard,
                             isArrangeMode = isArrangeMode,
                             canMoveUp = idx > 0,
                             canMoveDown = idx < pinnedQuit.lastIndex,
@@ -574,6 +589,7 @@ fun ControlScreen(
                             onTogglePin = { unpinItem("HABIT", habit.id, habit.title) },
                             onDelete = { unpinItem("HABIT", habit.id, habit.title) },
                             onClick = { selectedHabitForDetail = habit },
+                            onLongClick = onLongPressCard,
                             isArrangeMode = isArrangeMode,
                             canMoveUp = idx > 0,
                             canMoveDown = idx < pinnedHabits.lastIndex,

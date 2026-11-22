@@ -161,6 +161,18 @@ class SettingsRepository(private val dao: SettingsDao) {
     suspend fun setLastBackupTimestamp(timestamp: Long) =
         put(SettingKeys.LAST_BACKUP_TIMESTAMP, timestamp.toString())
 
+    fun observeAutoBackupEnabled(): Flow<Boolean> =
+        dao.observeValue(SettingKeys.AUTO_BACKUP_ENABLED).map { it?.toBooleanStrictOrNull() ?: true }
+
+    suspend fun setAutoBackupEnabled(enabled: Boolean) =
+        put(SettingKeys.AUTO_BACKUP_ENABLED, enabled.toString())
+
+    fun observeLastAutoBackupTimestamp(): Flow<Long?> =
+        dao.observeValue(SettingKeys.LAST_AUTO_BACKUP_TIMESTAMP).map { it?.toLongOrNull() }
+
+    suspend fun setLastAutoBackupTimestamp(timestamp: Long) =
+        put(SettingKeys.LAST_AUTO_BACKUP_TIMESTAMP, timestamp.toString())
+
     fun observeCapturedPackages(): Flow<Set<String>> =
         dao.observeValue(SettingKeys.CAPTURED_PACKAGES).map { raw ->
             val effective = if (raw == null || raw == SettingKeys.OLD_DEFAULT_PACKAGES) {

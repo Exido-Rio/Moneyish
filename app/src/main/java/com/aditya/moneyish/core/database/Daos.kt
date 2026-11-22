@@ -212,6 +212,9 @@ interface RecurringBillDao {
 
     @Query("SELECT * FROM recurring_bills")
     suspend fun all(): List<RecurringBillEntity>
+
+    @Query("DELETE FROM recurring_bills")
+    suspend fun clearAll()
 }
 
 @Dao

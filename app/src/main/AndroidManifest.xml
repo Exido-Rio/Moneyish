@@ -49,6 +49,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- Auto Backup Alarm Receiver -->
+        <receiver
+            android:name=".core.export.AutoBackupReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Widget 1: Safe Spend & Left (2x1 / 2x2) -->
         <receiver
             android:name=".core.widget.SafeSpendWidgetProvider"

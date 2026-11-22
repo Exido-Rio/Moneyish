@@ -105,7 +105,7 @@ fun FloatingNavDock(
 
                 // Slot 1: Calendar (Tab 2 of 4)
                 DockItem(
-                    icon = Icons.Rounded.CalendarMonth,
+                    icon = ImageVector.vectorResource(R.drawable.ic_nav_calendar_apple),
                     label = "Calendar, tab 2 of 4",
                     isSelected = currentPage == NAV_PAGE_CALENDAR,
                     onClick = {
@@ -144,7 +144,7 @@ fun FloatingNavDock(
 
                 // Slot 3: Insights (Tab 3 of 4)
                 DockItem(
-                    icon = Icons.Rounded.BarChart,
+                    icon = ImageVector.vectorResource(R.drawable.ic_nav_insights_apple),
                     label = "Insights, tab 3 of 4",
                     isSelected = currentPage == NAV_PAGE_INSIGHTS,
                     onClick = {
@@ -158,7 +158,7 @@ fun FloatingNavDock(
 
                 // Slot 4: Settings (Tab 4 of 4)
                 DockItem(
-                    icon = Icons.Rounded.Settings,
+                    icon = ImageVector.vectorResource(R.drawable.ic_nav_settings_apple),
                     label = "Settings, tab 4 of 4",
                     isSelected = currentPage == NAV_PAGE_SETTINGS,
                     onClick = {

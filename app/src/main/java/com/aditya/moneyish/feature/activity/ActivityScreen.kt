@@ -21,6 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -72,7 +76,7 @@ fun ActivityScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(Color(0xFF0C0B10))
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
@@ -82,16 +86,16 @@ fun ActivityScreen(
     ) {
         // 1. Calendar Card
         Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = colors.surface,
-            border = BorderStroke(1.dp, Color(0xFF22212E)),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xFF15141B),
+            border = BorderStroke(1.dp, Color(0xFF24222E)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // Month Header: ‹ November 2026 › + spent total
+                // Month Header: < November 2026 > + spent total
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -101,12 +105,11 @@ fun ActivityScreen(
                         onClick = viewModel::previousMonth,
                         modifier = Modifier.size(36.dp),
                     ) {
-                        Text(
-                            text = "‹",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textSecondary,
-                            fontSize = 22.sp,
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronLeft,
+                            contentDescription = "Previous Month",
+                            tint = Color(0xFF7E7C8B),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
 
@@ -115,15 +118,15 @@ fun ActivityScreen(
                             text = state.monthTitle.ifBlank { "November 2026" },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary,
-                            fontSize = 17.sp,
+                            color = Color.White,
+                            fontSize = 18.sp,
                         )
-                        Spacer(Modifier.height(1.dp))
+                        Spacer(Modifier.height(2.dp))
                         Text(
-                            text = Money.formatMinorCompact(state.monthTotalMinor, currency) + " spent",
+                            text = Money.formatMinorWhole(state.monthTotalMinor, currency) + " spent",
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary,
-                            fontSize = 12.sp,
+                            color = Color(0xFF7E7C8B),
+                            fontSize = 12.5.sp,
                         )
                     }
 
@@ -131,12 +134,11 @@ fun ActivityScreen(
                         onClick = viewModel::nextMonth,
                         modifier = Modifier.size(36.dp),
                     ) {
-                        Text(
-                            text = "›",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textSecondary,
-                            fontSize = 22.sp,
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = "Next Month",
+                            tint = Color(0xFF7E7C8B),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
@@ -154,7 +156,7 @@ fun ActivityScreen(
                                 text = day,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = colors.textTertiary,
+                                color = Color(0xFF7E7C8B),
                                 fontSize = 11.5.sp,
                             )
                         }
@@ -210,12 +212,12 @@ fun ActivityScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LegendItem(color = colors.accent, label = "Spending")
-                    LegendRing(color = colors.income, label = "No spending")
+                    LegendItem(color = Color(0xFFA78BFA), label = "Spending")
+                    LegendRing(color = Color(0xFF10B981), label = "No spending")
                 }
             }
         }
@@ -223,23 +225,23 @@ fun ActivityScreen(
         // 2. No-Spend Streak Banner (Correct singular/plural: 1 day vs X days)
         if (state.noSpendDays > 0) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = colors.income.copy(alpha = 0.10f),
-                border = BorderStroke(1.dp, colors.income.copy(alpha = 0.22f)),
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xFF0F1E19),
+                border = BorderStroke(1.dp, Color(0xFF18382D)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RingDot(color = colors.income, size = 11.dp)
+                    RingDot(color = Color(0xFF10B981), size = 12.dp)
                     Text(
                         text = "${state.noSpendDays} ${if (state.noSpendDays == 1) "day" else "days"} with no spending this month",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
-                        color = colors.textPrimary,
-                        fontSize = 13.5.sp,
+                        color = Color.White,
+                        fontSize = 14.sp,
                     )
                 }
             }
@@ -346,8 +348,8 @@ private fun DayCell(
             .clip(CircleShape)
             .then(
                 when {
-                    isSelected -> Modifier.border(1.5.dp, colors.income, CircleShape)
-                    isToday -> Modifier.border(1.2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                    isSelected -> Modifier.border(1.5.dp, Color(0xFF10B981), CircleShape)
+                    isToday -> Modifier.border(1.5.dp, Color(0xFF10B981), CircleShape)
                     else -> Modifier
                 },
             )
@@ -357,7 +359,7 @@ private fun DayCell(
         when {
             spent > 0L -> {
                 // Sized spend bubble in category jewel color with day number centered inside
-                val bubbleSize = (26f + 9f * bubbleFraction).dp
+                val bubbleSize = (33f + 3f * bubbleFraction).dp
                 Box(
                     modifier = Modifier
                         .size(bubbleSize)
@@ -369,8 +371,8 @@ private fun DayCell(
                         text = date.dayOfMonth.toString(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = CategoryColors.TileIconDark,
-                        fontSize = 11.5.sp,
+                        color = Color(0xFF161320),
+                        fontSize = 12.sp,
                     )
                 }
             }
@@ -385,11 +387,11 @@ private fun DayCell(
                         text = date.dayOfMonth.toString(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
-                        color = colors.textPrimary,
-                        fontSize = 11.sp,
+                        color = Color.White,
+                        fontSize = 11.5.sp,
                     )
                     Spacer(Modifier.height(1.dp))
-                    RingDot(color = colors.income, size = 8.dp)
+                    RingDot(color = Color(0xFF10B981), size = 6.5.dp)
                 }
             }
 
@@ -404,14 +406,14 @@ private fun DayCell(
                         text = date.dayOfMonth.toString(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Normal,
-                        color = if (isFuture) colors.textTertiary.copy(alpha = 0.40f) else colors.textTertiary,
-                        fontSize = 11.sp,
+                        color = if (isFuture) Color(0xFF7E7C8B).copy(alpha = 0.40f) else Color(0xFF7E7C8B),
+                        fontSize = 11.5.sp,
                     )
                     Spacer(Modifier.height(2.dp))
                     Box(
                         modifier = Modifier
-                            .size(3.dp)
-                            .background(colors.textTertiary.copy(alpha = 0.25f), CircleShape),
+                            .size(2.5.dp)
+                            .background(Color(0xFF7E7C8B).copy(alpha = 0.35f), CircleShape),
                     )
                 }
             }
@@ -432,24 +434,22 @@ private fun RecentDayCard(
     onEdit: (Long) -> Unit,
     onOpenTimeline: (RecentDay) -> Unit,
 ) {
-    val colors = MoneyishTheme.colors
-
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, Color(0xFF22212E)),
+        shape = RoundedCornerShape(24.dp),
+        color = Color(0xFF15141B),
+        border = BorderStroke(1.dp, Color(0xFF24222E)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.Top,
         ) {
             // Day number + Day of week (Clickable to open Day Timeline Sheet)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .width(36.dp)
+                    .width(38.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { onOpenTimeline(day) },
             ) {
@@ -457,29 +457,29 @@ private fun RecentDayCard(
                     text = day.date.dayOfMonth.toString(),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
-                    fontSize = 24.sp,
+                    color = Color.White,
+                    fontSize = 26.sp,
                 )
                 Text(
                     text = day.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = colors.textTertiary,
-                    fontSize = 10.sp,
+                    color = Color(0xFF7E7C8B),
+                    fontSize = 10.5.sp,
                 )
             }
 
             // Right side: Payment summary and badges
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text(
                     text = "${Money.formatMinorWhole(day.totalMinor, currency)} · ${day.rows.size} ${if (day.rows.size == 1) "payment" else "payments"}",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.textPrimary,
-                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    fontSize = 16.sp,
                     modifier = Modifier.clickable { onOpenTimeline(day) },
                 )
 
@@ -487,8 +487,8 @@ private fun RecentDayCard(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     day.rows.take(4).forEach { item ->
                         val bubbleColor = CategoryColors.tileColor(item.category.id, item.category.icon, item.category.name)
@@ -507,27 +507,21 @@ private fun RecentDayCard(
                     }
 
                     if (day.rows.size > 4) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.width(56.dp),
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1F1D27))
+                                .clickable { onOpenTimeline(day) },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.surfaceHigh)
-                                    .clickable { onOpenTimeline(day) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "+${day.rows.size - 4}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.textSecondary,
-                                )
-                            }
-                            Spacer(Modifier.height(24.dp))
+                            Text(
+                                text = "+${day.rows.size - 4}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF7E7C8B),
+                                fontSize = 13.sp,
+                            )
                         }
                     }
                 }
@@ -545,12 +539,11 @@ private fun PaymentBubble(
     fraction: Float,
     onClick: () -> Unit,
 ) {
-    val colors = MoneyishTheme.colors
-    val size = (42f + 12f * fraction.coerceIn(0f, 1f)).dp
+    val size = (42f + 16f * fraction.coerceIn(0f, 1f)).dp
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.width(56.dp),
     ) {
         Box(
@@ -565,17 +558,17 @@ private fun PaymentBubble(
                 text = amountText,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = CategoryColors.TileIconDark,
+                color = Color(0xFF161320),
                 textAlign = TextAlign.Center,
                 fontSize = 11.5.sp,
                 maxLines = 1,
             )
         }
 
-        // Category icon badge (replaces truncated text like "panner...")
+        // Category icon badge
         Surface(
             shape = CircleShape,
-            color = bubbleColor.copy(alpha = 0.16f),
+            color = bubbleColor.copy(alpha = 0.18f),
             border = BorderStroke(1.dp, bubbleColor.copy(alpha = 0.35f)),
             modifier = Modifier
                 .size(24.dp)

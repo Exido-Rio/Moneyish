@@ -112,4 +112,12 @@ object SettingKeys {
     const val THEME_MODE = "theme_mode"
     const val STICKY_NOTES_RAIL = "sticky_notes_rail"
     const val LAST_BACKUP_TIMESTAMP = "last_backup_timestamp"
+    const val AUTO_BACKUP_ENABLED = "auto_backup_enabled"
+    const val LAST_AUTO_BACKUP_TIMESTAMP = "last_auto_backup_timestamp"
+    const val KEY_GOALS = "insights_savings_goals_json"
+    const val KEY_CAPS = "insights_category_caps_json"
+    const val KEY_QUIT = "insights_quit_trackers_json"
+    const val KEY_HABITS = "insights_financial_habits_json"
+    const val KEY_PINNED_TAB = "insights_active_pinned_tab"
+    const val KEY_NOTE_PINNED = "insights_note_pinned_state"
 }
