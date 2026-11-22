@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.design.components.CategoryColors
 import com.aditya.moneyish.core.design.components.CategoryIcon
 import com.aditya.moneyish.core.money.Money
@@ -40,11 +41,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-private val SheetBackground = Color(0xFF0F0E13)
-private val CardBackground = Color(0xFF181720)
-private val BorderColor = Color(0xFF262533)
-private val TextMuted = Color(0xFF9E9EA8)
-private val AccentGold = Color(0xFFEAA75D)
+private val SheetBackground: Color @Composable get() = MoneyishTheme.colors.surface
+private val CardBackground: Color @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val BorderColor: Color @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val TextMuted: Color @Composable get() = MoneyishTheme.colors.textSecondary
+private val AccentGold: Color @Composable get() = MoneyishTheme.colors.travel
 
 /**
  * Dedicated Month Spending Breakdown Sheet matching reference image:
@@ -63,6 +64,7 @@ fun MonthBreakdownSheet(
     onEditTransaction: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MoneyishTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val today = remember { LocalDate.now() }
     val daysElapsed = remember(today) { today.dayOfMonth.coerceAtLeast(1) }
@@ -99,7 +101,7 @@ fun MonthBreakdownSheet(
                     .padding(top = 12.dp, bottom = 10.dp)
                     .width(38.dp)
                     .height(4.dp)
-                    .background(Color(0xFF4A4955), CircleShape),
+                    .background(colors.surfaceHigh, CircleShape),
             )
         },
         modifier = modifier,
@@ -124,7 +126,7 @@ fun MonthBreakdownSheet(
                 text = Money.formatMinorCompact(state.spentMinor, state.homeCurrency),
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = colors.textPrimary,
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -163,7 +165,7 @@ fun MonthBreakdownSheet(
                             text = perDayText,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                         )
                     }
 
@@ -182,7 +184,7 @@ fun MonthBreakdownSheet(
                             text = Money.formatMinorCompact(state.spentTodayMinor, state.homeCurrency),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                         )
                     }
 
@@ -200,7 +202,7 @@ fun MonthBreakdownSheet(
                             text = budgetUsedPercentText,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                         )
                     }
                 }
@@ -277,13 +279,13 @@ fun MonthBreakdownSheet(
                                     text = summary.category.name,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                 )
                                 Text(
                                     text = Money.formatMinorWhole(summary.totalMinor, state.homeCurrency),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                 )
                             }
 
@@ -294,7 +296,7 @@ fun MonthBreakdownSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(3.5.dp)
-                                    .background(Color(0xFF262533), CircleShape),
+                                    .background(colors.surface, CircleShape),
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -394,7 +396,7 @@ fun MonthBreakdownSheet(
                                 text = displayTitle,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
+                                color = colors.textPrimary,
                                 maxLines = 1,
                             )
                             Spacer(Modifier.height(2.dp))
@@ -410,7 +412,7 @@ fun MonthBreakdownSheet(
                             text = Money.formatMinorCompact(item.transaction.amountMinor, state.homeCurrency),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                         )
                     }
                 }

@@ -80,7 +80,31 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            MoneyishTheme {
+            val themeMode by settingsRepository.observeThemeMode().collectAsStateWithLifecycle(initialValue = "DARK")
+            val liquidGlassEnabled by settingsRepository.observeLiquidGlassEnabled().collectAsStateWithLifecycle(initialValue = false)
+
+            MoneyishTheme(
+                themeMode = themeMode,
+                isLiquidGlassEnabled = liquidGlassEnabled,
+            ) {
+                val systemInDark = androidx.compose.foundation.isSystemInDarkTheme()
+                val isDark = when (themeMode.uppercase()) {
+                    "LIGHT" -> false
+                    "SYSTEM" -> systemInDark
+                    else -> true
+                }
+
+                val view = androidx.compose.ui.platform.LocalView.current
+                if (!view.isInEditMode) {
+                    androidx.compose.runtime.SideEffect {
+                        val window = (view.context as Activity).window
+                        androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                            isAppearanceLightStatusBars = !isDark
+                            isAppearanceLightNavigationBars = !isDark
+                        }
+                    }
+                }
+
                 val context = LocalContext.current
                 val securityPrefs = remember { context.getSharedPreferences("moneyish_security", Context.MODE_PRIVATE) }
                 val initialAppLock = remember { securityPrefs.getBoolean("app_lock_enabled", false) }
@@ -197,8 +221,11 @@ class MainActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(SplashColors.Background),
+                        .background(MoneyishTheme.colors.background),
                 ) {
+                    // Ambient fluid aurora lighting when liquid glass is active
+                    com.aditya.moneyish.core.design.components.LiquidAuroraBackdrop()
+
                     // Main navigation host initializes underneath so Home data and UI are warm
                     val initialPage = intent?.getIntExtra("target_page", 2) ?: 2
                     MoneyishNavHost(

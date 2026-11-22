@@ -44,7 +44,7 @@ fun SplitBentoCard(
             .then(clickableModifier),
         shape = RoundedCornerShape(18.dp),
         color = colors.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF23222D)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.surfaceHigh),
     ) {
         Column(
             modifier = Modifier

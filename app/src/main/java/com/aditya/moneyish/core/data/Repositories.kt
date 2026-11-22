@@ -149,6 +149,12 @@ class SettingsRepository(private val dao: SettingsDao) {
     suspend fun setThemeMode(mode: String) =
         put(SettingKeys.THEME_MODE, mode)
 
+    fun observeLiquidGlassEnabled(): Flow<Boolean> =
+        dao.observeValue(SettingKeys.LIQUID_GLASS_ENABLED).map { it?.toBooleanStrictOrNull() ?: false }
+
+    suspend fun setLiquidGlassEnabled(enabled: Boolean) =
+        put(SettingKeys.LIQUID_GLASS_ENABLED, enabled.toString())
+
     fun observeStickyNotesRail(): Flow<String> =
         dao.observeValue(SettingKeys.STICKY_NOTES_RAIL).map { it ?: "RIGHT" }
 

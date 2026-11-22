@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CurrencyRupee
@@ -154,6 +155,29 @@ fun AppearanceScreen(
                         isSelected = state.themeMode == "DARK",
                         onClick = { viewModel.setThemeMode("DARK") },
                         modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // Group 2.5: CUSTOM STYLING (Liquid Glass UI)
+            Column {
+                Text(
+                    text = "CUSTOM STYLING",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textTertiary,
+                    modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+                )
+
+                SettingSectionCard {
+                    SettingSwitchRow(
+                        title = "Liquid Glass UI",
+                        subtitle = "Frosted specular blur, translucent acrylic & fluid ambient lighting",
+                        icon = Icons.Rounded.AutoAwesome,
+                        iconBgColor = Color(0xFF8B5CF6).copy(alpha = 0.2f),
+                        iconTint = Color(0xFFA78BFA),
+                        checked = state.liquidGlassEnabled,
+                        onCheckedChange = { viewModel.setLiquidGlassEnabled(it) },
                     )
                 }
             }

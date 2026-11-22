@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -193,13 +194,16 @@ fun GoalPaperCard(
 ) {
     val isComplete = goal.savedAmountMinor >= goal.targetAmountMinor && goal.targetAmountMinor > 0
 
-    // Goals palette matching screenshot
-    val cardBackground = Color(0xFF161320)
-    val cardBorder = Color(0xFF28233A)
-    val accentColor = Color(0xFFA78BFA)
-    val spineTextColor = Color(0xFF7D72B8)
-    val badgeBackground = Color(0xFF28233C)
-    val pinBg = Color(0xFF28223E)
+    val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+
+    // Goals palette matching theme
+    val cardBackground = if (isDark) Color(0xFF161320) else colors.surface
+    val cardBorder = if (isDark) Color(0xFF28233A) else colors.surfaceHigh
+    val accentColor = if (isDark) Color(0xFFA78BFA) else colors.accent
+    val spineTextColor = if (isDark) Color(0xFF7D72B8) else colors.accent
+    val badgeBackground = if (isDark) Color(0xFF28233C) else colors.accent.copy(alpha = 0.15f)
+    val pinBg = if (isDark) Color(0xFF28223E) else colors.accent.copy(alpha = 0.12f)
 
     PaperNoteCard(
         noteId = goal.id,
@@ -234,7 +238,7 @@ fun GoalPaperCard(
                     text = goal.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = colors.textPrimary,
                     fontSize = 18.sp,
                     modifier = Modifier.weight(1f),
                 )
@@ -292,13 +296,13 @@ fun GoalPaperCard(
                             text = Money.formatMinorWhole(goal.savedAmountMinor, currency),
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                             fontSize = 15.sp,
                         )
                         Text(
                             text = " of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF7E7C8B),
+                            color = colors.textSecondary,
                             fontSize = 14.sp,
                         )
                     }
@@ -312,7 +316,7 @@ fun GoalPaperCard(
                         Text(
                             text = "$paceText$sep$targetText",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF7E7C8B),
+                            color = colors.textSecondary,
                             fontSize = 12.sp,
                         )
                     }
@@ -324,14 +328,14 @@ fun GoalPaperCard(
                         listOf(100_00L to "+₹100", 500_00L to "+₹500", 1000_00L to "+₹1k").forEach { (amount, label) ->
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = Color(0xFF241F35),
+                                color = if (isDark) Color(0xFF241F35) else colors.surfaceHigh,
                                 modifier = Modifier.clickable { onAddMoney(amount) },
                             ) {
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFFC4B8FA),
+                                    color = if (isDark) Color(0xFFC4B8FA) else colors.accent,
                                     fontSize = 12.sp,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 )
@@ -369,7 +373,7 @@ fun GoalPaperCard(
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             // Track
                             drawCircle(
-                                color = Color(0xFF252136),
+                                color = if (isDark) Color(0xFF252136) else colors.surfaceHigh,
                                 style = Stroke(width = 4.5.dp.toPx()),
                             )
                             // Progress arc
@@ -385,7 +389,7 @@ fun GoalPaperCard(
                             text = "${goal.progressPercent}%",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                         )
                     }
                 }
@@ -420,13 +424,16 @@ fun CapPaperCard(
     val fraction = if (cap.limitMinor > 0) (cap.spentMinor.toFloat() / cap.limitMinor.toFloat()).coerceIn(0f, 1f) else 0f
     val remaining = maxOf(0L, cap.limitMinor - cap.spentMinor)
 
-    // Caps palette matching screenshot
-    val cardBackground = Color(0xFF1E1710)
-    val cardBorder = Color(0xFF332415)
-    val accentColor = Color(0xFFF59E0B)
-    val spineTextColor = Color(0xFFA66E1C)
-    val badgeBackground = Color(0xFF342514)
-    val pinBg = Color(0xFF342514)
+    val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+
+    // Caps palette matching theme
+    val cardBackground = if (isDark) Color(0xFF1E1710) else colors.surface
+    val cardBorder = if (isDark) Color(0xFF332415) else colors.surfaceHigh
+    val accentColor = if (isDark) Color(0xFFF59E0B) else Color(0xFFD97706)
+    val spineTextColor = if (isDark) Color(0xFFA66E1C) else Color(0xFFB45309)
+    val badgeBackground = if (isDark) Color(0xFF342514) else Color(0xFFF59E0B).copy(alpha = 0.15f)
+    val pinBg = if (isDark) Color(0xFF342514) else Color(0xFFF59E0B).copy(alpha = 0.12f)
 
     PaperNoteCard(
         noteId = cap.id,
@@ -461,7 +468,7 @@ fun CapPaperCard(
                     text = "${cap.categoryName} Cap",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = colors.textPrimary,
                     fontSize = 18.sp,
                     modifier = Modifier.weight(1f),
                 )
@@ -515,13 +522,13 @@ fun CapPaperCard(
                     text = Money.formatMinorWhole(cap.spentMinor, currency),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = colors.textPrimary,
                     fontSize = 15.sp,
                 )
                 Text(
                     text = " spent of ${Money.formatMinorWhole(cap.limitMinor, currency)} limit  ",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF7E7C8B),
+                    color = colors.textSecondary,
                     fontSize = 13.5.sp,
                 )
                 Text(
@@ -541,7 +548,7 @@ fun CapPaperCard(
                     .fillMaxWidth()
                     .height(8.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFF2E2215)),
+                    .background(if (isDark) Color(0xFF2E2215) else colors.surfaceHigh),
             ) {
                 Box(
                     modifier = Modifier
@@ -579,13 +586,16 @@ fun QuitPaperCard(
     onMoveDown: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    // Quit palette matching screenshot
-    val cardBackground = Color(0xFF0F1B17)
-    val cardBorder = Color(0xFF193229)
-    val accentColor = Color(0xFF10B981)
-    val spineTextColor = Color(0xFF136B51)
-    val badgeBackground = Color(0xFF173329)
-    val pinBg = Color(0xFF173329)
+    val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+
+    // Quit palette matching theme
+    val cardBackground = if (isDark) Color(0xFF0F1B17) else colors.surface
+    val cardBorder = if (isDark) Color(0xFF193229) else colors.surfaceHigh
+    val accentColor = if (isDark) Color(0xFF10B981) else Color(0xFF059669)
+    val spineTextColor = if (isDark) Color(0xFF136B51) else Color(0xFF047857)
+    val badgeBackground = if (isDark) Color(0xFF173329) else Color(0xFF10B981).copy(alpha = 0.15f)
+    val pinBg = if (isDark) Color(0xFF173329) else Color(0xFF10B981).copy(alpha = 0.12f)
 
     PaperNoteCard(
         noteId = tracker.id,
@@ -620,7 +630,7 @@ fun QuitPaperCard(
                     text = tracker.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = colors.textPrimary,
                     fontSize = 18.sp,
                     modifier = Modifier.weight(1f),
                 )
@@ -676,14 +686,14 @@ fun QuitPaperCard(
                         text = "${Money.formatMinorWhole(tracker.savedAmountMinor, currency)} saved so far",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = colors.textPrimary,
                         fontSize = 15.sp,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = "≈ ${Money.formatMinorWhole(tracker.dailyCostMinor, currency)}/day cost avoided",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF7E7C8B),
+                        color = colors.textSecondary,
                         fontSize = 12.sp,
                     )
 
@@ -718,8 +728,8 @@ fun QuitPaperCard(
                 // Rounded Square Badge ("1" / "day clean")
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFF142922),
-                    border = BorderStroke(1.dp, Color(0xFF1C3B31)),
+                    color = if (isDark) Color(0xFF142922) else Color(0xFF10B981).copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, if (isDark) Color(0xFF1C3B31) else Color(0xFF10B981).copy(alpha = 0.25f)),
                     modifier = Modifier.size(width = 56.dp, height = 54.dp),
                 ) {
                     Column(
@@ -739,7 +749,7 @@ fun QuitPaperCard(
                             text = if (tracker.daysClean == 1) "day clean" else "days clean",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                             fontWeight = FontWeight.Medium,
-                            color = Color(0xFF5FA892),
+                            color = if (isDark) Color(0xFF5FA892) else Color(0xFF047857),
                         )
                     }
                 }
@@ -770,12 +780,15 @@ fun HabitPaperCard(
 ) {
     val isDoneToday = habit.isCompletedToday()
 
-    val cardBackground = Color(0xFF1B1912)
-    val cardBorder = Color(0xFF302B1E)
-    val accentColor = Color(0xFFD4B982)
-    val spineTextColor = Color(0xFF998357)
-    val badgeBackground = Color(0xFF332B18)
-    val pinBg = Color(0xFF332B18)
+    val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+
+    val cardBackground = if (isDark) Color(0xFF1B1912) else colors.surface
+    val cardBorder = if (isDark) Color(0xFF302B1E) else colors.surfaceHigh
+    val accentColor = if (isDark) Color(0xFFD4B982) else Color(0xFFD97706)
+    val spineTextColor = if (isDark) Color(0xFF998357) else Color(0xFFB45309)
+    val badgeBackground = if (isDark) Color(0xFF332B18) else Color(0xFFF59E0B).copy(alpha = 0.15f)
+    val pinBg = if (isDark) Color(0xFF332B18) else Color(0xFFF59E0B).copy(alpha = 0.12f)
 
     PaperNoteCard(
         noteId = habit.id,
@@ -809,7 +822,7 @@ fun HabitPaperCard(
                     text = habit.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = colors.textPrimary,
                     fontSize = 18.sp,
                     modifier = Modifier.weight(1f),
                 )

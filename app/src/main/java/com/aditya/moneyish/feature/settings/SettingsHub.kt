@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -127,6 +128,7 @@ fun SettingsHubScreen(
 ) {
     val context = LocalContext.current
     val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
@@ -223,7 +225,7 @@ fun SettingsHubScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0C0B10)),
+            .background(colors.background),
     ) {
         SettingTopBar(title = "Settings", onBack = onBack)
 
@@ -250,8 +252,8 @@ fun SettingsHubScreen(
 
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = Color(0xFF15141B),
-                border = BorderStroke(1.dp, Color(0xFF24222E)),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.surfaceHigh),
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics {
@@ -268,14 +270,14 @@ fun SettingsHubScreen(
                         text = statusTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = colors.textPrimary,
                         fontSize = 19.sp,
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = "Encrypted on this phone · No trackers · No internet",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF7E7C8B),
+                        color = colors.textSecondary,
                         fontSize = 12.5.sp,
                     )
 
@@ -363,7 +365,7 @@ fun SettingsHubScreen(
                                         text = "Encryption",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
-                                        color = Color.White,
+                                        color = colors.textPrimary,
                                         fontSize = 14.5.sp,
                                     )
                                 }
@@ -406,7 +408,7 @@ fun SettingsHubScreen(
                                         text = "App lock",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
-                                        color = Color.White,
+                                        color = colors.textPrimary,
                                         fontSize = 14.5.sp,
                                     )
                                 }
@@ -453,7 +455,7 @@ fun SettingsHubScreen(
                                         text = "Backup",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
-                                        color = Color.White,
+                                        color = colors.textPrimary,
                                         fontSize = 14.5.sp,
                                     )
                                 }
@@ -465,13 +467,13 @@ fun SettingsHubScreen(
                                         text = if (backupActive) backupDateStr ?: "Active" else "Never backed up",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (backupActive) Color.White else Color(0xFFF59E0B),
+                                        color = if (backupActive) colors.textPrimary else Color(0xFFF59E0B),
                                         fontSize = 13.5.sp,
                                     )
                                     Icon(
                                         imageVector = Icons.Rounded.ChevronRight,
                                         contentDescription = null,
-                                        tint = if (backupActive) Color(0xFF7E7C8B) else Color(0xFFF59E0B),
+                                        tint = if (backupActive) colors.textTertiary else Color(0xFFF59E0B),
                                         modifier = Modifier.size(16.dp),
                                     )
                                 }
@@ -493,10 +495,10 @@ fun SettingsHubScreen(
                         title = "Your money",
                         subtitle = "Budget, accounts, categories & net worth",
                         icon = Icons.Rounded.AccountBalanceWallet,
-                        iconBgColor = Color(0xFF132E27),
+                        iconBgColor = if (isDark) Color(0xFF132E27) else Color(0xFF10B981).copy(alpha = 0.12f),
                         iconTint = Color(0xFF10B981),
                         trailingText = budgetText,
-                        trailingTextColor = Color.White,
+                        trailingTextColor = colors.textPrimary,
                         onClick = { onNavigate(Routes.SETTINGS_YOUR_MONEY) },
                     )
                     SettingDivider()
@@ -506,10 +508,10 @@ fun SettingsHubScreen(
                         title = "Auto-capture payments",
                         subtitle = "Auto-detect payment notifications",
                         icon = Icons.Rounded.Contactless,
-                        iconBgColor = Color(0xFF2E2214),
+                        iconBgColor = if (isDark) Color(0xFF2E2214) else Color(0xFFF59E0B).copy(alpha = 0.12f),
                         iconTint = Color(0xFFF59E0B),
                         trailingText = if (state.autoCaptureEnabled) "Active" else "Off",
-                        trailingTextColor = if (state.autoCaptureEnabled) Color(0xFF10B981) else Color(0xFF7E7C8B),
+                        trailingTextColor = if (state.autoCaptureEnabled) Color(0xFF10B981) else colors.textSecondary,
                         onClick = { onNavigate(Routes.SETTINGS_LOGGING) },
                     )
                     SettingDivider()
@@ -521,10 +523,10 @@ fun SettingsHubScreen(
                         title = "Reminders & widgets",
                         subtitle = remindersSubtitle,
                         icon = Icons.Rounded.Notifications,
-                        iconBgColor = Color(0xFF2E1818),
+                        iconBgColor = if (isDark) Color(0xFF2E1818) else Color(0xFFF87171).copy(alpha = 0.12f),
                         iconTint = Color(0xFFF87171),
                         trailingText = if (state.remindersEnabled) "On" else "Off",
-                        trailingTextColor = if (state.remindersEnabled) Color(0xFF10B981) else Color(0xFF7E7C8B),
+                        trailingTextColor = if (state.remindersEnabled) Color(0xFF10B981) else colors.textSecondary,
                         onClick = { onNavigate(Routes.SETTINGS_REMINDERS) },
                     )
                     SettingDivider()
@@ -534,10 +536,10 @@ fun SettingsHubScreen(
                         title = "How it looks",
                         subtitle = "Pure dark theme, currency & ring display",
                         icon = Icons.Rounded.Palette,
-                        iconBgColor = Color(0xFF10282C),
+                        iconBgColor = if (isDark) Color(0xFF10282C) else Color(0xFF2DD4BF).copy(alpha = 0.14f),
                         iconTint = Color(0xFF2DD4BF),
                         trailingText = state.homeCurrency,
-                        trailingTextColor = Color.White,
+                        trailingTextColor = colors.textPrimary,
                         onClick = { onNavigate(Routes.SETTINGS_APPEARANCE) },
                     )
                 }
@@ -585,7 +587,7 @@ fun SettingsHubScreen(
                                     }
                                 },
                                 icon = Icons.Rounded.Lock,
-                                iconBgColor = Color(0xFF221B32),
+                                iconBgColor = if (isDark) Color(0xFF221B32) else Color(0xFFA78BFA).copy(alpha = 0.14f),
                                 iconTint = Color(0xFFA78BFA),
                             )
 
@@ -595,7 +597,7 @@ fun SettingsHubScreen(
                                     title = "Require lock",
                                     subtitle = "When to ask for authentication",
                                     icon = Icons.Rounded.AccessTime,
-                                    iconBgColor = Color(0xFF6366F1).copy(alpha = 0.20f),
+                                    iconBgColor = if (isDark) Color(0xFF6366F1).copy(alpha = 0.20f) else Color(0xFF6366F1).copy(alpha = 0.12f),
                                     iconTint = Color(0xFFA5B4FC),
                                     trailingText = timeoutLabel,
                                     onClick = { showTimeoutSheet = true },
@@ -610,7 +612,7 @@ fun SettingsHubScreen(
                         title = "Data backup",
                         subtitle = null,
                         icon = Icons.Rounded.Upload,
-                        iconBgColor = Color(0xFF122432),
+                        iconBgColor = if (isDark) Color(0xFF122432) else Color(0xFF38BDF8).copy(alpha = 0.14f),
                         iconTint = Color(0xFF38BDF8),
                         trailingText = null,
                         onClick = { showBackupSheet = true },
@@ -622,7 +624,7 @@ fun SettingsHubScreen(
                         title = "Data privacy & storage",
                         subtitle = null,
                         icon = Icons.Rounded.Shield,
-                        iconBgColor = Color(0xFF132B25),
+                        iconBgColor = if (isDark) Color(0xFF132B25) else Color(0xFF14B8A6).copy(alpha = 0.14f),
                         iconTint = Color(0xFF14B8A6),
                         trailingText = null,
                         onClick = { onNavigate(Routes.SETTINGS_PRIVACY) },
@@ -634,7 +636,7 @@ fun SettingsHubScreen(
                         title = "Delete all data",
                         subtitle = "Permanently wipe everything from this phone",
                         icon = Icons.Rounded.DeleteForever,
-                        iconBgColor = Color(0xFF2D161A),
+                        iconBgColor = if (isDark) Color(0xFF2D161A) else Color(0xFFEF4444).copy(alpha = 0.12f),
                         iconTint = Color(0xFFEF4444),
                         isDestructive = true,
                         onClick = { showDeleteActionSheet = true },
@@ -648,7 +650,7 @@ fun SettingsHubScreen(
             Text(
                 text = "Moneyish v1.0 • 100% Local & Offline",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF7E7C8B),
+                color = colors.textSecondary,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
 
@@ -661,7 +663,7 @@ fun SettingsHubScreen(
     if (showBackupSheet) {
         ModalBottomSheet(
             onDismissRequest = { showBackupSheet = false },
-            containerColor = Color(0xFF15141B),
+            containerColor = colors.surface,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -848,7 +850,7 @@ fun SettingsHubScreen(
                     Text("Cancel", color = colors.textTertiary)
                 }
             },
-            containerColor = Color(0xFF1E1D24),
+            containerColor = colors.surface,
         )
     }
 
@@ -856,7 +858,7 @@ fun SettingsHubScreen(
     if (showDeleteActionSheet) {
         ModalBottomSheet(
             onDismissRequest = { showDeleteActionSheet = false },
-            containerColor = Color(0xFF15141B),
+            containerColor = colors.surface,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -948,7 +950,7 @@ fun SettingsHubScreen(
     if (showCsvUpcomingDialog) {
         AlertDialog(
             onDismissRequest = { showCsvUpcomingDialog = false },
-            containerColor = Color(0xFF15141B),
+            containerColor = colors.surface,
             icon = {
                 Box(
                     modifier = Modifier
@@ -994,7 +996,7 @@ fun SettingsHubScreen(
     if (showTimeoutSheet) {
         ModalBottomSheet(
             onDismissRequest = { showTimeoutSheet = false },
-            containerColor = Color(0xFF15141B),
+            containerColor = colors.surface,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(

@@ -630,7 +630,7 @@ fun HomeScreenV2Content(
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
                                     color = colors.surfaceHigh,
-                                    border = BorderStroke(0.5.dp, Color(0xFF2A2A34)),
+                                    border = BorderStroke(0.5.dp, colors.surfaceHigh),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
@@ -693,7 +693,7 @@ fun HomeScreenV2Content(
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = colors.surface,
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF23222D)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.surfaceHigh),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(horizontal = Dimens.space14, vertical = Dimens.space6)) {
@@ -764,7 +764,7 @@ fun HomeScreenV2Content(
             ) { snackbarData ->
                 Snackbar(
                     snackbarData = snackbarData,
-                    containerColor = Color(0xFF1E1D27),
+                    containerColor = colors.surfaceHigh,
                     contentColor = colors.textPrimary,
                     actionColor = colors.income,
                     shape = RoundedCornerShape(12.dp),

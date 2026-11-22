@@ -187,12 +187,13 @@ private fun CategoryPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MoneyishTheme.colors
     val borderColor by animateColorAsState(
-        targetValue = if (isSelected) item.dotColor.copy(alpha = 0.85f) else Color(0xFF242232),
+        targetValue = if (isSelected) item.dotColor.copy(alpha = 0.85f) else colors.surfaceHigh,
         label = "chipBorder",
     )
     val bgColor by animateColorAsState(
-        targetValue = if (isSelected) item.dotColor.copy(alpha = 0.15f) else Color(0xFF14131D),
+        targetValue = if (isSelected) item.dotColor.copy(alpha = 0.15f) else colors.surface,
         label = "chipBg",
     )
 
@@ -221,7 +222,7 @@ private fun CategoryPill(
                 text = item.name,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
-                color = Color(0xFFEDEDF2),
+                color = colors.textPrimary,
                 fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -238,7 +239,7 @@ private fun CategoryPill(
                 text = spentStr,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Normal,
-                color = Color(0xFFB0B0BE),
+                color = colors.textSecondary,
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -253,13 +254,14 @@ private fun MorePill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MoneyishTheme.colors
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = Color(0xFF161522),
+        color = colors.surface,
         modifier = modifier
             .height(36.dp)
             .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, Color(0xFF262438), RoundedCornerShape(18.dp))
+            .border(1.dp, colors.surfaceHigh, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
     ) {
         Box(
@@ -269,7 +271,7 @@ private fun MorePill(
             Text(
                 text = "+$count More ›",
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFABA4D0),
+                color = colors.accent,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 11.5.sp,
             )
@@ -282,13 +284,14 @@ private fun LessPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MoneyishTheme.colors
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = Color(0xFF161522),
+        color = colors.surface,
         modifier = modifier
             .height(36.dp)
             .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, Color(0xFF262438), RoundedCornerShape(18.dp))
+            .border(1.dp, colors.surfaceHigh, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
     ) {
         Box(
@@ -298,7 +301,7 @@ private fun LessPill(
             Text(
                 text = "Show less ‹",
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFABA4D0),
+                color = colors.accent,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 11.5.sp,
             )

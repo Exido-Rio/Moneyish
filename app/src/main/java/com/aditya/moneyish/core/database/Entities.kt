@@ -110,6 +110,7 @@ object SettingKeys {
     const val BILL_REMINDER_DAYS_AHEAD = "bill_reminder_days_ahead"
     const val BILL_REMINDER_LATE_ALERT = "bill_reminder_late_alert"
     const val THEME_MODE = "theme_mode"
+    const val LIQUID_GLASS_ENABLED = "liquid_glass_enabled"
     const val STICKY_NOTES_RAIL = "sticky_notes_rail"
     const val LAST_BACKUP_TIMESTAMP = "last_backup_timestamp"
     const val AUTO_BACKUP_ENABLED = "auto_backup_enabled"

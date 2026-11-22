@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -88,14 +89,22 @@ import java.time.format.DateTimeFormatter
 import java.util.Currency
 import java.util.Locale
 
-private val SheetBackground = Color(0xFF0F0E13)
-private val CardBg = Color(0xFF161522)
-private val CardBorder = Color(0xFF262438)
-private val TextMuted = Color(0xFF9E9EA8)
-private val TextTertiary = Color(0xFF6B6B76)
-private val MintCta = Color(0xFF38E588)
-private val CoralExpense = Color(0xFFFE8B77)
-private val GreenIncome = Color(0xFF34D399)
+private val SheetBackground: Color
+    @Composable get() = MoneyishTheme.colors.surface
+private val CardBg: Color
+    @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val CardBorder: Color
+    @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val TextMuted: Color
+    @Composable get() = MoneyishTheme.colors.textSecondary
+private val TextTertiary: Color
+    @Composable get() = MoneyishTheme.colors.textTertiary
+private val MintCta: Color
+    @Composable get() = MoneyishTheme.colors.ctaCream
+private val CoralExpense: Color
+    @Composable get() = MoneyishTheme.colors.spend
+private val GreenIncome: Color
+    @Composable get() = MoneyishTheme.colors.income
 
 /**
  * Premium Apple-style Add / Edit Transaction Sheet.
@@ -116,6 +125,7 @@ fun AddEditSheet(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
@@ -167,7 +177,7 @@ fun AddEditSheet(
                     .padding(top = 10.dp, bottom = 6.dp)
                     .width(36.dp)
                     .height(4.dp)
-                    .background(Color(0xFF3E3D4C), CircleShape),
+                    .background(colors.surfaceHigh, CircleShape),
             )
         },
     ) {
@@ -204,7 +214,7 @@ fun AddEditSheet(
                     text = if (state.editingId == null) "New Payment" else "Edit Payment",
                     fontSize = 17.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = colors.textPrimary,
                 )
 
                 TextButton(
@@ -229,7 +239,7 @@ fun AddEditSheet(
                     .fillMaxWidth()
                     .height(48.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF161522))
+                    .background(colors.surfaceHigh)
                     .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -241,7 +251,7 @@ fun AddEditSheet(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(11.dp))
-                        .background(if (isExpense) Color(0xFF33151A) else Color.Transparent)
+                        .background(if (isExpense) (if (isDark) Color(0xFF33151A) else CoralExpense.copy(alpha = 0.15f)) else Color.Transparent)
                         .border(
                             width = if (isExpense) 1.2.dp else 0.dp,
                             color = if (isExpense) CoralExpense.copy(alpha = 0.60f) else Color.Transparent,
@@ -257,14 +267,14 @@ fun AddEditSheet(
                         Icon(
                             imageVector = Icons.Rounded.ArrowUpward,
                             contentDescription = null,
-                            tint = if (isExpense) CoralExpense else Color(0xFF6C6B7C),
+                            tint = if (isExpense) CoralExpense else colors.textTertiary,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = "Expense",
                             fontSize = 14.5.sp,
                             fontWeight = if (isExpense) FontWeight.Bold else FontWeight.SemiBold,
-                            color = if (isExpense) Color.White else Color(0xFF8E8D9E),
+                            color = if (isExpense) (if (isDark) Color.White else CoralExpense) else colors.textSecondary,
                         )
                     }
                 }
@@ -276,7 +286,7 @@ fun AddEditSheet(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(11.dp))
-                        .background(if (isIncome) Color(0xFF123022) else Color.Transparent)
+                        .background(if (isIncome) (if (isDark) Color(0xFF123022) else GreenIncome.copy(alpha = 0.15f)) else Color.Transparent)
                         .border(
                             width = if (isIncome) 1.2.dp else 0.dp,
                             color = if (isIncome) GreenIncome.copy(alpha = 0.60f) else Color.Transparent,
@@ -292,14 +302,14 @@ fun AddEditSheet(
                         Icon(
                             imageVector = Icons.Rounded.ArrowDownward,
                             contentDescription = null,
-                            tint = if (isIncome) GreenIncome else Color(0xFF6C6B7C),
+                            tint = if (isIncome) GreenIncome else colors.textTertiary,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = "Income",
                             fontSize = 14.5.sp,
                             fontWeight = if (isIncome) FontWeight.Bold else FontWeight.SemiBold,
-                            color = if (isIncome) Color.White else Color(0xFF8E8D9E),
+                            color = if (isIncome) (if (isDark) Color.White else GreenIncome) else colors.textSecondary,
                         )
                     }
                 }
@@ -365,7 +375,7 @@ fun AddEditSheet(
                                     text = "0.00",
                                     fontSize = 34.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF484658),
+                                    color = colors.textTertiary,
                                 )
                             }
                             BasicTextField(
@@ -374,7 +384,7 @@ fun AddEditSheet(
                                 textStyle = TextStyle(
                                     fontSize = 34.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                 ),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
@@ -392,8 +402,8 @@ fun AddEditSheet(
                         listOf(100L, 500L, 1000L, 2000L).forEach { nudge ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFF222032),
-                                border = BorderStroke(1.dp, Color(0xFF322E46)),
+                                color = colors.surface,
+                                border = BorderStroke(1.dp, colors.surfaceHigh),
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(10.dp))
@@ -403,7 +413,7 @@ fun AddEditSheet(
                                     text = "+₹$nudge",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFD4D3E2),
+                                    color = colors.textPrimary,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.padding(vertical = 8.dp),
                                 )
@@ -434,10 +444,10 @@ fun AddEditSheet(
 
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) jewelColor.copy(alpha = 0.22f) else Color(0xFF191824),
+                            color = if (isSelected) jewelColor.copy(alpha = 0.22f) else colors.surface,
                             border = BorderStroke(
                                 width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) jewelColor else Color(0xFF272538),
+                                color = if (isSelected) jewelColor else colors.surfaceHigh,
                             ),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
@@ -458,7 +468,7 @@ fun AddEditSheet(
                                     text = category.name,
                                     fontSize = 13.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else Color(0xFFC7C6D5),
+                                    color = if (isSelected) (if (isDark) Color.White else jewelColor) else colors.textPrimary,
                                 )
                             }
                         }
@@ -490,7 +500,7 @@ fun AddEditSheet(
                         Icon(
                             imageVector = Icons.Rounded.Edit,
                             contentDescription = null,
-                            tint = Color(0xFF6B6A7D),
+                            tint = colors.textTertiary,
                             modifier = Modifier.size(16.dp),
                         )
 
@@ -502,7 +512,7 @@ fun AddEditSheet(
                                 Text(
                                     text = "e.g. Uber, Wifi, Coffee, Groceries...",
                                     fontSize = 14.sp,
-                                    color = Color(0xFF555368),
+                                    color = colors.textTertiary,
                                 )
                             }
                             BasicTextField(
@@ -510,7 +520,7 @@ fun AddEditSheet(
                                 onValueChange = viewModel::onNoteChange,
                                 textStyle = TextStyle(
                                     fontSize = 14.sp,
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                     fontWeight = FontWeight.Medium,
                                 ),
                                 singleLine = true,
@@ -532,10 +542,10 @@ fun AddEditSheet(
                             val isChosen = state.note == item.message
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (isChosen) colors.accent.copy(alpha = 0.20f) else Color(0xFF1B1A28),
+                                color = if (isChosen) colors.accent.copy(alpha = 0.20f) else colors.surface,
                                 border = BorderStroke(
                                     width = 1.dp,
-                                    color = if (isChosen) colors.accent else Color(0xFF2B283D),
+                                    color = if (isChosen) colors.accent else colors.surfaceHigh,
                                 ),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
@@ -545,7 +555,7 @@ fun AddEditSheet(
                                     text = item.message,
                                     fontSize = 11.5.sp,
                                     fontWeight = if (isChosen) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isChosen) Color.White else Color(0xFF9E9EA8),
+                                    color = if (isChosen) (if (isDark) Color.White else colors.accent) else colors.textSecondary,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                 )
                             }
@@ -575,7 +585,7 @@ fun AddEditSheet(
                                 text = "One-off expense",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
+                                color = colors.textPrimary,
                             )
                             Text(
                                 text = "Excluded from everyday budget gauge & pace",
@@ -589,8 +599,8 @@ fun AddEditSheet(
                             colors = androidx.compose.material3.SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
                                 checkedTrackColor = MintCta,
-                                uncheckedThumbColor = Color(0xFF8E8D9E),
-                                uncheckedTrackColor = Color(0xFF262534),
+                                uncheckedThumbColor = colors.textTertiary,
+                                uncheckedTrackColor = colors.surfaceHigh,
                             ),
                         )
                     }
@@ -628,10 +638,10 @@ fun AddEditSheet(
                                 // Preset 1: ⚡ Now
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (state.useCurrentDateTime) MintCta.copy(alpha = 0.16f) else Color(0xFF1E1D2A),
+                                    color = if (state.useCurrentDateTime) MintCta.copy(alpha = 0.16f) else colors.surface,
                                     border = BorderStroke(
                                         width = 1.dp,
-                                        color = if (state.useCurrentDateTime) MintCta.copy(alpha = 0.70f) else Color(0xFF2C2A3E),
+                                        color = if (state.useCurrentDateTime) MintCta.copy(alpha = 0.70f) else colors.surfaceHigh,
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
@@ -654,7 +664,7 @@ fun AddEditSheet(
                                             text = "Set to Now",
                                             fontSize = 12.5.sp,
                                             fontWeight = if (state.useCurrentDateTime) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (state.useCurrentDateTime) MintCta else Color(0xFFC7C6D5),
+                                            color = if (state.useCurrentDateTime) MintCta else colors.textSecondary,
                                         )
                                     }
                                 }
@@ -663,10 +673,10 @@ fun AddEditSheet(
                                 if (formattedOriginalTime != null) {
                                     Surface(
                                         shape = RoundedCornerShape(10.dp),
-                                        color = if (isOriginalActive) colors.accent.copy(alpha = 0.16f) else Color(0xFF1E1D2A),
+                                        color = if (isOriginalActive) colors.accent.copy(alpha = 0.16f) else colors.surface,
                                         border = BorderStroke(
                                             width = 1.dp,
-                                            color = if (isOriginalActive) colors.accent.copy(alpha = 0.70f) else Color(0xFF2C2A3E),
+                                            color = if (isOriginalActive) colors.accent.copy(alpha = 0.70f) else colors.surfaceHigh,
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
@@ -689,7 +699,7 @@ fun AddEditSheet(
                                                 text = "Original ($formattedOriginalTime)",
                                                 fontSize = 12.5.sp,
                                                 fontWeight = if (isOriginalActive) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isOriginalActive) colors.accent else Color(0xFFC7C6D5),
+                                                color = if (isOriginalActive) colors.accent else colors.textSecondary,
                                                 maxLines = 1,
                                             )
                                         }
@@ -734,20 +744,20 @@ fun AddEditSheet(
                                     text = "Date",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                 )
                             }
 
                             Surface(
                                 shape = RoundedCornerShape(9.dp),
-                                color = Color(0xFF201E2E),
-                                border = BorderStroke(1.dp, Color(0xFF332F47)),
+                                color = colors.surface,
+                                border = BorderStroke(1.dp, colors.surfaceHigh),
                             ) {
                                 Text(
                                     text = state.selectedDateTime.format(dateFormatter),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                 )
                             }
@@ -789,20 +799,20 @@ fun AddEditSheet(
                                     text = "Time",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                 )
                             }
 
                             Surface(
                                 shape = RoundedCornerShape(9.dp),
-                                color = Color(0xFF201E2E),
-                                border = BorderStroke(1.dp, Color(0xFF332F47)),
+                                color = colors.surface,
+                                border = BorderStroke(1.dp, colors.surfaceHigh),
                             ) {
                                 Text(
                                     text = state.selectedDateTime.format(timeFormatter),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                 )
                             }
@@ -821,8 +831,8 @@ fun AddEditSheet(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MintCta,
                     contentColor = Color(0xFF06180E),
-                    disabledContainerColor = Color(0xFF222624),
-                    disabledContentColor = Color(0xFF555F59),
+                    disabledContainerColor = colors.surfaceHigh,
+                    disabledContentColor = colors.textTertiary,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -839,8 +849,8 @@ fun AddEditSheet(
             if (state.editingId != null) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFF221316),
-                    border = BorderStroke(1.dp, Color(0xFF3F1F24)),
+                    color = if (isDark) Color(0xFF221316) else CoralExpense.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, if (isDark) Color(0xFF3F1F24) else CoralExpense.copy(alpha = 0.25f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -875,11 +885,11 @@ fun AddEditSheet(
     if (showDeleteConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
-            containerColor = Color(0xFF191824),
+            containerColor = colors.surface,
             title = {
                 Text(
                     text = "Delete record?",
-                    color = Color.White,
+                    color = colors.textPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
                 )

@@ -74,6 +74,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.StrokeCap
@@ -144,6 +145,7 @@ fun ControlSidePills(
     onReorderQuit: ((fromId: String, toId: String) -> Unit)? = null,
 ) {
     val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
     val haptic = LocalHapticFeedback.current
 
     val goalsCount = goals.size
@@ -224,7 +226,7 @@ fun ControlSidePills(
                 count = goalsCount,
                 items = goalEntries,
                 addActionLabel = "Add goal",
-                baseColor = Color(0xFFA78BFA),
+                baseColor = if (isDark) Color(0xFFA78BFA) else colors.accent,
                 onAddClick = onAddGoal,
                 onClose = { onSelectTab(null) },
             )
@@ -232,9 +234,9 @@ fun ControlSidePills(
             SidePillItem(
                 label = "GOALS",
                 count = goalsCount,
-                backgroundColor = Color(0xFF201B30),
-                borderColor = Color(0xFF322B48),
-                accentColor = Color(0xFFA78BFA),
+                backgroundColor = if (isDark) Color(0xFF201B30) else Color(0xFFEDE9FE),
+                borderColor = if (isDark) Color(0xFF322B48) else Color(0xFFDDD6FE),
+                accentColor = if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED),
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onSelectTab(if (selectedTab == "GOALS") null else "GOALS")
@@ -250,7 +252,7 @@ fun ControlSidePills(
                 count = capsCount,
                 items = capEntries,
                 addActionLabel = "Add cap",
-                baseColor = Color(0xFFF59E0B),
+                baseColor = if (isDark) Color(0xFFF59E0B) else Color(0xFFD97706),
                 onAddClick = onAddCap,
                 onClose = { onSelectTab(null) },
             )
@@ -258,9 +260,9 @@ fun ControlSidePills(
             SidePillItem(
                 label = "CAPS",
                 count = capsCount,
-                backgroundColor = Color(0xFF261C12),
-                borderColor = Color(0xFF3D2B1B),
-                accentColor = Color(0xFFF59E0B),
+                backgroundColor = if (isDark) Color(0xFF261C12) else Color(0xFFFEF3C7),
+                borderColor = if (isDark) Color(0xFF3D2B1B) else Color(0xFFFDE68A),
+                accentColor = if (isDark) Color(0xFFF59E0B) else Color(0xFFD97706),
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onSelectTab(if (selectedTab == "CAPS") null else "CAPS")
@@ -276,7 +278,7 @@ fun ControlSidePills(
                 count = quitCount,
                 items = quitEntries,
                 addActionLabel = "Add quit streak",
-                baseColor = Color(0xFF10B981),
+                baseColor = if (isDark) Color(0xFF10B981) else Color(0xFF059669),
                 onAddClick = onAddQuit,
                 onClose = { onSelectTab(null) },
             )
@@ -284,9 +286,9 @@ fun ControlSidePills(
             SidePillItem(
                 label = "QUIT STREAKS",
                 count = quitCount,
-                backgroundColor = Color(0xFF12241E),
-                borderColor = Color(0xFF1C3B31),
-                accentColor = Color(0xFF10B981),
+                backgroundColor = if (isDark) Color(0xFF12241E) else Color(0xFFD1FAE5),
+                borderColor = if (isDark) Color(0xFF1C3B31) else Color(0xFFA7F3D0),
+                accentColor = if (isDark) Color(0xFF10B981) else Color(0xFF059669),
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onSelectTab(if (selectedTab == "QUIT") null else "QUIT")
@@ -308,16 +310,24 @@ fun PillExpandedNoteCard(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bg = when (typeName) {
-        "GOALS" -> Color(0xFF161320)
-        "CAPS" -> Color(0xFF1E1710)
-        else -> Color(0xFF0F1B17)
-    }
-    val border = when (typeName) {
-        "GOALS" -> Color(0xFF28233A)
-        "CAPS" -> Color(0xFF332415)
-        else -> Color(0xFF193229)
-    }
+    val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+
+    val bg = if (isDark) {
+        when (typeName) {
+            "GOALS" -> Color(0xFF161320)
+            "CAPS" -> Color(0xFF1E1710)
+            else -> Color(0xFF0F1B17)
+        }
+    } else colors.surface
+
+    val border = if (isDark) {
+        when (typeName) {
+            "GOALS" -> Color(0xFF28233A)
+            "CAPS" -> Color(0xFF332415)
+            else -> Color(0xFF193229)
+        }
+    } else colors.surfaceHigh
 
     Surface(
         shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
@@ -410,7 +420,7 @@ fun PillExpandedNoteCard(
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
-                        color = Color.White,
+                        color = colors.textPrimary,
                     )
                 }
             } else {
@@ -491,7 +501,7 @@ fun PillExpandedNoteCard(
                                     text = item.title,
                                     style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),

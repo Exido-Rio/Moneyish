@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -57,17 +58,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aditya.moneyish.core.design.MoneyishTheme
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import java.util.Locale
 
-private val ScreenBackground = Color(0xFF0C0B10)
-private val CardBackground = Color(0xFF15141B)
-private val CardBorderColor = Color(0xFF24222E)
-private val ControlPillBg = Color(0xFF1C1A24)
-private val ControlPillBorder = Color(0xFF2A2735)
-private val TextMuted = Color(0xFF8E8D99)
-private val TextTertiary = Color(0xFF6E6D7A)
+private val ScreenBackground: Color @Composable get() = MoneyishTheme.colors.background
+private val CardBackground: Color @Composable get() = MoneyishTheme.colors.surface
+private val CardBorderColor: Color @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val ControlPillBg: Color @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val ControlPillBorder: Color @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val TextMuted: Color @Composable get() = MoneyishTheme.colors.textSecondary
+private val TextTertiary: Color @Composable get() = MoneyishTheme.colors.textTertiary
 
 /**
  * Dedicated Apple-style Dark Bento "Money Flow" Sankey Diagram screen:
@@ -87,6 +89,7 @@ fun MoneyFlowScreen(
     viewModel: MoneyFlowViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val colors = MoneyishTheme.colors
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
@@ -145,7 +148,7 @@ fun MoneyFlowScreen(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Close",
-                        tint = Color.White,
+                        tint = colors.textPrimary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -156,7 +159,7 @@ fun MoneyFlowScreen(
                         text = "Money Flow",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
+                        color = colors.textPrimary,
                         fontSize = 17.sp,
                     )
                     Text(
@@ -178,7 +181,7 @@ fun MoneyFlowScreen(
                     Icon(
                         imageVector = Icons.Rounded.Share,
                         contentDescription = "Share Money Flow",
-                        tint = Color.White,
+                        tint = colors.textPrimary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -201,7 +204,7 @@ fun MoneyFlowScreen(
                     text = "${state.currencySymbol}${formatNumber(totalSpent)}",
                     fontSize = 36.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = colors.textPrimary,
                 )
                 Text(
                     text = "Across ${categoryNodes.size} categories",
@@ -392,7 +395,7 @@ fun MoneyFlowScreen(
                             text = topCategory?.label ?: "None",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                             maxLines = 1,
                         )
 
@@ -437,7 +440,7 @@ fun MoneyFlowScreen(
                             text = biggestPayment?.label ?: "None",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                             maxLines = 1,
                         )
 
@@ -605,6 +608,9 @@ private fun PillToggle(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+
     Row(
         modifier = modifier
             .height(34.dp)
@@ -619,13 +625,13 @@ private fun PillToggle(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (!isPercentage) Color(0xFF2A2838) else Color.Transparent)
+                .background(if (!isPercentage) (if (isDark) Color(0xFF2A2838) else colors.surface) else Color.Transparent)
                 .padding(horizontal = 12.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = currencySymbol,
-                color = if (!isPercentage) Color.White else TextMuted,
+                color = if (!isPercentage) colors.textPrimary else TextMuted,
                 fontWeight = if (!isPercentage) FontWeight.Bold else FontWeight.Normal,
                 fontSize = 12.5.sp,
             )
@@ -635,13 +641,13 @@ private fun PillToggle(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (isPercentage) Color(0xFF2A2838) else Color.Transparent)
+                .background(if (isPercentage) (if (isDark) Color(0xFF2A2838) else colors.surface) else Color.Transparent)
                 .padding(horizontal = 12.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = "%",
-                color = if (isPercentage) Color.White else TextMuted,
+                color = if (isPercentage) colors.textPrimary else TextMuted,
                 fontWeight = if (isPercentage) FontWeight.Bold else FontWeight.Normal,
                 fontSize = 12.5.sp,
             )
@@ -656,6 +662,9 @@ private fun ModeSegmentedToggle(
     onToggleDemo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+
     Row(
         modifier = modifier
             .height(34.dp)
@@ -669,7 +678,7 @@ private fun ModeSegmentedToggle(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (!isDemo) Color(0xFF242232) else Color.Transparent)
+                .background(if (!isDemo) (if (isDark) Color(0xFF242232) else colors.surface) else Color.Transparent)
                 .clickable { onToggleLive() }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center,
@@ -687,7 +696,7 @@ private fun ModeSegmentedToggle(
                 }
                 Text(
                     text = "Live",
-                    color = if (!isDemo) Color.White else TextMuted,
+                    color = if (!isDemo) colors.textPrimary else TextMuted,
                     fontWeight = if (!isDemo) FontWeight.Bold else FontWeight.Normal,
                     fontSize = 12.sp,
                 )
@@ -698,7 +707,7 @@ private fun ModeSegmentedToggle(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (isDemo) Color(0xFF242232) else Color.Transparent)
+                .background(if (isDemo) (if (isDark) Color(0xFF242232) else colors.surface) else Color.Transparent)
                 .clickable { onToggleDemo() }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center,
@@ -716,7 +725,7 @@ private fun ModeSegmentedToggle(
                 }
                 Text(
                     text = "Demo",
-                    color = if (isDemo) Color(0xFF7DD3FC) else TextMuted,
+                    color = if (isDemo) Color(0xFF38BDF8) else TextMuted,
                     fontWeight = if (isDemo) FontWeight.Bold else FontWeight.Normal,
                     fontSize = 12.sp,
                 )

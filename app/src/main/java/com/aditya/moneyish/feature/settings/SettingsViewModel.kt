@@ -63,6 +63,7 @@ data class SettingsUiState(
     val lastBackupTimestamp: Long? = null,
     val autoBackupEnabled: Boolean = true,
     val autoBackupSnapshots: List<AutoBackupSnapshot> = emptyList(),
+    val liquidGlassEnabled: Boolean = false,
 )
 
 class SettingsViewModel(
@@ -141,6 +142,12 @@ class SettingsViewModel(
         viewModelScope.launch {
             settingsRepository.observeAutoBackupEnabled().collect { enabled ->
                 _uiState.update { it.copy(autoBackupEnabled = enabled) }
+            }
+        }
+
+        viewModelScope.launch {
+            settingsRepository.observeLiquidGlassEnabled().collect { enabled ->
+                _uiState.update { it.copy(liquidGlassEnabled = enabled) }
             }
         }
 
@@ -281,6 +288,13 @@ class SettingsViewModel(
     fun setThemeMode(mode: String) {
         viewModelScope.launch {
             settingsRepository.setThemeMode(mode)
+        }
+    }
+
+    fun setLiquidGlassEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setLiquidGlassEnabled(enabled)
+            _uiState.update { it.copy(liquidGlassEnabled = enabled) }
         }
     }
 

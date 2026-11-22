@@ -153,7 +153,7 @@ fun HomeScreen(
                 Surface(
                     shape = CircleShape,
                     color = colors.surface,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF23222D)),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.surfaceHigh),
                     modifier = Modifier
                         .size(38.dp)
                         .clickable(onClick = onOpenSettings),
@@ -233,7 +233,7 @@ fun HomeScreen(
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = colors.surface,
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF23222D)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.surfaceHigh),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {

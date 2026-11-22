@@ -304,14 +304,14 @@ fun ControlScreen(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF1C1A24))
-                        .border(1.dp, Color(0xFF2A2735), CircleShape),
+                        .background(colors.surface)
+                        .border(1.dp, colors.surfaceHigh, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_focus_target),
                         contentDescription = null,
-                        tint = Color(0xFFB4A9FA),
+                        tint = colors.accent,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -321,7 +321,7 @@ fun ControlScreen(
                         text = "Focus",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = colors.textPrimary,
                         fontSize = 24.sp,
                     )
                     Text(
@@ -329,7 +329,7 @@ fun ControlScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF7E7C8B),
+                        color = colors.textSecondary,
                         fontSize = 12.sp,
                     )
                 }

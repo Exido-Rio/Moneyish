@@ -70,6 +70,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
@@ -85,10 +86,14 @@ import com.aditya.moneyish.core.money.Money
 import org.koin.androidx.compose.koinViewModel
 import java.util.Locale
 
-private val CardBackground = Color(0xFF15141B)
-private val CardBorderColor = Color(0xFF24222E)
-private val TextMuted = Color(0xFF8E8D99)
-private val TextTertiary = Color(0xFF6B6A78)
+private val CardBackground: Color
+    @Composable get() = MoneyishTheme.colors.surface
+private val CardBorderColor: Color
+    @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val TextMuted: Color
+    @Composable get() = MoneyishTheme.colors.textSecondary
+private val TextTertiary: Color
+    @Composable get() = MoneyishTheme.colors.textTertiary
 
 /**
  * Insights Screen matching Image 1 & Image 2:
@@ -144,7 +149,7 @@ fun InsightsScreen(
                     text = "Insights",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = colors.textPrimary,
                     fontSize = 28.sp,
                 )
 
@@ -180,7 +185,7 @@ fun InsightsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.ChevronLeft,
                                 contentDescription = "Previous period",
-                                tint = Color.White,
+                                tint = colors.textPrimary,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -189,7 +194,7 @@ fun InsightsScreen(
                             text = state.monthTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                             fontSize = 15.sp,
                         )
 
@@ -210,7 +215,7 @@ fun InsightsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.ChevronRight,
                                 contentDescription = "Next period",
-                                tint = if (state.canGoNext) Color.White else Color.White.copy(alpha = 0.25f),
+                                tint = if (state.canGoNext) colors.textPrimary else colors.textPrimary.copy(alpha = 0.25f),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -313,7 +318,7 @@ fun InsightsScreen(
                         text = Money.formatMinorCompact(state.netWorthMinor, currency),
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = colors.textPrimary,
                     )
                 }
             }
@@ -360,7 +365,7 @@ fun InsightsScreen(
                         text = String.format(Locale.ENGLISH, "%.1f months", state.runwayMonths),
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = colors.textPrimary,
                     )
 
                     Text(
@@ -424,7 +429,7 @@ fun InsightsScreen(
                             text = "${primaryGoal.progressPercent}% ${primaryGoal.name}",
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                         )
 
                         Text(
@@ -576,7 +581,7 @@ private fun TopCashflowCard(
                             text = "₹0",
                             fontSize = 32.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                         )
                         Text(
                             text = "Nothing in yet",
@@ -663,6 +668,8 @@ private fun PinnedNotesRow(
     onOpenGoal: (SavingsGoal) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
     val pinnedGoals = state.goals.filter { it.isPinned }
     val pinnedCaps = state.caps.filter { it.isPinned }
     val pinnedQuit = state.quitTrackers.filter { it.isPinned }
@@ -686,14 +693,14 @@ private fun PinnedNotesRow(
                 Icon(
                     imageVector = Icons.Rounded.PushPin,
                     contentDescription = null,
-                    tint = Color(0xFFA78BFA),
+                    tint = colors.accent,
                     modifier = Modifier.size(13.dp),
                 )
                 Text(
                     text = "PINNED CONTROLS",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFA78BFA),
+                    color = colors.accent,
                     letterSpacing = 0.6.sp,
                 )
             }
@@ -721,7 +728,7 @@ private fun PinnedNotesRow(
                             text = "No pinned controls yet",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                         )
                         Text(
                             text = "Pin up to 3 cards from Focus tab for quick glance",
@@ -744,10 +751,10 @@ private fun PinnedNotesRow(
                         title = goal.name,
                         value = "${Money.formatMinorWhole(goal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
                         status = "${goal.progressPercent}%",
-                        typeBgColor = Color(0xFF251E38),
-                        typeTextColor = Color(0xFFA78BFA),
-                        statusBgColor = Color(0xFF251E38),
-                        statusTextColor = Color(0xFFA78BFA),
+                        typeBgColor = if (isDark) Color(0xFF251E38) else Color(0xFFA78BFA).copy(alpha = 0.15f),
+                        typeTextColor = if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED),
+                        statusBgColor = if (isDark) Color(0xFF251E38) else Color(0xFFA78BFA).copy(alpha = 0.15f),
+                        statusTextColor = if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED),
                         onUnpin = { onUnpinGoal(goal.id) },
                         onClick = { onOpenGoal(goal) },
                     )
@@ -761,10 +768,10 @@ private fun PinnedNotesRow(
                         title = "${cap.categoryName} Cap",
                         value = "${Money.formatMinorWhole(cap.spentMinor, currency)} / ${Money.formatMinorWhole(cap.limitMinor, currency)}",
                         status = if (isOver) "OVER" else "${Money.formatMinorWhole(rem, currency)} left",
-                        typeBgColor = Color(0xFF2A2016),
-                        typeTextColor = Color(0xFFF59E0B),
-                        statusBgColor = if (isOver) Color(0xFF2D1616) else Color(0xFF142B23),
-                        statusTextColor = if (isOver) Color(0xFFEF4444) else Color(0xFF10B981),
+                        typeBgColor = if (isDark) Color(0xFF2A2016) else Color(0xFFF59E0B).copy(alpha = 0.15f),
+                        typeTextColor = if (isDark) Color(0xFFF59E0B) else Color(0xFFD97706),
+                        statusBgColor = if (isOver) (if (isDark) Color(0xFF2D1616) else Color(0xFFEF4444).copy(alpha = 0.15f)) else (if (isDark) Color(0xFF142B23) else Color(0xFF10B981).copy(alpha = 0.15f)),
+                        statusTextColor = if (isOver) Color(0xFFEF4444) else (if (isDark) Color(0xFF10B981) else Color(0xFF047857)),
                         onUnpin = { onUnpinCap(cap.id) },
                     )
                 }
@@ -775,10 +782,10 @@ private fun PinnedNotesRow(
                         title = quit.title,
                         value = "${Money.formatMinorWhole(quit.savedAmountMinor, currency)} saved",
                         status = if (quit.daysClean == 1) "1 day clean" else "${quit.daysClean} days clean",
-                        typeBgColor = Color(0xFF142B23),
-                        typeTextColor = Color(0xFF10B981),
-                        statusBgColor = Color(0xFF142B23),
-                        statusTextColor = Color(0xFF10B981),
+                        typeBgColor = if (isDark) Color(0xFF142B23) else Color(0xFF10B981).copy(alpha = 0.15f),
+                        typeTextColor = if (isDark) Color(0xFF10B981) else Color(0xFF047857),
+                        statusBgColor = if (isDark) Color(0xFF142B23) else Color(0xFF10B981).copy(alpha = 0.15f),
+                        statusTextColor = if (isDark) Color(0xFF10B981) else Color(0xFF047857),
                         onUnpin = { onUnpinQuit(quit.id) },
                     )
                 }
@@ -789,10 +796,10 @@ private fun PinnedNotesRow(
                         title = habit.title,
                         value = if (habit.targetPillAmountMinor > 0L) Money.formatMinorWhole(habit.targetPillAmountMinor, currency) else "Zero Spend",
                         status = if (habit.streakDays == 1) "1 day streak" else "${habit.streakDays} days streak",
-                        typeBgColor = Color(0xFF2D2516),
-                        typeTextColor = Color(0xFFD4B982),
-                        statusBgColor = Color(0xFF2D2516),
-                        statusTextColor = Color(0xFFD4B982),
+                        typeBgColor = if (isDark) Color(0xFF2D2516) else Color(0xFFD4B982).copy(alpha = 0.15f),
+                        typeTextColor = if (isDark) Color(0xFFD4B982) else Color(0xFFB45309),
+                        statusBgColor = if (isDark) Color(0xFF2D2516) else Color(0xFFD4B982).copy(alpha = 0.15f),
+                        statusTextColor = if (isDark) Color(0xFFD4B982) else Color(0xFFB45309),
                         onUnpin = { onUnpinHabit(habit.id) },
                     )
                 }
@@ -821,6 +828,7 @@ private fun CompactPinnedCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
+    val colors = MoneyishTheme.colors
     var menuExpanded by remember { mutableStateOf(false) }
 
     Surface(
@@ -889,7 +897,7 @@ private fun CompactPinnedCard(
                 text = title,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = colors.textPrimary,
                 maxLines = 1,
             )
 
@@ -928,6 +936,7 @@ private fun WhereItWentCard(
     onOpenMoneyFlow: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MoneyishTheme.colors
     var includeOneOffs by remember { mutableStateOf(false) }
 
     Surface(
@@ -995,7 +1004,7 @@ private fun WhereItWentCard(
                 text = "${Money.formatMinorWhole(spentMinor, currency)} out $periodSuffix",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = colors.textPrimary,
             )
 
             // Segmented Multi-Colored Bar
@@ -1045,8 +1054,8 @@ private fun WhereItWentCard(
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF1E1D24),
-                    border = BorderStroke(1.dp, Color(0xFF2C2A36)),
+                    color = colors.surfaceHigh,
+                    border = BorderStroke(1.dp, colors.surfaceHigh),
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { includeOneOffs = !includeOneOffs },
@@ -1078,9 +1087,10 @@ private fun PeriodSegmentedToggle(
     onSelectPeriod: (InsightsPeriod) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MoneyishTheme.colors
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = Color(0xFF1E1D24),
+        color = colors.surfaceHigh,
         modifier = modifier,
     ) {
         Row(
@@ -1094,7 +1104,7 @@ private fun PeriodSegmentedToggle(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(if (isSelected) Color(0xFF2A2838) else Color.Transparent)
+                        .background(if (isSelected) colors.surface else Color.Transparent)
                         .clickable { onSelectPeriod(p) },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1102,7 +1112,7 @@ private fun PeriodSegmentedToggle(
                         text = p.label,
                         fontSize = 12.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) Color.White else TextMuted,
+                        color = if (isSelected) colors.textPrimary else TextMuted,
                     )
                 }
             }
@@ -1169,6 +1179,7 @@ private fun AddGoalDialog(
     onDismiss: () -> Unit,
     onConfirm: (name: String, targetMinor: Long, monthlyPaceMinor: Long, targetDate: String) -> Unit,
 ) {
+    val colors = MoneyishTheme.colors
     var name by remember { mutableStateOf("") }
     var targetText by remember { mutableStateOf("") }
     var paceText by remember { mutableStateOf("") }
@@ -1176,7 +1187,7 @@ private fun AddGoalDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New Savings Goal", color = Color.White, fontWeight = FontWeight.Bold) },
+        title = { Text("New Savings Goal", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -1186,8 +1197,8 @@ private fun AddGoalDialog(
                     placeholder = { Text("e.g. Emergency Fund, New Laptop") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                     ),
                 )
                 OutlinedTextField(
@@ -1198,8 +1209,8 @@ private fun AddGoalDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                     ),
                 )
                 OutlinedTextField(
@@ -1210,8 +1221,8 @@ private fun AddGoalDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                     ),
                 )
                 OutlinedTextField(
@@ -1221,8 +1232,8 @@ private fun AddGoalDialog(
                     placeholder = { Text("e.g. Jan 2027") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                     ),
                 )
             }
@@ -1245,7 +1256,7 @@ private fun AddGoalDialog(
                 Text("Cancel", color = TextMuted)
             }
         },
-        containerColor = Color(0xFF1E1C28),
+        containerColor = colors.surface,
     )
 }
 
@@ -1256,12 +1267,13 @@ private fun AddCapDialog(
     onDismiss: () -> Unit,
     onConfirm: (categoryId: Long, categoryName: String, limitMinor: Long) -> Unit,
 ) {
+    val colors = MoneyishTheme.colors
     var selectedCat by remember { mutableStateOf(categories.firstOrNull()) }
     var limitText by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New Monthly Budget Cap", color = Color.White, fontWeight = FontWeight.Bold) },
+        title = { Text("New Monthly Budget Cap", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Select Category", fontSize = 12.sp, color = TextMuted)
@@ -1281,8 +1293,8 @@ private fun AddCapDialog(
                         val isSelected = selectedCat?.id == cat.id || (selectedCat == null && cat.id == displayCats.first().id)
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) Color(0xFFE3D698) else Color(0xFF272535),
-                            border = BorderStroke(1.dp, if (isSelected) Color(0xFFC9BC78) else Color(0xFF38354A)),
+                            color = if (isSelected) Color(0xFFE3D698) else colors.surfaceHigh,
+                            border = BorderStroke(1.dp, if (isSelected) Color(0xFFC9BC78) else colors.surfaceHigh),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable { selectedCat = cat },
@@ -1291,7 +1303,7 @@ private fun AddCapDialog(
                                 text = cat.name,
                                 fontSize = 12.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color(0xFF2A240A) else Color.White,
+                                color = if (isSelected) Color(0xFF2A240A) else colors.textPrimary,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             )
                         }
@@ -1306,8 +1318,8 @@ private fun AddCapDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                     ),
                 )
             }
@@ -1330,7 +1342,7 @@ private fun AddCapDialog(
                 Text("Cancel", color = TextMuted)
             }
         },
-        containerColor = Color(0xFF1E1C28),
+        containerColor = colors.surface,
     )
 }
 
@@ -1340,13 +1352,14 @@ private fun AddQuitDialog(
     onDismiss: () -> Unit,
     onConfirm: (title: String, startDateMillis: Long, dailyCostMinor: Long) -> Unit,
 ) {
+    val colors = MoneyishTheme.colors
     var title by remember { mutableStateOf("") }
     var dailyCostText by remember { mutableStateOf("") }
     var daysCleanText by remember { mutableStateOf("1") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Track Habit to Quit", color = Color.White, fontWeight = FontWeight.Bold) },
+        title = { Text("Track Habit to Quit", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -1356,8 +1369,8 @@ private fun AddQuitDialog(
                     placeholder = { Text("e.g. Cigarettes, Takeout, Drinks") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                     ),
                 )
                 OutlinedTextField(
@@ -1368,8 +1381,8 @@ private fun AddQuitDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                     ),
                 )
                 OutlinedTextField(
@@ -1380,8 +1393,8 @@ private fun AddQuitDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                     ),
                 )
             }
@@ -1405,7 +1418,7 @@ private fun AddQuitDialog(
                 Text("Cancel", color = TextMuted)
             }
         },
-        containerColor = Color(0xFF1E1C28),
+        containerColor = colors.surface,
     )
 }
 

@@ -26,6 +26,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aditya.moneyish.core.design.MoneyishTheme
 import java.util.Locale
 
 private data class RenderNode(
@@ -123,6 +124,7 @@ fun SankeyCanvas(
     onNodeSelected: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MoneyishTheme.colors
     val textMeasurer = rememberTextMeasurer()
 
     // Smooth entrance sweep animation
@@ -363,7 +365,7 @@ fun SankeyCanvas(
                 text = buildAnnotatedString {
                     withStyle(
                         SpanStyle(
-                            color = Color(0xFFEDEDF2).copy(alpha = textAlpha),
+                            color = colors.textPrimary.copy(alpha = textAlpha),
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
@@ -373,7 +375,7 @@ fun SankeyCanvas(
                     append("\n")
                     withStyle(
                         SpanStyle(
-                            color = Color(0xFF9E9EA8).copy(alpha = textAlpha),
+                            color = colors.textSecondary.copy(alpha = textAlpha),
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Normal,
                         ),
@@ -425,7 +427,7 @@ fun SankeyCanvas(
                 text = buildAnnotatedString {
                     withStyle(
                         SpanStyle(
-                            color = Color(0xFFEDEDF2).copy(alpha = textAlpha),
+                            color = colors.textPrimary.copy(alpha = textAlpha),
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Medium,
                         ),
@@ -435,7 +437,7 @@ fun SankeyCanvas(
                     append(" ")
                     withStyle(
                         SpanStyle(
-                            color = Color(0xFF9E9EA8).copy(alpha = textAlpha),
+                            color = colors.textSecondary.copy(alpha = textAlpha),
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Normal,
                         ),

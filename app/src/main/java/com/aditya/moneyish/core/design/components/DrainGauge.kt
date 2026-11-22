@@ -275,7 +275,7 @@ fun DrainGauge(
                 (remainingFraction.coerceIn(0f, 1f) * totalTicks).roundToInt().coerceIn(0, totalTicks)
             }
 
-            val inactiveTickColor = Color(0xFF22212C)
+            val inactiveTickColor = colors.surfaceHigh
 
             // 5. Draw Ticks with Staggered Spring Lighting
             for (i in 0 until totalTicks) {
@@ -386,7 +386,7 @@ fun DrainGauge(
             Text(
                 text = if (isOverBudget) "OVER BUDGET" else "LEFT TO SPEND",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isOverBudget) colors.spend else Color(0xFF9E9EA8),
+                color = if (isOverBudget) colors.spend else colors.textSecondary,
                 letterSpacing = 1.2.sp,
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
@@ -398,7 +398,7 @@ fun DrainGauge(
                 text = displayedAmountText,
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
-                color = if (isOverBudget) colors.spend else Color(0xFFF6F6F8),
+                color = if (isOverBudget) colors.spend else colors.textPrimary,
                 fontSize = amountFontSize,
                 letterSpacing = (-0.5).sp,
                 maxLines = 1,
@@ -410,7 +410,7 @@ fun DrainGauge(
             Text(
                 text = budgetText,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF8E8E9A),
+                color = colors.textTertiary,
                 fontSize = 12.sp,
             )
         }
@@ -425,7 +425,7 @@ fun DrainGauge(
         if (selectedSlice != null) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = Color(0xFF1B1A24),
+                color = colors.surface,
                 border = BorderStroke(0.8.dp, selectedSlice.color.copy(alpha = 0.55f)),
                 modifier = Modifier
                     .align(Alignment.TopCenter)

@@ -47,17 +47,18 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.money.Money
 
-private val SheetBackground = Color(0xFF0F0E13)
-private val CardBackground = Color(0xFF1B1A28)
-private val CardBorder = Color(0xFF2B283E)
-private val TrackLineColor = Color(0xFF2C2B38)
-private val LavenderGlow = Color(0xFFC9C0E5)
-private val LavenderPrimary = Color(0xFFA78BFA)
-private val GreenSaved = Color(0xFF34D399)
-private val TextMuted = Color(0xFF9E9EA8)
-private val CreamButtonBg = Color(0xFFF3F3F5)
+private val SheetBackground: Color @Composable get() = MoneyishTheme.colors.surface
+private val CardBackground: Color @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val CardBorder: Color @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val TrackLineColor: Color @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val LavenderGlow: Color @Composable get() = MoneyishTheme.colors.accent
+private val LavenderPrimary: Color @Composable get() = MoneyishTheme.colors.accent
+private val GreenSaved: Color @Composable get() = MoneyishTheme.colors.income
+private val TextMuted: Color @Composable get() = MoneyishTheme.colors.textSecondary
+private val CreamButtonBg: Color @Composable get() = MoneyishTheme.colors.ctaCream
 
 /**
  * Goal Progress Sheet matching Image 2 1:1:
@@ -88,16 +89,18 @@ fun GoalProgressSheet(
         sheetState = sheetState,
         containerColor = SheetBackground,
         dragHandle = {
+            val colors = MoneyishTheme.colors
             Box(
                 modifier = Modifier
                     .padding(top = 12.dp, bottom = 8.dp)
                     .width(38.dp)
                     .height(4.dp)
-                    .background(Color(0xFF4A4955), CircleShape),
+                    .background(colors.surfaceHigh, CircleShape),
             )
         },
         modifier = modifier,
     ) {
+        val colors = MoneyishTheme.colors
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -118,7 +121,7 @@ fun GoalProgressSheet(
                         text = "Goals",
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = colors.textPrimary,
                     )
                     Spacer(Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -140,12 +143,12 @@ fun GoalProgressSheet(
                     onClick = onDismiss,
                     modifier = Modifier
                         .size(36.dp)
-                        .background(Color(0xFF24222E), CircleShape),
+                        .background(colors.surfaceHigh, CircleShape),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Close",
-                        tint = Color.White,
+                        tint = colors.textPrimary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -163,13 +166,13 @@ fun GoalProgressSheet(
                     text = goal.name,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = colors.textPrimary,
                 )
                 Text(
                     text = "${Money.formatMinorCompact(goal.savedAmountMinor, currency)} of ${Money.formatMinorCompact(goal.targetAmountMinor, currency)}",
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color(0xFFD4D3DF),
+                    color = colors.textSecondary,
                 )
             }
 
@@ -213,7 +216,7 @@ fun GoalProgressSheet(
                             text = "${Money.formatMinorCompact(goal.awayFromNextStopMinor, currency)} away",
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                         )
                         Text(
                             text = "Arrive by ${goal.targetDateMonthYear} at ${Money.formatMinorCompact(goal.monthlyPaceMinor, currency)} a month",
@@ -256,7 +259,7 @@ fun GoalProgressSheet(
                     text = "+ Save for something else",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
+                    color = colors.textPrimary,
                 )
             }
 
@@ -276,17 +279,17 @@ fun GoalProgressSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF161520))
+                            .background(colors.surfaceHigh)
                             .clickable { onSelectGoal(otherGoal) }
                             .padding(14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column {
-                            Text(otherGoal.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(otherGoal.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                             Text("${otherGoal.progressPercent}% · ${Money.formatMinorCompact(otherGoal.savedAmountMinor, currency)}", color = TextMuted, fontSize = 12.sp)
                         }
-                        Text(Money.formatMinorCompact(otherGoal.targetAmountMinor, currency), color = Color.White, fontSize = 14.sp)
+                        Text(Money.formatMinorCompact(otherGoal.targetAmountMinor, currency), color = colors.textPrimary, fontSize = 14.sp)
                     }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -451,18 +454,19 @@ private fun AddMoneyDialog(
     onDismiss: () -> Unit,
     onConfirm: (amountMinor: Long) -> Unit,
 ) {
+    val colors = MoneyishTheme.colors
     var customAmountText by remember { mutableStateOf("") }
     val quickOptions = listOf(100_00L, 250_00L, 500_00L, 1000_00L)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF181724),
+        containerColor = colors.surface,
         title = {
             Text(
                 text = "Add to $goalName",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = colors.textPrimary,
             )
         },
         text = {
@@ -480,7 +484,7 @@ private fun AddMoneyDialog(
                     quickOptions.forEach { opt ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFF262438),
+                            color = colors.surfaceHigh,
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
@@ -507,14 +511,14 @@ private fun AddMoneyDialog(
                 OutlinedTextField(
                     value = customAmountText,
                     onValueChange = { customAmountText = it.filter { c -> c.isDigit() } },
-                    placeholder = { Text("500", color = Color(0xFF555462)) },
+                    placeholder = { Text("500", color = colors.textTertiary) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                         focusedBorderColor = LavenderPrimary,
-                        unfocusedBorderColor = Color(0xFF38354D),
+                        unfocusedBorderColor = colors.surfaceHigh,
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -547,6 +551,7 @@ private fun CreateGoalDialog(
     onDismiss: () -> Unit,
     onConfirm: (name: String, targetMinor: Long, monthlyPaceMinor: Long, targetDate: String) -> Unit,
 ) {
+    val colors = MoneyishTheme.colors
     var name by remember { mutableStateOf("") }
     var targetText by remember { mutableStateOf("") }
     var paceText by remember { mutableStateOf("") }
@@ -554,13 +559,13 @@ private fun CreateGoalDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF181724),
+        containerColor = colors.surface,
         title = {
             Text(
                 text = "Save for something else",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = colors.textPrimary,
             )
         },
         text = {
@@ -571,10 +576,10 @@ private fun CreateGoalDialog(
                     label = { Text("Goal Name (e.g. MacBook, Trip)", color = TextMuted) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                         focusedBorderColor = LavenderPrimary,
-                        unfocusedBorderColor = Color(0xFF38354D),
+                        unfocusedBorderColor = colors.surfaceHigh,
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -586,10 +591,10 @@ private fun CreateGoalDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                         focusedBorderColor = LavenderPrimary,
-                        unfocusedBorderColor = Color(0xFF38354D),
+                        unfocusedBorderColor = colors.surfaceHigh,
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -601,10 +606,10 @@ private fun CreateGoalDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                         focusedBorderColor = LavenderPrimary,
-                        unfocusedBorderColor = Color(0xFF38354D),
+                        unfocusedBorderColor = colors.surfaceHigh,
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )

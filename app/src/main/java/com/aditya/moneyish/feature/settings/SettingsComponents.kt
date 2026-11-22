@@ -43,11 +43,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
+import com.aditya.moneyish.core.design.components.liquidGlass
 import com.aditya.moneyish.core.design.MoneyishTheme
 
 @Composable
@@ -56,6 +59,7 @@ fun SettingTopBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MoneyishTheme.colors
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -68,15 +72,15 @@ fun SettingTopBar(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF1C1A24))
-                .border(1.dp, Color(0xFF2A2735), CircleShape)
+                .background(colors.surface)
+                .border(1.dp, colors.surfaceHigh, CircleShape)
                 .clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                 contentDescription = "Back",
-                tint = Color.White,
+                tint = colors.textPrimary,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -84,7 +88,7 @@ fun SettingTopBar(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = Color.White,
+            color = colors.textPrimary,
             fontSize = 24.sp,
         )
     }
@@ -95,13 +99,14 @@ fun SettingSectionHeader(
     text: String,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MoneyishTheme.colors
     Text(
         text = text.uppercase(),
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.2.sp,
         fontSize = 11.sp,
-        color = Color(0xFF7E7C8B),
+        color = colors.textSecondary,
         modifier = modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
     )
 }
@@ -111,11 +116,15 @@ fun SettingSectionCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val colors = MoneyishTheme.colors
+    val isGlass = LocalLiquidGlassEnabled.current
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .liquidGlass(RoundedCornerShape(24.dp)),
         shape = RoundedCornerShape(24.dp),
-        color = Color(0xFF15141B),
-        border = BorderStroke(1.dp, Color(0xFF24222E)),
+        color = if (isGlass) androidx.compose.ui.graphics.Color.Transparent else colors.surface,
+        border = if (isGlass) null else BorderStroke(1.dp, colors.surfaceHigh),
     ) {
         Column(
             modifier = Modifier
@@ -141,6 +150,14 @@ fun SettingRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+    val effectiveIconBg = if (iconBgColor == Color(0xFF2A2834)) {
+        if (isDark) Color(0xFF2A2834) else colors.surfaceHigh
+    } else iconBgColor
+    val effectiveIconTint = if (iconTint == Color.White) {
+        if (isDark) Color.White else colors.textPrimary
+    } else iconTint
+
     val clickableModifier = if (onClick != null) {
         Modifier.clickable(onClick = onClick)
     } else Modifier
@@ -158,13 +175,13 @@ fun SettingRow(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(iconBgColor),
+                    .background(effectiveIconBg),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = iconTint,
+                    tint = effectiveIconTint,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -176,7 +193,7 @@ fun SettingRow(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.5.sp,
-                color = if (isDestructive) colors.spend else Color.White,
+                color = if (isDestructive) colors.spend else colors.textPrimary,
             )
             if (subtitle != null) {
                 Spacer(Modifier.height(2.dp))
@@ -184,7 +201,7 @@ fun SettingRow(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 12.5.sp,
-                    color = Color(0xFF7E7C8B),
+                    color = colors.textSecondary,
                 )
             }
         }
@@ -199,7 +216,7 @@ fun SettingRow(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     fontSize = 14.sp,
-                    color = trailingTextColor ?: Color(0xFFD1CEE0),
+                    color = trailingTextColor ?: colors.textSecondary,
                 )
             }
 
@@ -207,7 +224,7 @@ fun SettingRow(
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = null,
-                    tint = Color(0xFF7E7C8B),
+                    tint = colors.textTertiary,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -228,6 +245,14 @@ fun SettingExpandableRow(
     content: @Composable () -> Unit,
 ) {
     val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+    val effectiveIconBg = if (iconBgColor == Color(0xFF2A2834)) {
+        if (isDark) Color(0xFF2A2834) else colors.surfaceHigh
+    } else iconBgColor
+    val effectiveIconTint = if (iconTint == Color.White) {
+        if (isDark) Color.White else colors.textPrimary
+    } else iconTint
+
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -248,13 +273,13 @@ fun SettingExpandableRow(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(iconBgColor),
+                        .background(effectiveIconBg),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = iconTint,
+                        tint = effectiveIconTint,
                         modifier = Modifier.size(19.dp),
                     )
                 }
@@ -318,6 +343,14 @@ fun SettingSwitchRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+    val effectiveIconBg = if (iconBgColor == Color(0xFF2A2834)) {
+        if (isDark) Color(0xFF2A2834) else colors.surfaceHigh
+    } else iconBgColor
+    val effectiveIconTint = if (iconTint == Color.White) {
+        if (isDark) Color.White else colors.textPrimary
+    } else iconTint
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -331,13 +364,13 @@ fun SettingSwitchRow(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(iconBgColor),
+                    .background(effectiveIconBg),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = iconTint,
+                    tint = effectiveIconTint,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -349,7 +382,7 @@ fun SettingSwitchRow(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.5.sp,
-                color = Color.White,
+                color = colors.textPrimary,
             )
             if (subtitle != null) {
                 Spacer(Modifier.height(2.dp))
@@ -357,7 +390,7 @@ fun SettingSwitchRow(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 12.5.sp,
-                    color = Color(0xFF7E7C8B),
+                    color = colors.textSecondary,
                 )
             }
         }
@@ -367,9 +400,9 @@ fun SettingSwitchRow(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
-                checkedTrackColor = Color(0xFF10B981),
-                uncheckedThumbColor = Color(0xFFE2E0EB),
-                uncheckedTrackColor = Color(0xFF383545),
+                checkedTrackColor = colors.income,
+                uncheckedThumbColor = colors.textTertiary,
+                uncheckedTrackColor = colors.surfaceHigh,
                 uncheckedBorderColor = Color.Transparent,
             ),
         )
@@ -381,10 +414,11 @@ fun SettingDivider(
     modifier: Modifier = Modifier,
     startIndent: Dp = 68.dp,
 ) {
+    val colors = MoneyishTheme.colors
     HorizontalDivider(
         modifier = modifier.padding(start = startIndent, end = 16.dp),
         thickness = 0.8.dp,
-        color = Color(0xFF22202C),
+        color = colors.surfaceHigh,
     )
 }
 

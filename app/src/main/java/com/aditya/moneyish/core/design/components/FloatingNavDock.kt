@@ -78,11 +78,14 @@ fun FloatingNavDock(
             .padding(bottom = 12.dp, start = 20.dp, end = 20.dp),
         contentAlignment = Alignment.Center,
     ) {
+        val isGlass = com.aditya.moneyish.core.design.LocalLiquidGlassEnabled.current
         Surface(
             shape = RoundedCornerShape(34.dp),
-            color = colors.surface.copy(alpha = 0.94f),
-            border = BorderStroke(1.dp, Color(0xFF262531)),
-            modifier = Modifier.shadow(16.dp, RoundedCornerShape(34.dp), spotColor = Color.Black),
+            color = if (isGlass) Color.Transparent else colors.surface.copy(alpha = 0.94f),
+            border = if (isGlass) null else BorderStroke(1.dp, colors.surfaceHigh),
+            modifier = Modifier
+                .shadow(16.dp, RoundedCornerShape(34.dp), spotColor = Color.Black.copy(alpha = 0.3f))
+                .liquidGlass(RoundedCornerShape(34.dp)),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
