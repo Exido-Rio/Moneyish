@@ -21,6 +21,7 @@ class MoneyishApp : Application() {
         }
         BillReminderScheduler.scheduleDailyAlarm(this)
         AutoBackupScheduler.scheduleDailyAlarm(this)
+        com.aditya.moneyish.core.widget.WidgetMidnightScheduler.scheduleMidnightAlarm(this)
 
         CoroutineScope(Dispatchers.IO).launch {
             try {

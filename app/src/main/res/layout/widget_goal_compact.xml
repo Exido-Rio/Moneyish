@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_goal_compact"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <!-- Top row: GOAL label and On track chip -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="@font/inter_semibold"
+            android:letterSpacing="0.13"
+            android:text="GOAL"
+            android:textAllCaps="true"
+            android:textColor="#B79CFF"
+            android:textSize="9.5sp" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="3dp"
+                android:layout_height="3dp"
+                android:src="@drawable/widget_dot_mint" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:fontFamily="@font/inter_semibold"
+                android:text="On track"
+                android:textColor="#2ED8A3"
+                android:textSize="10sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Ring container: 100dp x 100dp centered horizontally -->
+    <FrameLayout
+        android:id="@+id/widget_goal_ring_container"
+        android:layout_width="100dp"
+        android:layout_height="100dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="4dp">
+
+        <ImageView
+            android:id="@+id/widget_goal_ring"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="Goal progress ring"
+            android:scaleType="centerInside" />
+
+        <TextView
+            android:id="@+id/widget_goal_pct"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:fontFamily="@font/inter_semibold"
+            android:includeFontPadding="false"
+            android:text="36%"
+            android:textColor="#FFFFFF"
+            android:textSize="19sp" />
+    </FrameLayout>
+
+    <!-- Bottom info -->
+    <TextView
+        android:id="@+id/widget_goal_name"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:ellipsize="end"
+        android:fontFamily="@font/inter_semibold"
+        android:maxLines="1"
+        android:singleLine="true"
+        android:text="pixal 11a"
+        android:textColor="#F2F2F4"
+        android:textSize="13.5sp" />
+
+    <TextView
+        android:id="@+id/widget_goal_amount_sub"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="1dp"
+        android:ellipsize="end"
+        android:fontFamily="@font/inter_regular"
+        android:maxLines="1"
+        android:singleLine="true"
+        android:text="₹20,100 of ₹55,000"
+        android:textColor="#8A8A93"
+        android:textSize="11sp" />
+
+</LinearLayout>
