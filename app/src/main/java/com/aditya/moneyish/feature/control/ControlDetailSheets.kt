@@ -224,7 +224,7 @@ fun ControlSidePills(
                 count = goalsCount,
                 items = goalEntries,
                 addActionLabel = "Add goal",
-                baseColor = colors.tabGoals,
+                baseColor = Color(0xFFA78BFA),
                 onAddClick = onAddGoal,
                 onClose = { onSelectTab(null) },
             )
@@ -232,7 +232,9 @@ fun ControlSidePills(
             SidePillItem(
                 label = "GOALS",
                 count = goalsCount,
-                backgroundColor = colors.tabGoals,
+                backgroundColor = Color(0xFF201B30),
+                borderColor = Color(0xFF322B48),
+                accentColor = Color(0xFFA78BFA),
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onSelectTab(if (selectedTab == "GOALS") null else "GOALS")
@@ -248,7 +250,7 @@ fun ControlSidePills(
                 count = capsCount,
                 items = capEntries,
                 addActionLabel = "Add cap",
-                baseColor = colors.tabCaps,
+                baseColor = Color(0xFFF59E0B),
                 onAddClick = onAddCap,
                 onClose = { onSelectTab(null) },
             )
@@ -256,7 +258,9 @@ fun ControlSidePills(
             SidePillItem(
                 label = "CAPS",
                 count = capsCount,
-                backgroundColor = colors.tabCaps,
+                backgroundColor = Color(0xFF261C12),
+                borderColor = Color(0xFF3D2B1B),
+                accentColor = Color(0xFFF59E0B),
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onSelectTab(if (selectedTab == "CAPS") null else "CAPS")
@@ -272,7 +276,7 @@ fun ControlSidePills(
                 count = quitCount,
                 items = quitEntries,
                 addActionLabel = "Add quit streak",
-                baseColor = colors.tabQuit,
+                baseColor = Color(0xFF10B981),
                 onAddClick = onAddQuit,
                 onClose = { onSelectTab(null) },
             )
@@ -280,7 +284,9 @@ fun ControlSidePills(
             SidePillItem(
                 label = "QUIT STREAKS",
                 count = quitCount,
-                backgroundColor = colors.tabQuit,
+                backgroundColor = Color(0xFF12241E),
+                borderColor = Color(0xFF1C3B31),
+                accentColor = Color(0xFF10B981),
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onSelectTab(if (selectedTab == "QUIT") null else "QUIT")
@@ -302,29 +308,25 @@ fun PillExpandedNoteCard(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val seed = remember(typeName) { typeName.hashCode() }
+    val bg = when (typeName) {
+        "GOALS" -> Color(0xFF161320)
+        "CAPS" -> Color(0xFF1E1710)
+        else -> Color(0xFF0F1B17)
+    }
+    val border = when (typeName) {
+        "GOALS" -> Color(0xFF28233A)
+        "CAPS" -> Color(0xFF332415)
+        else -> Color(0xFF193229)
+    }
 
-    Box(
+    Surface(
+        shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border),
+        shadowElevation = 8.dp,
         modifier = modifier
             .width(295.dp)
-            .shadow(
-                elevation = 8.dp,
-                shape = TornPaperShape(seed),
-                spotColor = Color.Black.copy(alpha = 0.45f),
-            )
-            .clip(TornPaperShape(seed))
-            .background(baseColor)
-            .drawBehind {
-                drawPaperGrain(seed)
-                val perfX = 38.dp.toPx()
-                drawLine(
-                    color = InkMuted.copy(alpha = 0.40f),
-                    start = Offset(perfX, 6f),
-                    end = Offset(perfX, size.height - 12f),
-                    strokeWidth = 1.2f,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f),
-                )
-            },
+            .clip(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)),
     ) {
         Row(
             modifier = Modifier
@@ -337,13 +339,13 @@ fun PillExpandedNoteCard(
                     .width(38.dp)
                     .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
                     .clickable(onClick = onClose)
-                    .padding(vertical = 10.dp, horizontal = 2.dp),
+                    .padding(vertical = 12.dp, horizontal = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = InkPrimary.copy(alpha = 0.16f),
+                    color = baseColor.copy(alpha = 0.20f),
                     modifier = Modifier.size(20.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -351,7 +353,7 @@ fun PillExpandedNoteCard(
                             text = "$count",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             fontWeight = FontWeight.Bold,
-                            color = InkPrimary,
+                            color = baseColor,
                         )
                     }
                 }
@@ -371,7 +373,7 @@ fun PillExpandedNoteCard(
                             letterSpacing = 0.5.sp,
                             fontWeight = FontWeight.Bold,
                         ),
-                        color = InkPrimary,
+                        color = baseColor,
                         modifier = Modifier
                             .wrapContentSize(unbounded = true)
                             .graphicsLayer {
@@ -397,7 +399,7 @@ fun PillExpandedNoteCard(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = null,
-                        tint = InkPrimary,
+                        tint = baseColor,
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
@@ -408,7 +410,7 @@ fun PillExpandedNoteCard(
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
-                        color = InkPrimary,
+                        color = Color.White,
                     )
                 }
             } else {
@@ -437,7 +439,7 @@ fun PillExpandedNoteCard(
                             },
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.5.sp),
                             fontWeight = FontWeight.Bold,
-                            color = InkSecondary,
+                            color = Color(0xFF7E7C8B),
                         )
                         Row(
                             modifier = Modifier
@@ -450,14 +452,14 @@ fun PillExpandedNoteCard(
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
-                                tint = InkPrimary,
+                                tint = baseColor,
                                 modifier = Modifier.size(12.dp),
                             )
                             Text(
                                 text = addActionLabel,
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                 fontWeight = FontWeight.Bold,
-                                color = InkPrimary,
+                                color = baseColor,
                             )
                         }
                     }
@@ -465,7 +467,7 @@ fun PillExpandedNoteCard(
                     items.forEachIndexed { index, item ->
                         if (index > 0) {
                             HorizontalDivider(
-                                color = InkMuted.copy(alpha = 0.25f),
+                                color = border,
                                 thickness = 0.8.dp,
                             )
                         }
@@ -489,7 +491,7 @@ fun PillExpandedNoteCard(
                                     text = item.title,
                                     style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
                                     fontWeight = FontWeight.Bold,
-                                    color = InkPrimary,
+                                    color = Color.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
@@ -499,7 +501,7 @@ fun PillExpandedNoteCard(
                                     text = item.subtitle,
                                     style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
                                     fontWeight = FontWeight.Bold,
-                                    color = InkPrimary,
+                                    color = baseColor,
                                 )
                             }
 
@@ -524,14 +526,14 @@ fun PillExpandedNoteCard(
                                                     modifier = Modifier
                                                         .size(20.dp)
                                                         .clip(CircleShape)
-                                                        .background(InkPrimary.copy(alpha = 0.08f))
+                                                        .background(Color.White.copy(alpha = 0.08f))
                                                         .clickable { item.onMoveUp?.invoke() },
                                                     contentAlignment = Alignment.Center,
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Rounded.KeyboardArrowUp,
                                                         contentDescription = "Move Up",
-                                                        tint = InkPrimary,
+                                                        tint = baseColor,
                                                         modifier = Modifier.size(14.dp),
                                                     )
                                                 }
@@ -542,14 +544,14 @@ fun PillExpandedNoteCard(
                                                     modifier = Modifier
                                                         .size(20.dp)
                                                         .clip(CircleShape)
-                                                        .background(InkPrimary.copy(alpha = 0.08f))
+                                                        .background(Color.White.copy(alpha = 0.08f))
                                                         .clickable { item.onMoveDown?.invoke() },
                                                     contentAlignment = Alignment.Center,
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Rounded.KeyboardArrowDown,
                                                         contentDescription = "Move Down",
-                                                        tint = InkPrimary,
+                                                        tint = baseColor,
                                                         modifier = Modifier.size(14.dp),
                                                     )
                                                 }
@@ -562,7 +564,7 @@ fun PillExpandedNoteCard(
                                             text = item.extraLabel,
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                             fontWeight = FontWeight.Medium,
-                                            color = InkMuted,
+                                            color = Color(0xFF7E7C8B),
                                         )
                                     }
                                 }
@@ -578,10 +580,10 @@ fun PillExpandedNoteCard(
                                         modifier = Modifier
                                             .size(28.dp)
                                             .clip(CircleShape)
-                                            .background(if (item.isPinned) InkPrimary.copy(alpha = 0.16f) else Color.Transparent)
+                                            .background(if (item.isPinned) baseColor.copy(alpha = 0.20f) else Color.Transparent)
                                             .border(
                                                 width = if (!item.isPinned) 1.dp else 0.dp,
-                                                color = if (!item.isPinned) InkMuted.copy(alpha = 0.40f) else Color.Transparent,
+                                                color = if (!item.isPinned) Color(0xFF4A4458) else Color.Transparent,
                                                 shape = CircleShape,
                                             ),
                                         contentAlignment = Alignment.Center,
@@ -589,7 +591,7 @@ fun PillExpandedNoteCard(
                                         Icon(
                                             imageVector = if (item.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
                                             contentDescription = if (item.isPinned) "Unpin ${item.title}" else "Pin ${item.title}",
-                                            tint = if (item.isPinned) InkPrimary else InkMuted,
+                                            tint = if (item.isPinned) baseColor else Color(0xFF7E7C8B),
                                             modifier = Modifier.size(15.dp),
                                         )
                                     }
@@ -608,28 +610,31 @@ fun SidePillItem(
     label: String,
     count: Int,
     backgroundColor: Color,
+    borderColor: Color = backgroundColor,
+    accentColor: Color = Color.White,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
         color = backgroundColor,
-        shadowElevation = 6.dp,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = 4.dp,
         modifier = modifier
             .width(42.dp)
             .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
             .clickable(onClick = onClick),
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // Interactive affordance chevron pointing left
             Icon(
                 imageVector = Icons.Rounded.ChevronLeft,
                 contentDescription = "Open $label drawer",
-                tint = InkPrimary.copy(alpha = 0.75f),
+                tint = accentColor.copy(alpha = 0.85f),
                 modifier = Modifier.size(14.dp),
             )
 
@@ -638,7 +643,7 @@ fun SidePillItem(
                 modifier = Modifier
                     .size(20.dp)
                     .clip(CircleShape)
-                    .background(InkPrimary.copy(alpha = 0.16f)),
+                    .background(accentColor.copy(alpha = 0.20f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -647,7 +652,7 @@ fun SidePillItem(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                     ),
-                    color = InkPrimary,
+                    color = accentColor,
                 )
             }
 
@@ -667,7 +672,7 @@ fun SidePillItem(
                         letterSpacing = if (label.length > 6) 0.5.sp else 1.sp,
                         fontWeight = FontWeight.Bold,
                     ),
-                    color = InkPrimary,
+                    color = accentColor,
                     modifier = Modifier
                         .wrapContentSize(unbounded = true)
                         .graphicsLayer {
@@ -681,7 +686,7 @@ fun SidePillItem(
                 Icon(
                     imageVector = Icons.Rounded.PushPin,
                     contentDescription = "Pinned",
-                    tint = InkPrimary,
+                    tint = accentColor,
                     modifier = Modifier.size(12.dp),
                 )
             }

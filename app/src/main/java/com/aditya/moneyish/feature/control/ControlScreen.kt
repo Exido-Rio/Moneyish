@@ -283,7 +283,7 @@ fun ControlScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -292,19 +292,20 @@ fun ControlScreen(
                     .weight(1f)
                     .padding(end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(colors.surface),
+                        .background(Color(0xFF1C1A24))
+                        .border(1.dp, Color(0xFF2A2735), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_focus_target),
                         contentDescription = null,
-                        tint = colors.accent,
+                        tint = Color(0xFFB4A9FA),
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -314,14 +315,16 @@ fun ControlScreen(
                         text = "Focus",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary,
+                        color = Color.White,
+                        fontSize = 24.sp,
                     )
                     Text(
                         text = if (pinnedCount >= 3) "3 / 3 on board (Full)" else "$pinnedCount / 3 on board",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (pinnedCount > 0) colors.textSecondary else colors.textTertiary,
+                        color = Color(0xFF7E7C8B),
+                        fontSize = 12.sp,
                     )
                 }
             }
@@ -329,22 +332,22 @@ fun ControlScreen(
             // Action Button: Arrange Mode Toggle
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = if (isArrangeMode) colors.accent.copy(alpha = 0.2f) else colors.surface,
+                color = if (isArrangeMode) Color(0xFFB4A9FA).copy(alpha = 0.2f) else Color(0xFF1C1A24),
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (isArrangeMode) colors.accent else colors.surfaceHigh,
+                    color = if (isArrangeMode) Color(0xFFB4A9FA) else Color(0xFF2C2B36),
                 ),
                 modifier = Modifier.clickable { isArrangeMode = !isArrangeMode },
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Icon(
                         imageVector = if (isArrangeMode) Icons.Rounded.Check else Icons.Rounded.SwapVert,
                         contentDescription = "Arrange",
-                        tint = if (isArrangeMode) colors.accent else colors.textSecondary,
+                        tint = if (isArrangeMode) Color(0xFFB4A9FA) else Color(0xFFC3BDE5),
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
@@ -353,7 +356,8 @@ fun ControlScreen(
                         softWrap = false,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isArrangeMode) colors.accent else colors.textSecondary,
+                        color = if (isArrangeMode) Color(0xFFB4A9FA) else Color(0xFFC3BDE5),
+                        fontSize = 13.sp,
                     )
                 }
             }
@@ -412,16 +416,16 @@ fun ControlScreen(
                     Spacer(Modifier.height(4.dp))
                 }
 
-                // A. Savings Goals (Pinned)
                 // A. Savings Goals
                 item {
                     Text(
                         text = "SAVINGS GOALS",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = colors.tabGoals,
-                        letterSpacing = 1.sp,
-                        modifier = Modifier.padding(start = 6.dp, bottom = 4.dp),
+                        color = Color(0xFFA78BFA),
+                        letterSpacing = 1.2.sp,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                     )
                 }
                 if (pinnedGoals.isNotEmpty()) {
@@ -465,9 +469,10 @@ fun ControlScreen(
                         text = "SPENDING CAPS",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = colors.tabCaps,
-                        letterSpacing = 1.sp,
-                        modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp),
+                        color = Color(0xFFF59E0B),
+                        letterSpacing = 1.2.sp,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp),
                     )
                 }
                 if (pinnedCaps.isNotEmpty()) {
@@ -508,9 +513,10 @@ fun ControlScreen(
                         text = "QUIT STREAKS",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = colors.tabQuit,
-                        letterSpacing = 1.sp,
-                        modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp),
+                        color = Color(0xFF10B981),
+                        letterSpacing = 1.2.sp,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp),
                     )
                 }
                 if (pinnedQuit.isNotEmpty()) {
@@ -554,8 +560,9 @@ fun ControlScreen(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFD4B982),
-                            letterSpacing = 1.sp,
-                            modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp),
+                            letterSpacing = 1.2.sp,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp),
                         )
                     }
                     itemsIndexed(pinnedHabits, key = { _, h -> "habit_${h.id}" }) { idx, habit ->
