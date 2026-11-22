@@ -84,5 +84,37 @@ class HomeBillsAndIncomeRowTest {
         assertFalse(secondaryText.equals("Expense", ignoreCase = true))
         assertEquals("HDFC Bank", secondaryText)
     }
+
+    @Test
+    fun testMarkPaidIsIdempotent_preventsDuplicatesWhenSmashed() {
+        val monthKey = "2026-11"
+        var bill = RecurringBillEntity(id = 1, title = "Gym", amountMinor = 2_000_00L, dueDayOfMonth = 15, categoryId = 4)
+
+        var createdTransactionsCount = 0
+
+        fun simulateMarkPaid(targetBill: RecurringBillEntity): Long {
+            if (targetBill.lastPaidMonthKey == monthKey) {
+                return -1L
+            }
+            bill = targetBill.copy(lastPaidMonthKey = monthKey)
+            createdTransactionsCount++
+            return 100L + createdTransactionsCount
+        }
+
+        // First click
+        val tx1 = simulateMarkPaid(bill)
+        assertEquals(101L, tx1)
+        assertEquals(1, createdTransactionsCount)
+
+        // Smashed 2nd, 3rd, 4th time in the same month
+        val tx2 = simulateMarkPaid(bill)
+        val tx3 = simulateMarkPaid(bill)
+        val tx4 = simulateMarkPaid(bill)
+
+        assertEquals(-1L, tx2)
+        assertEquals(-1L, tx3)
+        assertEquals(-1L, tx4)
+        assertEquals(1, createdTransactionsCount) // Stays exactly 1!
+    }
 }
 

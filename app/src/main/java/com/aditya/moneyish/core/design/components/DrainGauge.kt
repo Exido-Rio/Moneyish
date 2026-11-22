@@ -4,18 +4,24 @@ import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +62,7 @@ data class RimSlice(
     val name: String,
     val fraction: Float,
     val color: Color,
+    val otherCategoryIds: Set<Long> = emptySet(),
 )
 
 /**
@@ -215,7 +222,7 @@ fun DrainGauge(
                     val rawSweep = (slice.fraction / totalFraction) * sweepAngle
                     if (rawSweep <= 0f) continue
 
-                    val isSelected = selectedCategoryId != null && slice.categoryId == selectedCategoryId
+                    val isSelected = selectedCategoryId != null && (slice.categoryId == selectedCategoryId || selectedCategoryId in slice.otherCategoryIds)
                     val isDimmed = selectedCategoryId != null && !isSelected
 
                     val sliceColor = when {
@@ -406,6 +413,43 @@ fun DrainGauge(
                 color = Color(0xFF8E8E9A),
                 fontSize = 12.sp,
             )
+        }
+
+        // Small floating pill beside/top of rim showing selected category & percentage
+        val selectedSlice = remember(categoryRimSlices, selectedCategoryId) {
+            if (selectedCategoryId != null) {
+                categoryRimSlices.firstOrNull { it.categoryId == selectedCategoryId || selectedCategoryId in it.otherCategoryIds }
+            } else null
+        }
+
+        if (selectedSlice != null) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFF1B1A24),
+                border = BorderStroke(0.8.dp, selectedSlice.color.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 2.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(selectedSlice.color, CircleShape),
+                    )
+                    Text(
+                        text = "${selectedSlice.name} · ${(selectedSlice.fraction * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                    )
+                }
+            }
         }
     }
 }

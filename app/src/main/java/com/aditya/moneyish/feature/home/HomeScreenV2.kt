@@ -11,8 +11,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -129,15 +131,17 @@ fun HomeScreenV2(
         onMarkBillPaid = { bill ->
             val prevKey = bill.lastPaidMonthKey
             viewModel.markBillPaid(bill) { txId ->
-                scope.launch {
-                    snackbarHostState.currentSnackbarData?.dismiss()
-                    val result = snackbarHostState.showSnackbar(
-                        message = "${bill.title} marked paid",
-                        actionLabel = "Undo",
-                        duration = SnackbarDuration.Short,
-                    )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        viewModel.unmarkBillPaid(bill.id, prevKey, txId)
+                if (txId > 0L) {
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val result = snackbarHostState.showSnackbar(
+                            message = "${bill.title} marked paid",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Short,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.unmarkBillPaid(bill.id, prevKey, txId)
+                        }
                     }
                 }
             }
@@ -471,6 +475,10 @@ fun HomeScreenV2Content(
             }
 
             // 4. Safe-to-Spend Hero Card
+            val progressLabel = if (safeSpend.safeToSpendPerDayMinor > 0L) {
+                "${Money.formatMinorWhole(state.spentTodayMinor, state.homeCurrency)} of ${Money.formatMinorWhole(safeSpend.safeToSpendPerDayMinor, state.homeCurrency)} used today"
+            } else null
+
             SafeSpendHeroCard(
                 safeTodayText = safeTodayText,
                 supportingText = supportingText,
@@ -480,12 +488,15 @@ fun HomeScreenV2Content(
                 } else 0f,
                 isLow = isSafeSpendLow,
                 showProgressBar = showSafeSpendProgress,
+                progressLabel = progressLabel,
                 onClick = onNavigateToActivity,
             )
 
-            // 5. Compact Split Bento Metrics
+            // 5. Compact Split Bento Metrics (Equal Card Heights)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SplitBentoCard(
@@ -493,7 +504,9 @@ fun HomeScreenV2Content(
                     dotColor = colors.travel,
                     amountText = topCategory?.spentText ?: Money.formatMinorWhole(0L, state.homeCurrency),
                     captionText = topCategory?.let { "${it.name} · highest" } ?: "No spends yet",
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
                 )
 
                 if (state.upcomingBill != null) {
@@ -530,40 +543,50 @@ fun HomeScreenV2Content(
                         )
                     }
 
+                    val canMarkPaid = isOverdue || daysLeft <= 7
+                    var isMarkingBill by remember(bill.id, bill.lastPaidMonthKey) { mutableStateOf(false) }
+
                     SplitBentoCard(
                         tag = tag,
                         dotColor = statusColor,
                         tagColor = statusColor,
                         amountText = Money.formatMinorWhole(bill.amountMinor, state.homeCurrency),
                         captionText = "${bill.title} · $daysText",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
                         onClick = onOpenSettings,
-                        actionButton = {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = colors.surfaceHigh,
-                                border = BorderStroke(0.5.dp, Color(0xFF2A2A34)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onMarkBillPaid(bill) },
-                            ) {
-                                Box(
+                        actionButton = if (canMarkPaid) {
+                            {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = colors.surfaceHigh,
+                                    border = BorderStroke(0.5.dp, Color(0xFF2A2A34)),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 5.dp),
-                                    contentAlignment = Alignment.Center,
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = !isMarkingBill) {
+                                            isMarkingBill = true
+                                            onMarkBillPaid(bill)
+                                        },
                                 ) {
-                                    Text(
-                                        text = "Mark paid",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.income,
-                                        fontSize = 11.sp,
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 5.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "Mark paid",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.income,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
                                 }
                             }
-                        },
+                        } else null,
                     )
                 } else {
                     SplitBentoCard(
@@ -571,7 +594,9 @@ fun HomeScreenV2Content(
                         dotColor = if (isOverBudget) colors.spend else colors.income,
                         amountText = Money.formatMinorWhole(state.spentMinor, state.homeCurrency),
                         captionText = if (budget != null) "${(spentFraction * 100).toInt()}% of budget" else "Total spent",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
                         onClick = onOpenBudgetDialog,
                     )
                 }
@@ -682,10 +707,10 @@ fun HomeScreenV2Content(
 
 /**
  * Builds category rim arc segments:
- * - Top 4 categories with at least 3% share of total spend.
- * - Group the rest (including any category under 3%) into a neutral grey "Other".
+ * - Exactly at most 5 segments: Top 4 categories for top 4 spending (using the first 4 pastel colors)
+ *   and 1 segment for the rest of the other categories (using the 5th palette color).
  */
-private fun buildCategoryRimSlices(
+internal fun buildCategoryRimSlices(
     expenses: List<CategoryArcSlice>,
     palette: List<Color>,
     otherColor: Color,
@@ -698,7 +723,7 @@ private fun buildCategoryRimSlices(
         slice to (slice.amountMinor.toFloat() / totalFloat)
     }.sortedByDescending { it.second }
 
-    // Slices with >= 3% share
+    // Top 4 categories with >= 3% share
     val qualified = withFractions.filter { it.second >= 0.03f }
     val top4 = qualified.take(4)
     val top4Ids = top4.map { it.first.categoryId }.toSet()
@@ -720,12 +745,15 @@ private fun buildCategoryRimSlices(
     }
 
     if (remainderFraction > 0f) {
+        val remainderIds = remainder.map { it.first.categoryId }.toSet()
+        val fifthColor = if (palette.size >= 5) palette[4] else otherColor
         result.add(
             RimSlice(
                 categoryId = null,
                 name = "Other",
                 fraction = remainderFraction,
-                color = otherColor,
+                color = fifthColor,
+                otherCategoryIds = remainderIds,
             ),
         )
     }

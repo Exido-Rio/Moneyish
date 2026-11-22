@@ -15,10 +15,13 @@ import com.aditya.moneyish.core.data.SettingsRepository
 import com.aditya.moneyish.core.data.TransactionRepository
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.core.money.Periods
+import com.aditya.moneyish.core.money.SafeToSpendCalculator
+import com.aditya.moneyish.core.money.SpendBreakdownCalculator
 import com.aditya.moneyish.core.money.TransactionType
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -80,24 +83,34 @@ object WidgetUpdater : KoinComponent {
             val homeCurrency = settingsRepository.observeHomeCurrency().first()
             val hideAmounts = settingsRepository.observeHideAmountsWidgets().first()
             val budget = budgetRepository.observeForMonth(monthKey).first()
-            val spentMinor = transactionRepository.observeMonthTotal(TransactionType.EXPENSE, monthRange.first, monthRange.second).first()
+            val monthTx = transactionRepository.observeBetweenWithCategory(monthRange.first, monthRange.second).first()
+            val breakdown = SpendBreakdownCalculator.calculate(monthTx)
+            val everydaySpendMinor = breakdown.everydaySpend
+
             val incomeTotal = transactionRepository.observeAllTimeTotal(TransactionType.INCOME).first()
             val expenseTotal = transactionRepository.observeAllTimeTotal(TransactionType.EXPENSE).first()
             val opening = settingsRepository.observeOpeningBalanceMinor().first()
             val balanceMinor = incomeTotal - expenseTotal + opening
 
-            val leftMinor = if (budget != null) {
-                (budget.amountMinor - spentMinor).coerceAtLeast(0L)
-            } else {
-                balanceMinor.coerceAtLeast(0L)
-            }
-
-            val safeTodayMinor = leftMinor / daysLeftInMonth
-
             val bills = recurringBillRepository.all()
             val unpaid = bills.filter { it.lastPaidMonthKey != monthKey }
             val overdueBills = unpaid.filter { it.dueDayOfMonth < today.dayOfMonth }.sortedBy { it.dueDayOfMonth }
             val upcomingBills = unpaid.filter { it.dueDayOfMonth >= today.dayOfMonth }.sortedBy { it.dueDayOfMonth }
+            val unpaidBillsDueThisMonth = unpaid.filter { it.dueDayOfMonth <= ym.lengthOfMonth() }.sumOf { it.amountMinor }
+
+            val everydayBudgetLeft = if (budget != null) {
+                budget.amountMinor - everydaySpendMinor
+            } else {
+                balanceMinor
+            }
+
+            val leftMinor = everydayBudgetLeft.coerceAtLeast(0L)
+            val safeSpendResult = SafeToSpendCalculator.calculateSafeToSpendPerDay(
+                everydayBudgetLeft = everydayBudgetLeft,
+                unpaidBillsDueThisMonth = unpaidBillsDueThisMonth,
+                daysLeftIncludingToday = daysLeftInMonth,
+            )
+            val safeTodayMinor = safeSpendResult.safeToSpendPerDayMinor
 
             val (nextBill, nextBillDays) = when {
                 overdueBills.isNotEmpty() -> {
@@ -151,7 +164,7 @@ object WidgetUpdater : KoinComponent {
             // 2. Update Month Overview Widgets
             if (monthOverviewIds.isNotEmpty()) {
                 val budgetStatus = if (budget != null && budget.amountMinor > 0) {
-                    val pctLeft = (((budget.amountMinor - spentMinor).toDouble() / budget.amountMinor) * 100).toInt().coerceIn(0, 100)
+                    val pctLeft = (((budget.amountMinor - everydaySpendMinor).toDouble() / budget.amountMinor) * 100).roundToInt().coerceIn(0, 100)
                     "$pctLeft% left"
                 } else {
                     "${daysLeftInMonth}d left"
@@ -165,7 +178,7 @@ object WidgetUpdater : KoinComponent {
                         setTextViewText(R.id.widget_month_budget_status, "")
                     } else {
                         setTextViewText(R.id.widget_month_left, Money.formatMinorWhole(leftMinor, homeCurrency))
-                        setTextViewText(R.id.widget_month_spent, Money.formatMinorWhole(spentMinor, homeCurrency))
+                        setTextViewText(R.id.widget_month_spent, Money.formatMinorWhole(everydaySpendMinor, homeCurrency))
                         setTextViewText(R.id.widget_month_budget_status, budgetStatus)
                     }
 

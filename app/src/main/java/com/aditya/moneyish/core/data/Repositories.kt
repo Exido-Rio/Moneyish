@@ -216,6 +216,11 @@ class RecurringBillRepository(
     suspend fun delete(id: Long) = dao.deleteById(id)
 
     suspend fun markPaid(bill: RecurringBillEntity, monthKey: String, currencyCode: String): Long {
+        val current = dao.byId(bill.id) ?: bill
+        // Idempotency guard: never create duplicate expense if already marked paid for this month
+        if (current.lastPaidMonthKey == monthKey) {
+            return -1L
+        }
         dao.markPaidForMonth(bill.id, monthKey)
         val now = System.currentTimeMillis()
         return transactionRepository.save(

@@ -34,6 +34,7 @@ val appModule = module {
         Room.databaseBuilder(androidContext(), MoneyishDatabase::class.java, MoneyishDatabase.NAME)
             .openHelperFactory(SupportOpenHelperFactory(get<DbPassphraseManager>().getOrCreatePassphrase()))
             .addMigrations(*MoneyishDatabase.ALL_MIGRATIONS)
+            .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
             .addCallback(
                 object : RoomDatabase.Callback() {
                     override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {

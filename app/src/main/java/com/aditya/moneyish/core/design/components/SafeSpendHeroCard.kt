@@ -47,6 +47,7 @@ fun SafeSpendHeroCard(
     spentFraction: Float = 0f,
     isLow: Boolean = false,
     showProgressBar: Boolean = true,
+    progressLabel: String? = null,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
@@ -131,11 +132,21 @@ fun SafeSpendHeroCard(
                     letterSpacing = (-0.5).sp,
                 )
                 Text(
-                    text = "safe today",
+                    text = "per day",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textTertiary,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(bottom = 3.dp),
+                )
+            }
+
+            // Progress bar label ("₹X of ₹Y used today")
+            if (showProgressBar && !progressLabel.isNullOrBlank()) {
+                Text(
+                    text = progressLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textTertiary,
+                    fontSize = 11.sp,
                 )
             }
 

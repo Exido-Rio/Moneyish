@@ -180,10 +180,18 @@ class HomeViewModel(
         }
     }
 
+    private val markingBillIds = mutableSetOf<Long>()
+
     fun markBillPaid(bill: RecurringBillEntity, onDone: (Long) -> Unit = {}) {
+        if (markingBillIds.contains(bill.id)) return
+        markingBillIds.add(bill.id)
         viewModelScope.launch {
-            val txId = recurringBillRepository.markPaid(bill, monthKey, uiState.value.homeCurrency)
-            onDone(txId)
+            try {
+                val txId = recurringBillRepository.markPaid(bill, monthKey, uiState.value.homeCurrency)
+                onDone(txId)
+            } finally {
+                markingBillIds.remove(bill.id)
+            }
         }
     }
 
