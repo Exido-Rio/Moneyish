@@ -58,11 +58,11 @@
             </intent-filter>
         </receiver>
 
-        <!-- Widget 1: Safe Spend & Left (2x1 / 2x2) -->
+        <!-- Widget 1: Left to Spend (2x2) -->
         <receiver
             android:name=".core.widget.SafeSpendWidgetProvider"
             android:exported="true"
-            android:label="Safe Spend &amp; Left">
+            android:label="Left to spend (2x2)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -71,11 +71,11 @@
                 android:resource="@xml/widget_safe_spend_info" />
         </receiver>
 
-        <!-- Widget 2: Month Overview & Next Bill (4x2) -->
+        <!-- Widget 2: Remaining & Next Bill (4x2) -->
         <receiver
             android:name=".core.widget.MonthOverviewWidgetProvider"
             android:exported="true"
-            android:label="Month Overview &amp; Next Bill">
+            android:label="Remaining &amp; Next bill (4x2)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -84,24 +84,11 @@
                 android:resource="@xml/widget_month_overview_info" />
         </receiver>
 
-        <!-- Widget 3: Focus Daily Momentum (3-in-1 Combined) -->
-        <receiver
-            android:name=".core.widget.FocusCombinedWidgetProvider"
-            android:exported="true"
-            android:label="Focus · Daily Momentum (3-in-1)">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_focus_combined_info" />
-        </receiver>
-
-        <!-- Widget 4: Duolingo-style Quit Streak Flame (2x2) -->
+        <!-- Widget 4: Clean Streak (2x2) -->
         <receiver
             android:name=".core.widget.QuitStreakWidgetProvider"
             android:exported="true"
-            android:label="Focus · Clean Streak Flame">
+            android:label="Clean streak (2x2)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

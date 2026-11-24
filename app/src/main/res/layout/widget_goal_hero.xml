@@ -5,11 +5,11 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_goal_hero">
 
-    <!-- Left Ring container: 128dp x 128dp centered vertically at x=64, y=84 -->
+    <!-- Left Ring container: 136dp x 136dp centered vertically at x=64, y=84 -->
     <FrameLayout
         android:id="@+id/widget_goal_ring_container"
-        android:layout_width="128dp"
-        android:layout_height="128dp"
+        android:layout_width="136dp"
+        android:layout_height="136dp"
         android:layout_alignParentStart="true"
         android:layout_centerVertical="true">
 
@@ -35,7 +35,7 @@
                 android:includeFontPadding="false"
                 android:text="36%"
                 android:textColor="#FFFFFF"
-                android:textSize="23sp" />
+                android:textSize="25sp" />
 
             <TextView
                 android:id="@+id/widget_goal_saved_label"
@@ -46,11 +46,11 @@
                 android:includeFontPadding="false"
                 android:text="saved"
                 android:textColor="#8A8A93"
-                android:textSize="10sp" />
+                android:textSize="10.5sp" />
         </LinearLayout>
     </FrameLayout>
 
-    <!-- Right column starting at ~132dp -->
+    <!-- Right column starting at ~140dp -->
     <LinearLayout
         android:id="@+id/widget_goal_info_container"
         android:layout_width="match_parent"
@@ -106,25 +106,30 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Spacer between Top row and Name -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
         <!-- Goal Name -->
         <TextView
             android:id="@+id/widget_goal_name"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
             android:ellipsize="end"
             android:fontFamily="@font/inter_semibold"
             android:maxLines="1"
             android:singleLine="true"
             android:text="pixal 11a"
             android:textColor="#F2F2F4"
-            android:textSize="20sp" />
+            android:textSize="22sp" />
 
         <!-- Amount & Target -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginTop="2dp"
             android:baselineAligned="true"
             android:orientation="horizontal">
 
@@ -136,7 +141,7 @@
                 android:includeFontPadding="false"
                 android:text="₹20,100"
                 android:textColor="#FFFFFF"
-                android:textSize="27sp" />
+                android:textSize="33sp" />
 
             <TextView
                 android:id="@+id/widget_goal_target"
@@ -147,14 +152,14 @@
                 android:includeFontPadding="false"
                 android:text="of ₹55,000"
                 android:textColor="#8A8A93"
-                android:textSize="12sp" />
+                android:textSize="13.5sp" />
         </LinearLayout>
 
-        <!-- Quick-add buttons row -->
+        <!-- Quick-add buttons row (fixed 10dp margin below amount, matching reference) -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -170,7 +175,7 @@
                 android:paddingEnd="12dp"
                 android:text="+₹100"
                 android:textColor="#DCCFFF"
-                android:textSize="11sp" />
+                android:textSize="11.5sp" />
 
             <TextView
                 android:id="@+id/widget_btn_add_500"
@@ -184,7 +189,7 @@
                 android:paddingEnd="12dp"
                 android:text="+₹500"
                 android:textColor="#DCCFFF"
-                android:textSize="11sp" />
+                android:textSize="11.5sp" />
 
             <TextView
                 android:id="@+id/widget_btn_add_1000"
@@ -197,8 +202,14 @@
                 android:paddingEnd="12dp"
                 android:text="+₹1k"
                 android:textColor="#DCCFFF"
-                android:textSize="11sp" />
+                android:textSize="11.5sp" />
         </LinearLayout>
+
+        <!-- Bottom spacer to balance vertical centering with the ring -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
 
     </LinearLayout>
 

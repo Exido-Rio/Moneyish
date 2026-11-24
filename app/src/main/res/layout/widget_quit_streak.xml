@@ -3,97 +3,151 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg"
-    android:gravity="center_vertical"
+    android:background="@drawable/widget_bg_clean_streak"
     android:orientation="vertical"
     android:padding="16dp">
 
-    <!-- Header tag + Flame badge -->
+    <!-- Top Row: Flame circle + Active chip -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
+        <FrameLayout
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:background="@drawable/widget_circle_orange">
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_widget_flame_streak" />
+        </FrameLayout>
+
+        <FrameLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:letterSpacing="0.08"
-            android:text="CLEAN STREAK"
-            android:textColor="#FF7A59"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:layout_weight="1" />
 
-        <TextView
-            android:id="@+id/widget_quit_badge"
+        <LinearLayout
+            android:id="@+id/widget_quit_badge_chip"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/widget_flame_badge"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="3dp"
-            android:text="🔥 ACTIVE"
-            android:textColor="#FF9E80"
-            android:textSize="10sp"
-            android:textStyle="bold" />
+            android:layout_height="24dp"
+            android:background="@drawable/widget_chip_orange"
+            android:gravity="center_vertical"
+            android:paddingStart="9dp"
+            android:paddingEnd="10dp">
+
+            <ImageView
+                android:id="@+id/widget_quit_dot"
+                android:layout_width="3dp"
+                android:layout_height="3dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/widget_dot_orange" />
+
+            <TextView
+                android:id="@+id/widget_quit_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:fontFamily="@font/inter_semibold"
+                android:text="Active"
+                android:textColor="#FF8A3D"
+                android:textSize="11.5sp" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- Big Days Clean Counter (Duolingo Style!) -->
+    <!-- Space between top row and counter -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="0.6" />
+
+    <!-- Main Counter: 1 day clean -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:gravity="bottom"
+        android:baselineAligned="true"
         android:orientation="horizontal">
 
         <TextView
             android:id="@+id/widget_quit_days_count"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFamily="@font/inter_semibold"
             android:includeFontPadding="false"
-            android:text="0"
+            android:text="1"
             android:textColor="#FFFFFF"
-            android:textSize="38sp"
-            android:textStyle="bold" />
+            android:textSize="62sp" />
 
         <TextView
             android:id="@+id/widget_quit_days_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:layout_marginBottom="6dp"
-            android:letterSpacing="0.06"
-            android:text="DAYS CLEAN"
-            android:textColor="#FF9E80"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:layout_marginStart="8dp"
+            android:layout_marginBottom="5dp"
+            android:fontFamily="@font/inter_medium"
+            android:includeFontPadding="false"
+            android:text="day clean"
+            android:textColor="#8A8A93"
+            android:textSize="15sp" />
     </LinearLayout>
 
-    <!-- Habit Title -->
+    <!-- Space between counter and habit block -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="0.6" />
+
+    <!-- Habit details: tight 3-line block -->
+    <!-- Habit title -->
     <TextView
         android:id="@+id/widget_quit_habit_name"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
         android:ellipsize="end"
+        android:fontFamily="@font/inter_semibold"
         android:maxLines="1"
-        android:text="Clean Habit"
-        android:textColor="#E0E0E0"
-        android:textSize="13sp"
-        android:textStyle="bold" />
+        android:singleLine="true"
+        android:text="Cigarette"
+        android:textColor="#FFFFFF"
+        android:textSize="17.5sp" />
 
-    <!-- Money Saved + Motivation -->
+    <!-- Money kept -->
+    <TextView
+        android:id="@+id/widget_quit_saved"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:fontFamily="@font/inter_semibold"
+        android:maxLines="1"
+        android:singleLine="true"
+        android:text="₹15 kept"
+        android:textColor="#2ED8A3"
+        android:textSize="14sp" />
+
+    <!-- Subtitle -->
     <TextView
         android:id="@+id/widget_quit_motivation"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:ellipsize="end"
+        android:fontFamily="@font/inter_regular"
         android:maxLines="1"
-        android:text="₹0 kept • Keep the flame alive!"
-        android:textColor="#86EFAC"
-        android:textSize="11.5sp"
-        android:textStyle="bold" />
+        android:singleLine="true"
+        android:text="Keep the flame lit"
+        android:textColor="#8A8A93"
+        android:textSize="12sp" />
+
+    <!-- Bottom margin spacer -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="0.3" />
 
 </LinearLayout>
-

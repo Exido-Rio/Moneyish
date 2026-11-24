@@ -47,13 +47,18 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Ring container: 100dp x 100dp centered horizontally -->
+    <!-- Spacer between top row and ring -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="0.6" />
+
+    <!-- Ring container: 114dp x 114dp centered horizontally -->
     <FrameLayout
         android:id="@+id/widget_goal_ring_container"
-        android:layout_width="100dp"
-        android:layout_height="100dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="4dp">
+        android:layout_width="114dp"
+        android:layout_height="114dp"
+        android:layout_gravity="center_horizontal">
 
         <ImageView
             android:id="@+id/widget_goal_ring"
@@ -71,35 +76,40 @@
             android:includeFontPadding="false"
             android:text="36%"
             android:textColor="#FFFFFF"
-            android:textSize="19sp" />
+            android:textSize="21sp" />
     </FrameLayout>
+
+    <!-- Spacer between ring and bottom info -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="0.9" />
 
     <!-- Bottom info -->
     <TextView
         android:id="@+id/widget_goal_name"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
         android:ellipsize="end"
         android:fontFamily="@font/inter_semibold"
         android:maxLines="1"
         android:singleLine="true"
         android:text="pixal 11a"
         android:textColor="#F2F2F4"
-        android:textSize="13.5sp" />
+        android:textSize="14.5sp" />
 
     <TextView
         android:id="@+id/widget_goal_amount_sub"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="1dp"
+        android:layout_marginTop="2dp"
         android:ellipsize="end"
         android:fontFamily="@font/inter_regular"
         android:maxLines="1"
         android:singleLine="true"
         android:text="₹20,100 of ₹55,000"
         android:textColor="#8A8A93"
-        android:textSize="11sp" />
+        android:textSize="12sp" />
 
 </LinearLayout>
 

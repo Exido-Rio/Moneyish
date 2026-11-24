@@ -1,5 +1,7 @@
 package com.aditya.moneyish.feature.home
 
+import com.aditya.moneyish.core.widget.WidgetUpdater
+
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.animation.AnimatedVisibility
@@ -218,7 +220,12 @@ fun AddEditSheet(
                 )
 
                 TextButton(
-                    onClick = { viewModel.save { onDismiss() } },
+                    onClick = {
+                        viewModel.save {
+                            WidgetUpdater.updateAll(context)
+                            onDismiss()
+                        }
+                    },
                     enabled = state.isValid,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
                 ) {
@@ -825,7 +832,12 @@ fun AddEditSheet(
 
             // 7. Primary Action Button ("Update Payment" / "Save Payment")
             Button(
-                onClick = { viewModel.save { onDismiss() } },
+                onClick = {
+                    viewModel.save {
+                        WidgetUpdater.updateAll(context)
+                        onDismiss()
+                    }
+                },
                 enabled = state.isValid,
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -905,7 +917,10 @@ fun AddEditSheet(
                 TextButton(
                     onClick = {
                         showDeleteConfirmDialog = false
-                        viewModel.delete(onDeleted = onDismiss)
+                        viewModel.delete(onDeleted = {
+                            WidgetUpdater.updateAll(context)
+                            onDismiss()
+                        })
                     },
                 ) {
                     Text("Delete", color = CoralExpense, fontWeight = FontWeight.Bold)

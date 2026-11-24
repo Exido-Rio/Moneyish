@@ -14,6 +14,182 @@ import kotlin.math.roundToInt
 
 object WidgetGraphicsRenderer {
 
+    // Multi-stop gradient stops matching tokens spec:
+    // 0.00 #3346F0, 0.17 #2E62EB, 0.30 #16A5C2, 0.45 #12A07A, 0.62 #139A68, 0.76 #5B34E6, 0.90 #F0561C, 1.00 #F0561C
+    private val GRADIENT_STOPS = floatArrayOf(0.00f, 0.17f, 0.30f, 0.45f, 0.62f, 0.76f, 0.90f, 1.00f)
+    private val GRADIENT_COLORS = intArrayOf(
+        Color.parseColor("#3346F0"),
+        Color.parseColor("#2E62EB"),
+        Color.parseColor("#16A5C2"),
+        Color.parseColor("#12A07A"),
+        Color.parseColor("#139A68"),
+        Color.parseColor("#5B34E6"),
+        Color.parseColor("#F0561C"),
+        Color.parseColor("#F0561C"),
+    )
+
+    fun interpolateGradientColor(t: Float): Int {
+        val clamped = t.coerceIn(0f, 1f)
+        for (i in 0 until GRADIENT_STOPS.size - 1) {
+            val s0 = GRADIENT_STOPS[i]
+            val s1 = GRADIENT_STOPS[i + 1]
+            if (clamped in s0..s1) {
+                val ratio = if (s1 > s0) (clamped - s0) / (s1 - s0) else 0f
+                return blendColors(GRADIENT_COLORS[i], GRADIENT_COLORS[i + 1], ratio)
+            }
+        }
+        return GRADIENT_COLORS.last()
+    }
+
+    /**
+     * Renders the 22-bar fan gauge for Left to Spend (2x2).
+     * 180 degrees arc from left horizontal to right horizontal, outer radius 62dp, inner radius 0.56 x outer radius.
+     */
+    fun renderLeftToSpendGaugeBitmap(
+        context: Context,
+        spentPaise: Long,
+        budgetPaise: Long,
+    ): Bitmap {
+        val density = context.resources.displayMetrics.density
+        val outerRadiusDp = 80f
+        val outerRadiusPx = outerRadiusDp * density
+        val innerRadiusPx = 0.56f * outerRadiusPx
+
+        val widthPx = (2f * outerRadiusPx).roundToInt()
+        val heightPx = (outerRadiusPx + 4f * density).roundToInt()
+        val cx = widthPx / 2f
+        val cy = outerRadiusPx // baseline of the 180-deg semicircle
+
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val totalBars = 22
+        val fraction = if (budgetPaise > 0) spentPaise.toFloat() / budgetPaise.toFloat() else 1f
+        val isOver = spentPaise >= budgetPaise || budgetPaise <= 0
+        val litBars = if (isOver) totalBars else (totalBars * fraction.coerceIn(0f, 1f)).roundToInt()
+
+        // Angular width: about 0.74 x the step
+        val barAngularWidth = 0.74f * (180f / totalBars)
+        val stepDeg = (180f - barAngularWidth) / (totalBars - 1)
+
+        val halfAngleRad = Math.toRadians((barAngularWidth / 2.0)).toFloat()
+        val innerHalfW = innerRadiusPx * kotlin.math.tan(halfAngleRad)
+        val outerHalfW = outerRadiusPx * kotlin.math.tan(halfAngleRad)
+
+        // Base wedge path pointing straight up from (cx, cy)
+        val wedgePath = Path().apply {
+            moveTo(cx - innerHalfW, cy - innerRadiusPx)
+            lineTo(cx - outerHalfW, cy - outerRadiusPx + outerHalfW)
+            arcTo(
+                RectF(
+                    cx - outerHalfW,
+                    cy - outerRadiusPx,
+                    cx + outerHalfW,
+                    cy - outerRadiusPx + 2f * outerHalfW,
+                ),
+                180f,
+                180f,
+                false,
+            )
+            lineTo(cx + innerHalfW, cy - innerRadiusPx)
+            close()
+        }
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+
+        val unlitBaseColor = Color.parseColor("#3B3A40")
+
+        for (i in 0 until totalBars) {
+            val angleDeg = 180f - (barAngularWidth / 2f) - (i * stepDeg)
+            val isLit = i < litBars
+
+            val baseColor = if (isLit) {
+                val t = if (litBars > 1) i.toFloat() / (litBars - 1) else 0f
+                interpolateGradientColor(t)
+            } else {
+                unlitBaseColor
+            }
+
+            // Opacity along bar: 5% at inner end, easing to 100% by 62% of length (smoothstep)
+            val color0 = setAlpha(baseColor, 0.05f)
+            val color25 = setAlpha(baseColor, 0.28f)
+            val color50 = setAlpha(baseColor, 0.80f)
+            val color62 = setAlpha(baseColor, 1.00f)
+            val color100 = setAlpha(baseColor, 1.00f)
+
+            paint.shader = LinearGradient(
+                cx,
+                cy - innerRadiusPx,
+                cx,
+                cy - outerRadiusPx,
+                intArrayOf(color0, color25, color50, color62, color100),
+                floatArrayOf(0.00f, 0.25f, 0.50f, 0.62f, 1.00f),
+                Shader.TileMode.CLAMP,
+            )
+
+            val rotationDeg = 90f - angleDeg
+            canvas.save()
+            canvas.rotate(rotationDeg, cx, cy)
+            canvas.drawPath(wedgePath, paint)
+            canvas.restore()
+        }
+
+        return bitmap
+    }
+
+    /**
+     * Renders the 26-bar segmented horizontal meter for Remaining + Next Bill (4x2).
+     * 26 bars, each 3.2dp wide with a 2.6dp gap, 22dp tall, fully rounded.
+     */
+    fun renderSegmentedBarBitmap(
+        context: Context,
+        spentPaise: Long,
+        budgetPaise: Long,
+    ): Bitmap {
+        val density = context.resources.displayMetrics.density
+        val totalBars = 26
+        val barWidthPx = 3.6f * density
+        val barGapPx = 2.4f * density
+        val barHeightPx = 28f * density
+        val cornerRadiusPx = barWidthPx / 2f // fully rounded
+
+        val widthPx = ((totalBars * 3.6f + (totalBars - 1) * 2.4f) * density).roundToInt()
+        val heightPx = barHeightPx.roundToInt()
+
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+
+        val fraction = if (budgetPaise > 0) spentPaise.toFloat() / budgetPaise.toFloat() else 1f
+        val isOver = spentPaise >= budgetPaise || budgetPaise <= 0
+        val litBars = if (isOver) totalBars else (totalBars * fraction.coerceIn(0f, 1f)).roundToInt()
+        val unlitColor = Color.parseColor("#2A2A31")
+
+        for (i in 0 until totalBars) {
+            val left = i * (barWidthPx + barGapPx)
+            val right = left + barWidthPx
+            val top = 0f
+            val bottom = barHeightPx
+
+            val isLit = i < litBars
+            val color = if (isLit) {
+                val t = if (litBars > 1) i.toFloat() / (litBars - 1) else 0f
+                interpolateGradientColor(t)
+            } else {
+                unlitColor
+            }
+            paint.color = color
+            canvas.drawRoundRect(left, top, right, bottom, cornerRadiusPx, cornerRadiusPx, paint)
+        }
+
+        return bitmap
+    }
+
     /**
      * Renders the Goal radial bar ring with soft glow and head indicator.
      */
@@ -162,7 +338,7 @@ object WidgetGraphicsRenderer {
 
     /**
      * Renders the Bill Cap meter: 22 vertical rounded bars.
-     * Width 3.4dp, gap 2.2dp, height 22dp.
+     * Width 3.8dp, gap 2.4dp, height 26dp.
      * Lit bars run from amber #F5A524 to coral #FF7A6B.
      */
     fun renderCapMeterBitmap(
@@ -171,13 +347,13 @@ object WidgetGraphicsRenderer {
         isOverCap: Boolean = false,
     ): Bitmap {
         val density = context.resources.displayMetrics.density
-        val barWidthPx = 3.4f * density
-        val barGapPx = 2.2f * density
-        val barHeightPx = 22f * density
+        val barWidthPx = 3.8f * density
+        val barGapPx = 2.4f * density
+        val barHeightPx = 26f * density
         val cornerRadiusPx = barWidthPx / 2f
 
         val totalBars = 22
-        val widthPx = ((totalBars * 3.4f + (totalBars - 1) * 2.2f) * density).roundToInt()
+        val widthPx = ((totalBars * 3.8f + (totalBars - 1) * 2.4f) * density).roundToInt()
         val heightPx = barHeightPx.roundToInt()
 
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
@@ -274,4 +450,3 @@ object WidgetGraphicsRenderer {
         return (color and 0x00FFFFFF) or (alpha shl 24)
     }
 }
-
