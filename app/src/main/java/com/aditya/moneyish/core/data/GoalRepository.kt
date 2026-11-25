@@ -32,6 +32,7 @@ class GoalRepository(
         const val KEY_HABITS = SettingKeys.KEY_HABITS
         const val KEY_PINNED_TAB = SettingKeys.KEY_PINNED_TAB
         const val KEY_NOTE_PINNED = SettingKeys.KEY_NOTE_PINNED
+        const val KEY_BOARD_ORDER = SettingKeys.KEY_BOARD_ORDER
         const val MAX_PINNED_ITEMS = 3
     }
 
@@ -56,7 +57,7 @@ class GoalRepository(
         val current = observeGoals().first()
         val updated = current.map {
             if (it.id == goalId) {
-                it.copy(savedAmountMinor = (it.savedAmountMinor + amountMinor).coerceAtMost(it.targetAmountMinor))
+                it.copy(savedAmountMinor = (it.savedAmountMinor + amountMinor).coerceIn(0L, it.targetAmountMinor))
             } else it
         }
         saveGoals(updated)
@@ -68,19 +69,22 @@ class GoalRepository(
         monthlyPaceMinor: Long,
         targetDate: String,
         savedMinor: Long = 0L,
-    ) {
+        pinToBoard: Boolean? = null,
+    ): SavingsGoal {
         val current = observeGoals().first()
-        val shouldPin = countTotalPinned() < 3
+        val canPin = countTotalPinned() < MAX_PINNED_ITEMS
+        val shouldPin = if (pinToBoard != null) (pinToBoard && canPin) else canPin
         val newGoal = SavingsGoal(
             id = UUID.randomUUID().toString(),
             name = name,
             targetAmountMinor = targetMinor,
-            savedAmountMinor = savedMinor,
+            savedAmountMinor = savedMinor.coerceIn(0L, targetMinor.coerceAtLeast(0L)),
             monthlyPaceMinor = monthlyPaceMinor,
             targetDateMonthYear = targetDate,
             isPinned = shouldPin,
         )
         saveGoals(current + newGoal)
+        return newGoal
     }
 
     suspend fun togglePinGoal(goalId: String) {
@@ -135,9 +139,17 @@ class GoalRepository(
         syncPinnedItems()
     }
 
-    suspend fun addCap(categoryId: Long, categoryName: String, limitMinor: Long) {
-        val current = observeCaps().first().filter { it.categoryId != categoryId }
-        val shouldPin = countTotalPinned() < 3
+    suspend fun addCap(
+        categoryId: Long,
+        categoryName: String,
+        limitMinor: Long,
+        pinToBoard: Boolean? = null,
+    ): CategoryCap {
+        val existingList = observeCaps().first()
+        val current = existingList.filter { it.categoryId != categoryId }
+        val replacedWasPinned = existingList.any { it.categoryId == categoryId && it.isPinned }
+        val canPin = replacedWasPinned || countTotalPinned() < MAX_PINNED_ITEMS
+        val shouldPin = if (pinToBoard != null) (pinToBoard && canPin) else canPin
         val newCap = CategoryCap(
             id = UUID.randomUUID().toString(),
             categoryId = categoryId,
@@ -147,6 +159,7 @@ class GoalRepository(
             isPinned = shouldPin,
         )
         saveCaps(current + newCap)
+        return newCap
     }
 
     suspend fun togglePinCap(capId: String) {
@@ -201,9 +214,15 @@ class GoalRepository(
         syncPinnedItems()
     }
 
-    suspend fun addQuitTracker(title: String, startDateMillis: Long, dailyCostMinor: Long) {
+    suspend fun addQuitTracker(
+        title: String,
+        startDateMillis: Long,
+        dailyCostMinor: Long,
+        pinToBoard: Boolean? = null,
+    ): QuitTracker {
         val current = observeQuitTrackers().first()
-        val shouldPin = countTotalPinned() < 3
+        val canPin = countTotalPinned() < MAX_PINNED_ITEMS
+        val shouldPin = if (pinToBoard != null) (pinToBoard && canPin) else canPin
         val newTracker = QuitTracker(
             id = UUID.randomUUID().toString(),
             title = title,
@@ -212,6 +231,7 @@ class GoalRepository(
             isPinned = shouldPin,
         )
         saveQuitTrackers(current + newTracker)
+        return newTracker
     }
 
     suspend fun resetQuitTracker(trackerId: String) {
@@ -435,11 +455,74 @@ class GoalRepository(
             }
         }
 
-        // 3. Atomically sync all pinned items
+        // 3. Preserve slot position in board order, then atomically sync all pinned items
+        val oldKey = "$unpinType:$unpinId"
+        val newKey = "$pinType:$pinId"
+        val currentOrder = observeBoardOrder().first()
+        if (oldKey in currentOrder) {
+            val replaced = currentOrder.map { if (it == oldKey) newKey else it }.distinct()
+            settingsDao.put(AppSettingEntity(KEY_BOARD_ORDER, jsonFormat.encodeToString(replaced)))
+        }
         syncPinnedItems()
     }
 
-    // 5. Pinned Item Synchronization
+    // 5. Pinned Item Synchronization & Cross-Type Board Ordering
+    fun observeBoardOrder(): Flow<List<String>> =
+        settingsDao.observeValue(KEY_BOARD_ORDER).map { raw ->
+            if (raw.isNullOrBlank()) {
+                emptyList()
+            } else {
+                runCatching { jsonFormat.decodeFromString<List<String>>(raw) }
+                    .getOrDefault(emptyList())
+            }
+        }
+
+    suspend fun reorderBoardItems(
+        fromType: String,
+        fromId: String,
+        toType: String,
+        toId: String,
+    ) {
+        val fromKey = "$fromType:$fromId"
+        val toKey = "$toType:$toId"
+        if (fromKey == toKey) return
+
+        val ordered = computeNormalizedBoardOrder().toMutableList()
+        val fromIdx = ordered.indexOf(fromKey)
+        val toIdx = ordered.indexOf(toKey)
+        if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
+            val moved = ordered.removeAt(fromIdx)
+            ordered.add(toIdx, moved)
+            settingsDao.put(AppSettingEntity(KEY_BOARD_ORDER, jsonFormat.encodeToString(ordered)))
+        }
+
+        if (fromType == toType) {
+            when (fromType) {
+                "GOAL" -> reorderGoals(fromId, toId)
+                "CAP" -> reorderCaps(fromId, toId)
+                "QUIT" -> reorderQuitTrackers(fromId, toId)
+                "HABIT" -> reorderHabits(fromId, toId)
+            }
+        } else {
+            syncPinnedItems()
+        }
+    }
+
+    private suspend fun computeNormalizedBoardOrder(): List<String> {
+        val activeKeys = buildList {
+            observeGoals().first().filter { it.isPinned }.forEach { add("GOAL:${it.id}") }
+            observeCaps().first().filter { it.isPinned }.forEach { add("CAP:${it.id}") }
+            observeQuitTrackers().first().filter { it.isPinned }.forEach { add("QUIT:${it.id}") }
+            observeHabits().first().filter { it.isPinned }.forEach { add("HABIT:${it.id}") }
+        }
+        val activeSet = activeKeys.toHashSet()
+        val saved = observeBoardOrder().first()
+        val kept = saved.filter { it in activeSet }.distinct()
+        val keptSet = kept.toHashSet()
+        val appended = activeKeys.filter { it !in keptSet }
+        return kept + appended
+    }
+
     private suspend fun countTotalPinned(): Int {
         val g = observeGoals().first().count { it.isPinned }
         val c = observeCaps().first().count { it.isPinned }
@@ -449,20 +532,21 @@ class GoalRepository(
     }
 
     private suspend fun syncPinnedItems() {
+        val normalized = computeNormalizedBoardOrder()
+        val saved = observeBoardOrder().first()
+        if (normalized != saved) {
+            settingsDao.put(AppSettingEntity(KEY_BOARD_ORDER, jsonFormat.encodeToString(normalized)))
+        }
+
         val dao = pinnedItemDao ?: return
         dao.clearAll()
-        var pos = 0
-        observeGoals().first().filter { it.isPinned }.forEach {
-            dao.upsert(PinnedItemEntity("GOAL", it.id, pos++))
-        }
-        observeCaps().first().filter { it.isPinned }.forEach {
-            dao.upsert(PinnedItemEntity("CAP", it.id, pos++))
-        }
-        observeQuitTrackers().first().filter { it.isPinned }.forEach {
-            dao.upsert(PinnedItemEntity("QUIT", it.id, pos++))
-        }
-        observeHabits().first().filter { it.isPinned }.forEach {
-            dao.upsert(PinnedItemEntity("HABIT", it.id, pos++))
+        normalized.forEachIndexed { pos, key ->
+            val sep = key.indexOf(':')
+            if (sep > 0) {
+                val type = key.substring(0, sep)
+                val id = key.substring(sep + 1)
+                dao.upsert(PinnedItemEntity(type, id, pos))
+            }
         }
     }
 

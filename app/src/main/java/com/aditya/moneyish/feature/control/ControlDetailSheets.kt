@@ -80,11 +80,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aditya.moneyish.R
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.feature.insights.CategoryCap
@@ -747,7 +750,7 @@ fun GoalDetailBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.PushPin,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_pin_filled),
                         contentDescription = null,
                         tint = colors.tabGoals,
                         modifier = Modifier.size(16.dp),
@@ -779,10 +782,12 @@ fun GoalDetailBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
-                            imageVector = if (goal.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                            imageVector = ImageVector.vectorResource(
+                                if (goal.isPinned) R.drawable.ic_pin_filled else R.drawable.ic_pin_outline,
+                            ),
                             contentDescription = if (goal.isPinned) "Pinned" else "Pin",
                             tint = if (goal.isPinned) colors.tabGoals else colors.textSecondary,
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = if (goal.isPinned) "Pinned" else "Pin",
@@ -1095,7 +1100,7 @@ fun CapDetailBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.PushPin,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_pin_filled),
                         contentDescription = null,
                         tint = colors.tabCaps,
                         modifier = Modifier.size(16.dp),
@@ -1126,10 +1131,12 @@ fun CapDetailBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
-                            imageVector = if (cap.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                            imageVector = ImageVector.vectorResource(
+                                if (cap.isPinned) R.drawable.ic_pin_filled else R.drawable.ic_pin_outline,
+                            ),
                             contentDescription = if (cap.isPinned) "Pinned" else "Pin",
                             tint = if (cap.isPinned) colors.tabCaps else colors.textSecondary,
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = if (cap.isPinned) "Pinned" else "Pin",
@@ -1342,7 +1349,7 @@ fun QuitDetailBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.PushPin,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_pin_filled),
                         contentDescription = null,
                         tint = colors.tabQuit,
                         modifier = Modifier.size(16.dp),
@@ -1373,10 +1380,12 @@ fun QuitDetailBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
-                            imageVector = if (tracker.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                            imageVector = ImageVector.vectorResource(
+                                if (tracker.isPinned) R.drawable.ic_pin_filled else R.drawable.ic_pin_outline,
+                            ),
                             contentDescription = if (tracker.isPinned) "Pinned" else "Pin",
                             tint = if (tracker.isPinned) colors.tabQuit else colors.textSecondary,
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = if (tracker.isPinned) "Pinned" else "Pin",
@@ -1405,9 +1414,10 @@ fun QuitDetailBottomSheet(
             }
 
             // WIDGET 1: Clean streak card (directly matching Image 2!)
+            val isDarkQuit = colors.background.luminance() < 0.5f
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = Color(0xFF1E2823),
+                color = if (isDarkQuit) Color(0xFF1E2823) else Color(0xFFE7F8F1),
                 border = BorderStroke(1.dp, colors.tabQuit.copy(alpha = 0.3f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1541,6 +1551,9 @@ fun HabitDetailBottomSheet(
     onDelete: () -> Unit,
 ) {
     val colors = MoneyishTheme.colors
+    val isDarkHabit = colors.background.luminance() < 0.5f
+    val habitAccent = if (isDarkHabit) Color(0xFFD4B982) else colors.tabCaps
+    val onHabitAccent = if (isDarkHabit) InkPrimary else Color.White
     val haptic = LocalHapticFeedback.current
     val isDoneToday = habit.isCompletedToday()
 
@@ -1567,25 +1580,25 @@ fun HabitDetailBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.PushPin,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_pin_filled),
                         contentDescription = null,
-                        tint = Color(0xFFD4B982),
+                        tint = habitAccent,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
                         text = if (habit.isPinned) "HABITS · PINNED" else "FINANCIAL HABIT",
                         style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFD4B982),
+                        color = habitAccent,
                     )
                 }
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (habit.isPinned) Color(0xFFD4B982).copy(alpha = 0.2f) else colors.surfaceHigh,
+                    color = if (habit.isPinned) habitAccent.copy(alpha = 0.2f) else colors.surfaceHigh,
                     border = BorderStroke(
                         width = 1.dp,
-                        color = if (habit.isPinned) Color(0xFFD4B982) else colors.surfaceHigh,
+                        color = if (habit.isPinned) habitAccent else colors.surfaceHigh,
                     ),
                     modifier = Modifier.clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1598,16 +1611,18 @@ fun HabitDetailBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
-                            imageVector = if (habit.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                            imageVector = ImageVector.vectorResource(
+                                if (habit.isPinned) R.drawable.ic_pin_filled else R.drawable.ic_pin_outline,
+                            ),
                             contentDescription = if (habit.isPinned) "Pinned" else "Pin",
-                            tint = if (habit.isPinned) Color(0xFFD4B982) else colors.textSecondary,
-                            modifier = Modifier.size(15.dp),
+                            tint = if (habit.isPinned) habitAccent else colors.textSecondary,
+                            modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = if (habit.isPinned) "Pinned" else "Pin",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (habit.isPinned) Color(0xFFD4B982) else colors.textSecondary,
+                            color = if (habit.isPinned) habitAccent else colors.textSecondary,
                         )
                     }
                 }
@@ -1639,7 +1654,7 @@ fun HabitDetailBottomSheet(
 
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFFD4B982).copy(alpha = 0.18f),
+                    color = habitAccent.copy(alpha = 0.18f),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1654,7 +1669,7 @@ fun HabitDetailBottomSheet(
                             text = "${habit.streakDays}d streak",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFD4B982),
+                            color = habitAccent,
                         )
                     }
                 }
@@ -1675,7 +1690,7 @@ fun HabitDetailBottomSheet(
                     onToggleToday()
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isDoneToday) colors.income else Color(0xFFD4B982),
+                    containerColor = if (isDoneToday) colors.income else habitAccent,
                 ),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
@@ -1685,7 +1700,7 @@ fun HabitDetailBottomSheet(
                 Icon(
                     imageVector = if (isDoneToday) Icons.Rounded.Check else Icons.Rounded.Add,
                     contentDescription = null,
-                    tint = InkPrimary,
+                    tint = onHabitAccent,
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(8.dp))
@@ -1693,7 +1708,7 @@ fun HabitDetailBottomSheet(
                     text = pillCtaText,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = InkPrimary,
+                    color = onHabitAccent,
                 )
             }
 
@@ -1731,7 +1746,9 @@ fun HabitDetailBottomSheet(
                                         .size(28.dp)
                                         .clip(CircleShape)
                                         .background(
-                                            if (isCompleted) Color(0xFFD4B982) else Color.White.copy(alpha = 0.08f),
+                                            if (isCompleted) habitAccent
+                                            else if (isDarkHabit) Color.White.copy(alpha = 0.08f)
+                                            else colors.textTertiary.copy(alpha = 0.16f),
                                         ),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -1739,7 +1756,7 @@ fun HabitDetailBottomSheet(
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
-                                            tint = InkPrimary,
+                                            tint = onHabitAccent,
                                             modifier = Modifier.size(16.dp),
                                         )
                                     }

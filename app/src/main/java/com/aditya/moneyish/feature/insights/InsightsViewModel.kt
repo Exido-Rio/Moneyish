@@ -1,5 +1,6 @@
 package com.aditya.moneyish.feature.insights
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aditya.moneyish.core.data.CategoryRepository
@@ -10,6 +11,7 @@ import com.aditya.moneyish.core.database.CategoryEntity
 import com.aditya.moneyish.core.database.CategoryTotal
 import com.aditya.moneyish.core.money.Periods
 import com.aditya.moneyish.core.money.TransactionType
+import com.aditya.moneyish.core.widget.WidgetUpdater
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,6 +50,7 @@ data class InsightsUiState(
     val caps: List<CategoryCap> = emptyList(),
     val quitTrackers: List<QuitTracker> = emptyList(),
     val habits: List<FinancialHabit> = emptyList(),
+    val boardOrder: List<String> = emptyList(),
 ) {
     val maxCategoryMinor: Long get() = categoryTotals.maxOfOrNull { it.totalMinor } ?: 0L
 }
@@ -69,6 +72,7 @@ private data class GoalsState(
     val habits: List<FinancialHabit>,
     val pinnedTab: InsightsTabType,
     val isNotePinned: Boolean,
+    val boardOrder: List<String>,
 )
 
 /**
@@ -84,7 +88,12 @@ class InsightsViewModel(
     private val categoryRepository: CategoryRepository,
     private val settingsRepository: SettingsRepository,
     private val goalRepository: GoalRepository,
+    private val appContext: Context? = null,
 ) : ViewModel() {
+
+    private fun notifyWidgets() {
+        appContext?.let { WidgetUpdater.updateAll(it) }
+    }
 
     private val zone: ZoneId = ZoneId.systemDefault()
     private val period = MutableStateFlow(InsightsPeriod.MONTH)
@@ -144,7 +153,8 @@ class InsightsViewModel(
         combine(goalRepository.observeGoals(), goalRepository.observeCaps(), ::Pair),
         combine(goalRepository.observeQuitTrackers(), goalRepository.observeHabits(), ::Pair),
         combine(goalRepository.observePinnedTab(), goalRepository.observeNotePinned(), ::Pair),
-    ) { (goals, caps), (quit, habits), (pinnedTab, isNotePinned) ->
+        goalRepository.observeBoardOrder(),
+    ) { (goals, caps), (quit, habits), (pinnedTab, isNotePinned), boardOrder ->
         GoalsState(
             goals = goals,
             caps = caps,
@@ -152,6 +162,7 @@ class InsightsViewModel(
             habits = habits,
             pinnedTab = pinnedTab,
             isNotePinned = isNotePinned,
+            boardOrder = boardOrder,
         )
     }
 
@@ -221,6 +232,7 @@ class InsightsViewModel(
                 caps = liveCaps,
                 quitTrackers = gs.quitTrackers,
                 habits = gs.habits,
+                boardOrder = gs.boardOrder,
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsUiState())
@@ -257,6 +269,7 @@ class InsightsViewModel(
     fun addMoneyToGoal(goalId: String, amountMinor: Long) {
         viewModelScope.launch {
             goalRepository.addMoneyToGoal(goalId, amountMinor)
+            notifyWidgets()
         }
     }
 
@@ -266,21 +279,27 @@ class InsightsViewModel(
         monthlyPaceMinor: Long,
         targetDate: String,
         savedMinor: Long = 0L,
+        pinToBoard: Boolean? = null,
+        onCreated: ((SavingsGoal) -> Unit)? = null,
     ) {
         viewModelScope.launch {
-            goalRepository.createGoal(name, targetMinor, monthlyPaceMinor, targetDate, savedMinor)
+            val created = goalRepository.createGoal(name, targetMinor, monthlyPaceMinor, targetDate, savedMinor, pinToBoard)
+            notifyWidgets()
+            onCreated?.invoke(created)
         }
     }
 
     fun setPin(type: String, id: String, isPinned: Boolean) {
         viewModelScope.launch {
             goalRepository.setPin(type, id, isPinned)
+            notifyWidgets()
         }
     }
 
     fun swapPinned(unpinType: String, unpinId: String, pinType: String, pinId: String) {
         viewModelScope.launch {
             goalRepository.swapPinned(unpinType, unpinId, pinType, pinId)
+            notifyWidgets()
         }
     }
 
@@ -295,92 +314,121 @@ class InsightsViewModel(
     fun togglePinGoal(goalId: String) {
         viewModelScope.launch {
             goalRepository.togglePinGoal(goalId)
+            notifyWidgets()
         }
     }
 
     fun deleteGoal(goalId: String) {
         viewModelScope.launch {
             goalRepository.deleteGoal(goalId)
+            notifyWidgets()
         }
     }
 
     fun reorderGoals(fromIndex: Int, toIndex: Int) {
         viewModelScope.launch {
             goalRepository.reorderGoals(fromIndex, toIndex)
+            notifyWidgets()
         }
     }
 
     fun reorderGoals(fromId: String, toId: String) {
         viewModelScope.launch {
             goalRepository.reorderGoals(fromId, toId)
+            notifyWidgets()
         }
     }
 
     // Category Cap Actions
-    fun createCategoryCap(categoryId: Long, name: String, limitMinor: Long) {
+    fun createCategoryCap(
+        categoryId: Long,
+        name: String,
+        limitMinor: Long,
+        pinToBoard: Boolean? = null,
+        onCreated: ((CategoryCap) -> Unit)? = null,
+    ) {
         viewModelScope.launch {
-            goalRepository.addCap(categoryId, name, limitMinor)
+            val created = goalRepository.addCap(categoryId, name, limitMinor, pinToBoard)
+            notifyWidgets()
+            onCreated?.invoke(created)
         }
     }
 
     fun togglePinCap(capId: String) {
         viewModelScope.launch {
             goalRepository.togglePinCap(capId)
+            notifyWidgets()
         }
     }
 
     fun deleteCategoryCap(capId: String) {
         viewModelScope.launch {
             goalRepository.deleteCap(capId)
+            notifyWidgets()
         }
     }
 
     fun reorderCaps(fromIndex: Int, toIndex: Int) {
         viewModelScope.launch {
             goalRepository.reorderCaps(fromIndex, toIndex)
+            notifyWidgets()
         }
     }
 
     fun reorderCaps(fromId: String, toId: String) {
         viewModelScope.launch {
             goalRepository.reorderCaps(fromId, toId)
+            notifyWidgets()
         }
     }
 
     // Habit Quit Tracker Actions
-    fun createQuitTracker(title: String, startDateMillis: Long, dailyCostMinor: Long) {
+    fun createQuitTracker(
+        title: String,
+        startDateMillis: Long,
+        dailyCostMinor: Long,
+        pinToBoard: Boolean? = null,
+        onCreated: ((QuitTracker) -> Unit)? = null,
+    ) {
         viewModelScope.launch {
-            goalRepository.addQuitTracker(title, startDateMillis, dailyCostMinor)
+            val created = goalRepository.addQuitTracker(title, startDateMillis, dailyCostMinor, pinToBoard)
+            notifyWidgets()
+            onCreated?.invoke(created)
         }
     }
 
     fun resetQuitTracker(trackerId: String) {
         viewModelScope.launch {
             goalRepository.resetQuitTracker(trackerId)
+            notifyWidgets()
         }
     }
 
     fun togglePinQuit(trackerId: String) {
         viewModelScope.launch {
             goalRepository.togglePinQuit(trackerId)
+            notifyWidgets()
         }
     }
 
     fun deleteQuitTracker(trackerId: String) {
         viewModelScope.launch {
             goalRepository.deleteQuitTracker(trackerId)
+            notifyWidgets()
         }
     }
 
     fun reorderQuitTrackers(fromIndex: Int, toIndex: Int) {
         viewModelScope.launch {
             goalRepository.reorderQuitTrackers(fromIndex, toIndex)
+            notifyWidgets()
         }
     }
 
     fun reorderQuitTrackers(fromId: String, toId: String) {
         viewModelScope.launch {
             goalRepository.reorderQuitTrackers(fromId, toId)
+            notifyWidgets()
         }
     }
 
@@ -388,36 +436,54 @@ class InsightsViewModel(
     fun createHabit(title: String, targetPillAmountMinor: Long) {
         viewModelScope.launch {
             goalRepository.addHabit(title, targetPillAmountMinor)
+            notifyWidgets()
         }
     }
 
     fun toggleHabitToday(habitId: String) {
         viewModelScope.launch {
             goalRepository.toggleHabitToday(habitId)
+            notifyWidgets()
         }
     }
 
     fun togglePinHabit(habitId: String) {
         viewModelScope.launch {
             goalRepository.togglePinHabit(habitId)
+            notifyWidgets()
         }
     }
 
     fun deleteHabit(habitId: String) {
         viewModelScope.launch {
             goalRepository.deleteHabit(habitId)
+            notifyWidgets()
         }
     }
 
     fun reorderHabits(fromIndex: Int, toIndex: Int) {
         viewModelScope.launch {
             goalRepository.reorderHabits(fromIndex, toIndex)
+            notifyWidgets()
         }
     }
 
     fun reorderHabits(fromId: String, toId: String) {
         viewModelScope.launch {
             goalRepository.reorderHabits(fromId, toId)
+            notifyWidgets()
+        }
+    }
+
+    fun reorderBoardItems(
+        fromType: String,
+        fromId: String,
+        toType: String,
+        toId: String,
+    ) {
+        viewModelScope.launch {
+            goalRepository.reorderBoardItems(fromType, fromId, toType, toId)
+            notifyWidgets()
         }
     }
 

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,10 +19,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,10 +41,13 @@ import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,7 +82,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import com.aditya.moneyish.R
@@ -87,12 +98,16 @@ import com.aditya.moneyish.core.widget.WidgetUpdater
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aditya.moneyish.core.design.FEATURE_TABULAR_FIGURES
+import com.aditya.moneyish.core.design.InterFontFamily
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.feature.insights.CategoryCap
@@ -148,6 +163,8 @@ fun ControlScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+    val focusPalette = currentFocusPalette(isDark)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currency = state.currency
 
@@ -155,16 +172,15 @@ fun ControlScreen(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var isArrangeMode by remember { mutableStateOf(false) }
+    var showEditBoard by remember { mutableStateOf(false) }
 
     val onLongPressCard: () -> Unit = {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        isArrangeMode = true
+        showEditBoard = true
     }
 
     fun unpinItem(type: String, id: String, name: String) {
         viewModel.setPin(type, id, false)
-        WidgetUpdater.updateAll(context)
         coroutineScope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             val result = snackbarHostState.showSnackbar(
@@ -174,78 +190,86 @@ fun ControlScreen(
             )
             if (result == SnackbarResult.ActionPerformed) {
                 viewModel.setPin(type, id, true)
-                WidgetUpdater.updateAll(context)
             }
         }
     }
+
+    fun addGoalContribution(goal: SavingsGoal, amountMinor: Long) {
+        viewModel.addMoneyToGoal(goal.id, amountMinor)
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = "Added ${Money.formatMinorWhole(amountMinor, currency)} to ${goal.name}",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.addMoneyToGoal(goal.id, -amountMinor)
+            }
+        }
+    }
+
     var creatingType by remember { mutableStateOf<String?>(null) }
-    var selectedGoalForAddMoney by remember { mutableStateOf<SavingsGoal?>(null) }
     var quitToReset by remember { mutableStateOf<QuitTracker?>(null) }
 
     var selectedGoalForDetail by remember { mutableStateOf<SavingsGoal?>(null) }
     var selectedCapForDetail by remember { mutableStateOf<CategoryCap?>(null) }
     var selectedQuitForDetail by remember { mutableStateOf<QuitTracker?>(null) }
     var selectedHabitForDetail by remember { mutableStateOf<FinancialHabit?>(null) }
-    var activePillTab by remember { mutableStateOf<String?>(null) }
+    var viewingAllCategory by remember { mutableStateOf<String?>(null) }
     var pendingSwapTarget by remember { mutableStateOf<PinnedSwapTarget?>(null) }
 
-    val pinnedGoals = state.goals.filter { it.isPinned }
-    val pinnedCaps = state.caps.filter { it.isPinned }
-    val pinnedQuit = state.quitTrackers.filter { it.isPinned }
-    val pinnedHabits = state.habits.filter { it.isPinned }
+    val boardOrderIndex = remember(state.boardOrder) {
+        state.boardOrder.withIndex().associate { (i, key) -> key to i }
+    }
+
+    val pinnedGoals = remember(state.goals, boardOrderIndex) {
+        state.goals.filter { it.isPinned }.sortedBy { boardOrderIndex["GOAL:${it.id}"] ?: Int.MAX_VALUE }
+    }
+    val pinnedCaps = remember(state.caps, boardOrderIndex) {
+        state.caps.filter { it.isPinned }.sortedBy { boardOrderIndex["CAP:${it.id}"] ?: Int.MAX_VALUE }
+    }
+    val pinnedQuit = remember(state.quitTrackers, boardOrderIndex) {
+        state.quitTrackers.filter { it.isPinned }.sortedBy { boardOrderIndex["QUIT:${it.id}"] ?: Int.MAX_VALUE }
+    }
+    val pinnedHabits = remember(state.habits, boardOrderIndex) {
+        state.habits.filter { it.isPinned }.sortedBy { boardOrderIndex["HABIT:${it.id}"] ?: Int.MAX_VALUE }
+    }
 
     val pinnedCount = pinnedGoals.size + pinnedCaps.size + pinnedQuit.size + pinnedHabits.size
+    val allEntries = remember(state.goals, state.caps, state.quitTrackers, state.habits, currency, isDark) {
+        buildFocusEntries(
+            goals = state.goals,
+            caps = state.caps,
+            quitTrackers = state.quitTrackers,
+            habits = state.habits,
+            currency = currency,
+            isDark = isDark,
+        )
+    }
+    val pinnedEntries = remember(allEntries, boardOrderIndex) {
+        allEntries
+            .filter { it.isPinned }
+            .sortedBy { boardOrderIndex["${it.type}:${it.id}"] ?: Int.MAX_VALUE }
+    }
+    val libraryEntries = remember(allEntries) { allEntries.filter { !it.isPinned } }
 
-    val currentlyPinnedItems = remember(pinnedGoals, pinnedCaps, pinnedQuit, pinnedHabits, currency) {
-        buildList {
-            pinnedGoals.forEach { goal ->
-                add(
-                    CurrentlyPinnedBoardItem(
-                        type = "GOAL",
-                        id = goal.id,
-                        title = goal.name,
-                        subtitle = "${Money.formatMinorWhole(goal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
-                        color = colors.tabGoals,
-                        onUnpin = { unpinItem("GOAL", goal.id, goal.name) },
-                    )
-                )
-            }
-            pinnedCaps.forEach { cap ->
-                add(
-                    CurrentlyPinnedBoardItem(
-                        type = "CAP",
-                        id = cap.id,
-                        title = "${cap.categoryName} Cap",
-                        subtitle = "${Money.formatMinorWhole(cap.spentMinor, currency)} / ${Money.formatMinorWhole(cap.limitMinor, currency)}",
-                        color = colors.tabCaps,
-                        onUnpin = { unpinItem("CAP", cap.id, "${cap.categoryName} Cap") },
-                    )
-                )
-            }
-            pinnedQuit.forEach { quit ->
-                add(
-                    CurrentlyPinnedBoardItem(
-                        type = "QUIT",
-                        id = quit.id,
-                        title = quit.title,
-                        subtitle = "${Money.formatMinorWhole(quit.savedAmountMinor, currency)} saved",
-                        color = colors.tabQuit,
-                        onUnpin = { unpinItem("QUIT", quit.id, quit.title) },
-                    )
-                )
-            }
-            pinnedHabits.forEach { habit ->
-                add(
-                    CurrentlyPinnedBoardItem(
-                        type = "HABIT",
-                        id = habit.id,
-                        title = habit.title,
-                        subtitle = "${habit.streakDays} day streak",
-                        color = Color(0xFFD4B982),
-                        onUnpin = { unpinItem("HABIT", habit.id, habit.title) },
-                    )
-                )
-            }
+    val orderedSectionTypes = remember(pinnedEntries) {
+        val defaultTypes = listOf("GOAL", "CAP", "QUIT")
+        val seen = pinnedEntries.map { it.type }.filter { it in defaultTypes }.distinct()
+        seen + defaultTypes.filter { it !in seen }
+    }
+
+    val currentlyPinnedItems = remember(pinnedEntries, boardOrderIndex) {
+        pinnedEntries.map { entry ->
+            CurrentlyPinnedBoardItem(
+                type = entry.type,
+                id = entry.id,
+                title = entry.title,
+                subtitle = entry.subtitle,
+                color = entry.accentColor,
+                onUnpin = { unpinItem(entry.type, entry.id, entry.title) },
+            )
         }
     }
 
@@ -254,7 +278,7 @@ fun ControlScreen(
         id: String,
         title: String,
         subtitle: String = "",
-        color: Color = colors.accent,
+        color: Color = focusTypeAccent(type, isDark),
         isCurrentlyPinned: Boolean,
     ) {
         if (isCurrentlyPinned) {
@@ -262,322 +286,191 @@ fun ControlScreen(
         } else {
             val livePinnedCount = viewModel.getPinnedCount()
             if (livePinnedCount >= 3) {
-                activePillTab = null
                 pendingSwapTarget = PinnedSwapTarget(type, id, title, subtitle, color)
             } else {
                 viewModel.setPin(type, id, true)
-                WidgetUpdater.updateAll(context)
             }
         }
     }
 
-    // Section scroll indices
-    val goalsIndex = if (state.goals.isNotEmpty()) 1 else 0
-    val capsIndex = 1 + (if (state.goals.isNotEmpty()) 1 + state.goals.size else 0)
-    val habitsIndex = capsIndex + (if (state.caps.isNotEmpty()) 1 + state.caps.size else 0)
+    val allPinnedEmpty = pinnedGoals.isEmpty() && pinnedCaps.isEmpty() &&
+        pinnedQuit.isEmpty() && pinnedHabits.isEmpty()
+
+    val hasAnyCreatedItems = state.goals.isNotEmpty() || state.caps.isNotEmpty() ||
+        state.quitTrackers.isNotEmpty() || state.habits.isNotEmpty()
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(FocusColors.Bg),
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
         ) {
-        // 1. Top Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(colors.surface)
-                        .border(1.dp, colors.surfaceHigh, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_focus_target),
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-
-                Column(modifier = Modifier.weight(1f, fill = false)) {
-                    Text(
-                        text = "Focus",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary,
-                        fontSize = 24.sp,
-                    )
-                    Text(
-                        text = if (pinnedCount >= 3) "3 / 3 on board (Full)" else "$pinnedCount / 3 on board",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textSecondary,
-                        fontSize = 12.sp,
-                    )
-                }
-            }
-
-            // Apple-style Done Button when in Rearrange Mode (hidden when not in arrange mode)
-            AnimatedVisibility(
-                visible = isArrangeMode,
-                enter = fadeIn() + androidx.compose.animation.scaleIn(),
-                exit = fadeOut() + androidx.compose.animation.scaleOut(),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFFB4A9FA).copy(alpha = 0.2f),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = Color(0xFFB4A9FA),
-                    ),
-                    modifier = Modifier.clickable { isArrangeMode = false },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = "Done",
-                            tint = Color(0xFFB4A9FA),
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = "Done",
-                            maxLines = 1,
-                            softWrap = false,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFB4A9FA),
-                            fontSize = 13.sp,
-                        )
-                    }
-                }
-            }
-        }
+        // 1. Shared Header (Populated + Empty State)
+        FocusBoardHeader(
+            pinnedCount = pinnedCount,
+            showEditButton = hasAnyCreatedItems,
+            onEditClick = { showEditBoard = true },
+            onAddClick = { creatingType = "GOAL" },
+        )
 
         // 2. Main Notes Pinboard (Shows Pinned Controls)
-        val allPinnedEmpty = pinnedGoals.isEmpty() && pinnedCaps.isEmpty() &&
-            pinnedQuit.isEmpty() && pinnedHabits.isEmpty()
-
-        val hasAnyCreatedItems = state.goals.isNotEmpty() || state.caps.isNotEmpty() ||
-            state.quitTrackers.isNotEmpty() || state.habits.isNotEmpty()
-
         if (allPinnedEmpty) {
             FocusEmptyState(
-                hasAnyCreatedItems = hasAnyCreatedItems,
-                goals = state.goals,
-                caps = state.caps,
-                quitTrackers = state.quitTrackers,
                 onOpenGoal = { creatingType = "GOAL" },
                 onOpenCap = { creatingType = "CAP" },
                 onOpenQuit = { creatingType = "QUIT" },
-                onPinGoal = { goalId ->
-                    val g = state.goals.find { it.id == goalId }
-                    if (g != null) {
-                        requestTogglePin("GOAL", g.id, g.name, "", colors.tabGoals, g.isPinned)
-                    } else {
-                        viewModel.togglePinGoal(goalId)
-                    }
-                },
-                onPinCap = { capId ->
-                    val c = state.caps.find { it.id == capId }
-                    if (c != null) {
-                        requestTogglePin("CAP", c.id, "${c.categoryName} Cap", "", colors.tabCaps, c.isPinned)
-                    } else {
-                        viewModel.togglePinCap(capId)
-                    }
-                },
-                onPinQuit = { quitId ->
-                    val q = state.quitTrackers.find { it.id == quitId }
-                    if (q != null) {
-                        requestTogglePin("QUIT", q.id, q.title, "", colors.tabQuit, q.isPinned)
-                    } else {
-                        viewModel.togglePinQuit(quitId)
-                    }
-                },
             )
         } else {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 16.dp, end = 52.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item {
-                    Spacer(Modifier.height(4.dp))
-                }
-
-                // A. Savings Goals
-                item {
-                    Text(
-                        text = "SAVINGS GOALS",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFA78BFA),
-                        letterSpacing = 1.2.sp,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-                    )
-                }
-                if (pinnedGoals.isNotEmpty()) {
-                    itemsIndexed(pinnedGoals, key = { _, g -> "goal_${g.id}" }) { idx, goal ->
-                        GoalPaperCard(
-                            goal = goal,
-                            currency = currency,
-                            indexLabel = "${idx + 1}",
-                            onAddMoney = { amount ->
-                                viewModel.addMoneyToGoal(goal.id, amount)
-                            },
-                            onTogglePin = { unpinItem("GOAL", goal.id, goal.name) },
-                            onDelete = { unpinItem("GOAL", goal.id, goal.name) },
-                            onClick = { selectedGoalForDetail = goal },
-                            onLongClick = onLongPressCard,
-                            isArrangeMode = isArrangeMode,
-                            canMoveUp = idx > 0,
-                            canMoveDown = idx < pinnedGoals.lastIndex,
-                            onMoveUp = { viewModel.reorderGoals(goal.id, pinnedGoals[idx - 1].id) },
-                            onMoveDown = { viewModel.reorderGoals(goal.id, pinnedGoals[idx + 1].id) },
-                        )
-                    }
-                } else {
-                    item {
-                        QuietEmptyTypeRow(
-                            label = if (state.goals.isNotEmpty()) {
-                                "Nothing pinned yet · Open Goals to pin one"
+                orderedSectionTypes.forEachIndexed { sectionIndex, sectionType ->
+                    val topGap = if (sectionIndex == 0) 8.dp else 26.dp
+                    when (sectionType) {
+                        "GOAL" -> {
+                            item(key = "header_goal") {
+                                SectionHeaderRow(
+                                    title = "SAVINGS GOALS",
+                                    count = state.goals.size,
+                                    accentColor = FocusColors.Violet,
+                                    badgeBackground = FocusColors.Violet.copy(alpha = 0.20f),
+                                    topPadding = topGap,
+                                    bottomPadding = 2.dp,
+                                    onSeeAll = { viewingAllCategory = "GOALS" },
+                                )
+                            }
+                            if (pinnedGoals.isNotEmpty()) {
+                                itemsIndexed(pinnedGoals, key = { _, g -> "goal_${g.id}" }) { idx, goal ->
+                                    GoalPaperCard(
+                                        goal = goal,
+                                        currency = currency,
+                                        indexLabel = "${idx + 1}",
+                                        onAddMoney = { amount -> addGoalContribution(goal, amount) },
+                                        onTogglePin = { unpinItem("GOAL", goal.id, goal.name) },
+                                        onDelete = { unpinItem("GOAL", goal.id, goal.name) },
+                                        onClick = { selectedGoalForDetail = goal },
+                                        onLongClick = onLongPressCard,
+                                    )
+                                }
                             } else {
-                                "No goals yet · Add goal"
-                            },
-                            accentColor = colors.tabGoals,
-                            onClick = {
-                                if (state.goals.isNotEmpty()) activePillTab = "GOALS" else creatingType = "GOAL"
-                            },
-                        )
-                    }
-                }
+                                item(key = "empty_goal") {
+                                    QuietEmptyTypeRow(
+                                        label = if (state.goals.isNotEmpty()) {
+                                            "Nothing pinned yet · Open All items to pin one"
+                                        } else {
+                                            "No goals yet · Add goal"
+                                        },
+                                        accentColor = FocusColors.Violet,
+                                        onClick = {
+                                            if (state.goals.isNotEmpty()) viewingAllCategory = "GOALS" else creatingType = "GOAL"
+                                        },
+                                    )
+                                }
+                            }
+                        }
 
-                // B. Category Caps
-                item {
-                    Text(
-                        text = "SPENDING CAPS",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFF59E0B),
-                        letterSpacing = 1.2.sp,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp),
-                    )
-                }
-                if (pinnedCaps.isNotEmpty()) {
-                    itemsIndexed(pinnedCaps, key = { _, c -> "cap_${c.id}" }) { idx, cap ->
-                        CapPaperCard(
-                            cap = cap,
-                            currency = currency,
-                            indexLabel = "${idx + 1}",
-                            onTogglePin = { unpinItem("CAP", cap.id, "${cap.categoryName} Cap") },
-                            onDelete = { unpinItem("CAP", cap.id, "${cap.categoryName} Cap") },
-                            onClick = { selectedCapForDetail = cap },
-                            onLongClick = onLongPressCard,
-                            isArrangeMode = isArrangeMode,
-                            canMoveUp = idx > 0,
-                            canMoveDown = idx < pinnedCaps.lastIndex,
-                            onMoveUp = { viewModel.reorderCaps(cap.id, pinnedCaps[idx - 1].id) },
-                            onMoveDown = { viewModel.reorderCaps(cap.id, pinnedCaps[idx + 1].id) },
-                        )
-                    }
-                } else {
-                    item {
-                        QuietEmptyTypeRow(
-                            label = if (state.caps.isNotEmpty()) {
-                                "Nothing pinned yet · Open All caps to pin one"
+                        "CAP" -> {
+                            item(key = "header_cap") {
+                                SectionHeaderRow(
+                                    title = "SPENDING CAPS",
+                                    count = state.caps.size,
+                                    accentColor = FocusColors.Amber,
+                                    badgeBackground = FocusColors.Amber.copy(alpha = 0.20f),
+                                    topPadding = topGap,
+                                    bottomPadding = 2.dp,
+                                    onSeeAll = { viewingAllCategory = "CAPS" },
+                                )
+                            }
+                            if (pinnedCaps.isNotEmpty()) {
+                                itemsIndexed(pinnedCaps, key = { _, c -> "cap_${c.id}" }) { idx, cap ->
+                                    CapPaperCard(
+                                        cap = cap,
+                                        currency = currency,
+                                        indexLabel = "${idx + 1}",
+                                        onTogglePin = { unpinItem("CAP", cap.id, "${cap.categoryName} Cap") },
+                                        onDelete = { unpinItem("CAP", cap.id, "${cap.categoryName} Cap") },
+                                        onClick = { selectedCapForDetail = cap },
+                                        onLongClick = onLongPressCard,
+                                    )
+                                }
                             } else {
-                                "No caps yet · Add cap"
-                            },
-                            accentColor = colors.tabCaps,
-                            onClick = {
-                                if (state.caps.isNotEmpty()) activePillTab = "CAPS" else creatingType = "CAP"
-                            },
-                        )
-                    }
-                }
+                                item(key = "empty_cap") {
+                                    QuietEmptyTypeRow(
+                                        label = if (state.caps.isNotEmpty()) {
+                                            "Nothing pinned yet · Open All items to pin one"
+                                        } else {
+                                            "No caps yet · Add cap"
+                                        },
+                                        accentColor = FocusColors.Amber,
+                                        onClick = {
+                                            if (state.caps.isNotEmpty()) viewingAllCategory = "CAPS" else creatingType = "CAP"
+                                        },
+                                    )
+                                }
+                            }
+                        }
 
-                // C. Quit Streaks
-                item {
-                    Text(
-                        text = "QUIT STREAKS",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF10B981),
-                        letterSpacing = 1.2.sp,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp),
-                    )
-                }
-                if (pinnedQuit.isNotEmpty()) {
-                    itemsIndexed(pinnedQuit, key = { _, q -> "quit_${q.id}" }) { idx, tracker ->
-                        QuitPaperCard(
-                            tracker = tracker,
-                            currency = currency,
-                            indexLabel = "${idx + 1}",
-                            onResetStreak = { quitToReset = tracker },
-                            onTogglePin = { unpinItem("QUIT", tracker.id, tracker.title) },
-                            onDelete = { unpinItem("QUIT", tracker.id, tracker.title) },
-                            onClick = { selectedQuitForDetail = tracker },
-                            onLongClick = onLongPressCard,
-                            isArrangeMode = isArrangeMode,
-                            canMoveUp = idx > 0,
-                            canMoveDown = idx < pinnedQuit.lastIndex,
-                            onMoveUp = { viewModel.reorderQuitTrackers(tracker.id, pinnedQuit[idx - 1].id) },
-                            onMoveDown = { viewModel.reorderQuitTrackers(tracker.id, pinnedQuit[idx + 1].id) },
-                        )
-                    }
-                } else {
-                    item {
-                        QuietEmptyTypeRow(
-                            label = if (state.quitTrackers.isNotEmpty()) {
-                                "Nothing pinned yet · Open Quit streaks to pin one"
+                        "QUIT" -> {
+                            item(key = "header_quit") {
+                                SectionHeaderRow(
+                                    title = "QUIT STREAKS",
+                                    count = state.quitTrackers.size,
+                                    accentColor = FocusColors.Mint,
+                                    badgeBackground = FocusColors.Mint.copy(alpha = 0.20f),
+                                    topPadding = topGap,
+                                    bottomPadding = 2.dp,
+                                    onSeeAll = { viewingAllCategory = "QUIT" },
+                                )
+                            }
+                            if (pinnedQuit.isNotEmpty()) {
+                                itemsIndexed(pinnedQuit, key = { _, q -> "quit_${q.id}" }) { idx, tracker ->
+                                    QuitPaperCard(
+                                        tracker = tracker,
+                                        currency = currency,
+                                        indexLabel = "${idx + 1}",
+                                        onResetStreak = { quitToReset = tracker },
+                                        onTogglePin = { unpinItem("QUIT", tracker.id, tracker.title) },
+                                        onDelete = { unpinItem("QUIT", tracker.id, tracker.title) },
+                                        onClick = { selectedQuitForDetail = tracker },
+                                        onLongClick = onLongPressCard,
+                                    )
+                                }
                             } else {
-                                "No quit streaks yet · Add quit streak"
-                            },
-                            accentColor = colors.tabQuit,
-                            onClick = {
-                                if (state.quitTrackers.isNotEmpty()) activePillTab = "QUIT" else creatingType = "QUIT"
-                            },
-                        )
+                                item(key = "empty_quit") {
+                                    QuietEmptyTypeRow(
+                                        label = if (state.quitTrackers.isNotEmpty()) {
+                                            "Nothing pinned yet · Open All items to pin one"
+                                        } else {
+                                            "No quit streaks yet · Add quit streak"
+                                        },
+                                        accentColor = FocusColors.Mint,
+                                        onClick = {
+                                            if (state.quitTrackers.isNotEmpty()) viewingAllCategory = "QUIT" else creatingType = "QUIT"
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
                 // D. Financial Habits (Pinned)
                 if (pinnedHabits.isNotEmpty()) {
                     item {
-                        Text(
-                            text = "FINANCIAL HABITS & PILLS",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFD4B982),
-                            letterSpacing = 1.2.sp,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp),
+                        SectionHeaderRow(
+                            title = "HABITS",
+                            count = state.habits.size,
+                            accentColor = FocusColors.HabitGold,
+                            badgeBackground = FocusColors.HabitGold.copy(alpha = 0.20f),
+                            topPadding = 26.dp,
+                            bottomPadding = 2.dp,
+                            onSeeAll = { viewingAllCategory = "ALL" },
                         )
                     }
                     itemsIndexed(pinnedHabits, key = { _, h -> "habit_${h.id}" }) { idx, habit ->
@@ -590,11 +483,6 @@ fun ControlScreen(
                             onDelete = { unpinItem("HABIT", habit.id, habit.title) },
                             onClick = { selectedHabitForDetail = habit },
                             onLongClick = onLongPressCard,
-                            isArrangeMode = isArrangeMode,
-                            canMoveUp = idx > 0,
-                            canMoveDown = idx < pinnedHabits.lastIndex,
-                            onMoveUp = { viewModel.reorderHabits(habit.id, pinnedHabits[idx - 1].id) },
-                            onMoveDown = { viewModel.reorderHabits(habit.id, pinnedHabits[idx + 1].id) },
                         )
                     }
                 }
@@ -607,189 +495,203 @@ fun ControlScreen(
         }
     }
 
-    // Dismiss active floating side pill card when tapping anywhere outside
-    if (activePillTab != null) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                ) {
-                    activePillTab = null
-                },
+    // Overlay 1: All Items ("See all ›" & "Manage all items ›")
+    viewingAllCategory?.let { cat ->
+        AllItemsDialog(
+            initialFilter = cat,
+            entries = allEntries,
+            pinnedCount = pinnedCount,
+            onDismiss = { viewingAllCategory = null },
+            onAddNew = { defaultType ->
+                viewingAllCategory = null
+                creatingType = defaultType
+            },
+            onTogglePin = { entry ->
+                requestTogglePin(
+                    type = entry.type,
+                    id = entry.id,
+                    title = entry.title,
+                    subtitle = entry.subtitle,
+                    color = entry.accentColor,
+                    isCurrentlyPinned = entry.isPinned,
+                )
+            },
+            onOpenDetail = { entry ->
+                viewingAllCategory = null
+                when (entry.type) {
+                    "GOAL" -> selectedGoalForDetail = state.goals.find { it.id == entry.id }
+                    "CAP" -> selectedCapForDetail = state.caps.find { it.id == entry.id }
+                    "QUIT" -> selectedQuitForDetail = state.quitTrackers.find { it.id == entry.id }
+                    "HABIT" -> selectedHabitForDetail = state.habits.find { it.id == entry.id }
+                }
+            },
+            onDelete = { entry ->
+                when (entry.type) {
+                    "GOAL" -> viewModel.deleteGoal(entry.id)
+                    "CAP" -> viewModel.deleteCategoryCap(entry.id)
+                    "QUIT" -> viewModel.deleteQuitTracker(entry.id)
+                    "HABIT" -> viewModel.deleteHabit(entry.id)
+                }
+            },
         )
     }
 
-    // 3 Floating Side Pills (on right edge, inspired by Reference Images 2 & 4 & media_1795165133158_f5f8f9ae.jpg)
-    ControlSidePills(
-        selectedTab = activePillTab,
-        onSelectTab = { activePillTab = it },
-        goals = state.goals,
-        caps = state.caps,
-        quitTrackers = state.quitTrackers,
-        currency = currency,
-        onAddGoal = { creatingType = "GOAL" },
-        onAddCap = { creatingType = "CAP" },
-        onAddQuit = { creatingType = "QUIT" },
-        onTogglePinGoal = { goalId ->
-            val goal = state.goals.find { it.id == goalId }
-            if (goal != null) {
+    // Overlay 2: Edit Board ("Edit" header pill or card long press)
+    if (showEditBoard) {
+        EditBoardDialog(
+            pinnedEntries = pinnedEntries,
+            libraryEntries = libraryEntries,
+            onDismiss = { showEditBoard = false },
+            onTogglePin = { entry ->
                 requestTogglePin(
-                    type = "GOAL",
-                    id = goal.id,
-                    title = goal.name,
-                    subtitle = "${Money.formatMinorWhole(goal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
-                    color = colors.tabGoals,
-                    isCurrentlyPinned = goal.isPinned,
+                    type = entry.type,
+                    id = entry.id,
+                    title = entry.title,
+                    subtitle = entry.subtitle,
+                    color = entry.accentColor,
+                    isCurrentlyPinned = entry.isPinned,
                 )
-            } else {
-                viewModel.togglePinGoal(goalId)
-            }
-        },
-        onTogglePinCap = { capId ->
-            val cap = state.caps.find { it.id == capId }
-            if (cap != null) {
-                requestTogglePin(
-                    type = "CAP",
-                    id = cap.id,
-                    title = "${cap.categoryName} Cap",
-                    subtitle = "${Money.formatMinorWhole(cap.spentMinor, currency)} / ${Money.formatMinorWhole(cap.limitMinor, currency)}",
-                    color = colors.tabCaps,
-                    isCurrentlyPinned = cap.isPinned,
-                )
-            } else {
-                viewModel.togglePinCap(capId)
-            }
-        },
-        onTogglePinQuit = { quitId ->
-            val quit = state.quitTrackers.find { it.id == quitId }
-            if (quit != null) {
-                requestTogglePin(
-                    type = "QUIT",
-                    id = quit.id,
-                    title = quit.title,
-                    subtitle = "${Money.formatMinorWhole(quit.savedAmountMinor, currency)} saved",
-                    color = colors.tabQuit,
-                    isCurrentlyPinned = quit.isPinned,
-                )
-            } else {
-                viewModel.togglePinQuit(quitId)
-            }
-        },
-        onOpenGoalDetail = { selectedGoalForDetail = it },
-        onOpenCapDetail = { selectedCapForDetail = it },
-        onOpenQuitDetail = { selectedQuitForDetail = it },
-        onReorderGoal = { fromId, toId -> viewModel.reorderGoals(fromId, toId) },
-        onReorderCap = { fromId, toId -> viewModel.reorderCaps(fromId, toId) },
-        onReorderQuit = { fromId, toId -> viewModel.reorderQuitTrackers(fromId, toId) },
-        onScrollToSection = { section ->
-            coroutineScope.launch {
-                val targetIdx = when (section) {
-                    "GOALS" -> goalsIndex
-                    "CAPS" -> capsIndex
-                    else -> habitsIndex
-                }
-                listState.animateScrollToItem(targetIdx)
-            }
-        },
-        modifier = Modifier
-            .align(Alignment.CenterEnd)
-            .padding(bottom = 60.dp),
-    )
+            },
+            onReorderBoard = { fromType, fromId, toType, toId ->
+                viewModel.reorderBoardItems(fromType, fromId, toType, toId)
+            },
+            onManageAllItems = {
+                showEditBoard = false
+                viewingAllCategory = "ALL"
+            },
+        )
+    }
 
     SnackbarHost(
         hostState = snackbarHostState,
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .navigationBarsPadding()
-            .padding(bottom = 84.dp, start = 16.dp, end = 16.dp),
+            .padding(bottom = 84.dp, start = 20.dp, end = 20.dp),
     ) { snackbarData ->
         Snackbar(
             snackbarData = snackbarData,
-            containerColor = Color(0xFF1E1D27),
-            contentColor = colors.textPrimary,
-            actionColor = colors.accent,
+            containerColor = if (isDark) Color(0xFF1E1D27) else FocusColors.Card,
+            contentColor = FocusColors.Text,
+            actionColor = FocusColors.Violet,
             shape = RoundedCornerShape(12.dp),
         )
     }
 }
 
-    // Modal Sheet 1: Create New Control Note
+    // Modal Sheet 1: New Focus Item Sheet
     creatingType?.let { type ->
-        CreateControlBottomSheet(
+        NewFocusItemSheet(
             currency = currency,
             initialType = type,
+            pinnedCount = pinnedCount,
             availableCategories = state.availableCategories,
             onDismiss = { creatingType = null },
-            onCreateGoal = { name, targetMinor, paceMinor, targetDate, haveMinor ->
-                viewModel.createGoal(name, targetMinor, paceMinor, targetDate, haveMinor)
-                WidgetUpdater.updateAll(context)
+            onCreateGoal = { name, targetMinor, paceMinor, targetDate, haveMinor, pinToBoard ->
+                val boardWasFull = pinnedCount >= 3
                 creatingType = null
+                viewModel.createGoal(
+                    name = name,
+                    targetMinor = targetMinor,
+                    monthlyPaceMinor = paceMinor,
+                    targetDate = targetDate,
+                    savedMinor = haveMinor,
+                    pinToBoard = pinToBoard,
+                ) { created ->
+                    if (pinToBoard && boardWasFull) {
+                        pendingSwapTarget = PinnedSwapTarget(
+                            type = "GOAL",
+                            id = created.id,
+                            title = created.name,
+                            subtitle = "${Money.formatMinorWhole(created.savedAmountMinor, currency)} of ${Money.formatMinorWhole(created.targetAmountMinor, currency)}",
+                            color = focusPalette.violet,
+                        )
+                    }
+                }
             },
-            onCreateCap = { categoryId, name, limitMinor ->
-                viewModel.createCategoryCap(categoryId, name, limitMinor)
-                WidgetUpdater.updateAll(context)
+            onCreateCap = { categoryId, name, limitMinor, pinToBoard ->
+                val boardWasFull = pinnedCount >= 3
                 creatingType = null
+                viewModel.createCategoryCap(
+                    categoryId = categoryId,
+                    name = name,
+                    limitMinor = limitMinor,
+                    pinToBoard = pinToBoard,
+                ) { created ->
+                    if (pinToBoard && boardWasFull && !created.isPinned) {
+                        pendingSwapTarget = PinnedSwapTarget(
+                            type = "CAP",
+                            id = created.id,
+                            title = "${created.categoryName} Cap",
+                            subtitle = "${Money.formatMinorWhole(created.limitMinor, currency)} limit",
+                            color = focusPalette.amber,
+                        )
+                    }
+                }
             },
-            onCreateQuit = { title, costMinor ->
-                viewModel.createQuitTracker(title, System.currentTimeMillis(), costMinor)
-                WidgetUpdater.updateAll(context)
+            onCreateQuit = { title, costMinor, pinToBoard ->
+                val boardWasFull = pinnedCount >= 3
                 creatingType = null
+                viewModel.createQuitTracker(
+                    title = title,
+                    startDateMillis = System.currentTimeMillis(),
+                    dailyCostMinor = costMinor,
+                    pinToBoard = pinToBoard,
+                ) { created ->
+                    if (pinToBoard && boardWasFull) {
+                        pendingSwapTarget = PinnedSwapTarget(
+                            type = "QUIT",
+                            id = created.id,
+                            title = created.title,
+                            subtitle = "0 days clean · ${Money.formatMinorWhole(0L, currency)} saved",
+                            color = focusPalette.mint,
+                        )
+                    }
+                }
             },
         )
     }
 
-    // Modal Sheet 2: Reset Quit Tracker Confirmation
+    // Confirm Dialog: Reset Quit Tracker Confirmation
     quitToReset?.let { tracker ->
-        ModalBottomSheet(
+        AlertDialog(
             onDismissRequest = { quitToReset = null },
-            containerColor = colors.surface,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp)
-                    .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
+            containerColor = FocusColors.Card,
+            title = {
                 Text(
-                    text = "Reset streak for \"${tracker.title}\"?",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
+                    text = "Reset streak?",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = FocusColors.Text,
                 )
+            },
+            text = {
                 Text(
-                    text = "This will reset your ${tracker.daysClean}-day clean streak to 0. You can begin a new streak immediately.",
+                    text = "You'll go back to 0 days.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
+                    color = FocusColors.Muted,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    TextButton(
-                        onClick = { quitToReset = null },
-                        modifier = Modifier.weight(1f).height(48.dp),
-                    ) {
-                        Text("Cancel", color = colors.textSecondary)
-                    }
-                    Button(
-                        onClick = {
-                            viewModel.resetQuitTracker(tracker.id)
-                            WidgetUpdater.updateAll(context)
-                            quitToReset = null
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.spend),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(48.dp),
-                    ) {
-                        Text("Reset Streak", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
+            },
+            dismissButton = {
+                TextButton(onClick = { quitToReset = null }) {
+                    Text("Cancel", color = FocusColors.Muted)
                 }
-            }
-        }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.resetQuitTracker(tracker.id)
+                        quitToReset = null
+                    },
+                ) {
+                    Text(
+                        text = "Reset",
+                        color = FocusColors.Destructive,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            },
+        )
     }
 
     // Detail Sheet 1: Savings Goal Details
@@ -805,11 +707,11 @@ fun ControlScreen(
                     id = liveGoal.id,
                     title = liveGoal.name,
                     subtitle = "${Money.formatMinorWhole(liveGoal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(liveGoal.targetAmountMinor, currency)}",
-                    color = colors.tabGoals,
+                    color = focusPalette.violet,
                     isCurrentlyPinned = liveGoal.isPinned,
                 )
             },
-            onAddMoney = { amount -> viewModel.addMoneyToGoal(liveGoal.id, amount) },
+            onAddMoney = { amount -> addGoalContribution(liveGoal, amount) },
             onDelete = {
                 viewModel.deleteGoal(liveGoal.id)
                 selectedGoalForDetail = null
@@ -830,7 +732,7 @@ fun ControlScreen(
                     id = liveCap.id,
                     title = "${liveCap.categoryName} Cap",
                     subtitle = "${Money.formatMinorWhole(liveCap.spentMinor, currency)} / ${Money.formatMinorWhole(liveCap.limitMinor, currency)}",
-                    color = colors.tabCaps,
+                    color = focusPalette.amber,
                     isCurrentlyPinned = liveCap.isPinned,
                 )
             },
@@ -854,7 +756,7 @@ fun ControlScreen(
                     id = liveQuit.id,
                     title = liveQuit.title,
                     subtitle = "${Money.formatMinorWhole(liveQuit.savedAmountMinor, currency)} saved",
-                    color = colors.tabQuit,
+                    color = focusPalette.mint,
                     isCurrentlyPinned = liveQuit.isPinned,
                 )
             },
@@ -879,7 +781,7 @@ fun ControlScreen(
                     id = liveHabit.id,
                     title = liveHabit.title,
                     subtitle = "${liveHabit.streakDays} day streak",
-                    color = Color(0xFFD4B982),
+                    color = focusPalette.habitGold,
                     isCurrentlyPinned = liveHabit.isPinned,
                 )
             },
@@ -891,9 +793,9 @@ fun ControlScreen(
         )
     }
 
-    // Swap Modal Sheet when Board is Full (max 3 items limit)
+    // Replace a Slot Flow when Board is Full (max 3 items limit)
     pendingSwapTarget?.let { target ->
-        BoardFullSwapBottomSheet(
+        ReplaceSlotDialog(
             target = target,
             currentPinnedItems = currentlyPinnedItems,
             onSwap = { replacedItem ->
@@ -903,7 +805,6 @@ fun ControlScreen(
                     pinType = target.type,
                     pinId = target.id,
                 )
-                WidgetUpdater.updateAll(context)
                 pendingSwapTarget = null
                 coroutineScope.launch {
                     snackbarHostState.currentSnackbarData?.dismiss()
@@ -919,7 +820,6 @@ fun ControlScreen(
                             pinType = replacedItem.type,
                             pinId = replacedItem.id,
                         )
-                        WidgetUpdater.updateAll(context)
                     }
                 }
             },
@@ -928,924 +828,96 @@ fun ControlScreen(
     }
 }
 
-/**
- * Apple-style Modal Bottom Sheet shown when board already has 3 controls pinned.
- * "Board is full. Replace which one?"
- */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BoardFullSwapBottomSheet(
-    target: PinnedSwapTarget,
-    currentPinnedItems: List<CurrentlyPinnedBoardItem>,
-    onSwap: (CurrentlyPinnedBoardItem) -> Unit,
-    onDismiss: () -> Unit,
+private fun SectionHeaderRow(
+    title: String,
+    count: Int,
+    accentColor: Color,
+    badgeBackground: Color,
+    onSeeAll: () -> Unit,
+    topPadding: androidx.compose.ui.unit.Dp = 4.dp,
+    bottomPadding: androidx.compose.ui.unit.Dp = 2.dp,
+    modifier: Modifier = Modifier,
 ) {
-    val colors = MoneyishTheme.colors
-    val haptic = LocalHapticFeedback.current
-    var isSwapping by remember { mutableStateOf(false) }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(
-                color = colors.surfaceHigh,
-            )
-        },
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = topPadding, bottom = bottomPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { paneTitle = "Swap one out?" }
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // Header: Calm amber accent icon circle (zero red)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFF59E0B).copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PushPin,
-                        contentDescription = null,
-                        tint = Color(0xFFF59E0B),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Swap one out?",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary,
-                    )
-                    Text(
-                        text = "Your board holds 3. Choose which one to replace with ${target.title}.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                    )
-                    Text(
-                        text = "Swapped-out items stay saved in their tabs.",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                        color = colors.textTertiary,
-                    )
-                }
-            }
-
-            // Incoming target preview
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = target.color.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, target.color.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(target.color),
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "PINNING NEW ${when (target.type) { "GOAL" -> "GOAL"; "CAP" -> "CAP"; "QUIT" -> "QUIT STREAK"; "HABIT" -> "HABIT"; else -> "ITEM" }}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.8.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = target.color,
-                        )
-                        Text(
-                            text = target.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.textPrimary,
-                        )
-                    }
-                }
-            }
-
-            // List of currently pinned items to replace
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                currentPinnedItems.forEach { item ->
-                    val typeLabel = when (item.type) {
-                        "GOAL" -> "Goal"
-                        "CAP" -> "Cap"
-                        "QUIT" -> "Quit streak"
-                        "HABIT" -> "Habit"
-                        else -> item.type
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = colors.background,
-                        border = BorderStroke(1.dp, colors.surfaceHigh),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = !isSwapping) {
-                                if (!isSwapping) {
-                                    isSwapping = true
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onSwap(item)
-                                }
-                            },
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(4.dp)
-                                        .height(36.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(item.color),
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(4.dp),
-                                            color = item.color.copy(alpha = 0.20f),
-                                        ) {
-                                            Text(
-                                                text = typeLabel,
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontSize = 9.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                ),
-                                                color = colors.textPrimary,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            )
-                                        }
-                                        Text(
-                                            text = item.title,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = colors.textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    if (item.subtitle.isNotBlank()) {
-                                        Text(
-                                            text = item.subtitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = colors.surfaceHigh,
-                                modifier = Modifier
-                                    .padding(start = 8.dp)
-                                    .semantics {
-                                        contentDescription = "Swap out ${item.title} for ${target.title}"
-                                    },
-                            ) {
-                                Text(
-                                    text = "Swap out",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (!isSwapping) colors.accent else colors.textTertiary,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Visible secondary Cancel button (at least 48dp high, contrast >= 4.5:1)
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = colors.surfaceHigh,
-                border = BorderStroke(1.dp, Color(0xFF383545)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .clickable(enabled = !isSwapping, onClick = onDismiss),
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "Cancel",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.textPrimary,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Apple-style Modal Bottom Sheet with 3 discipline tabs:
- * 1. Goal
- * 2. Cap
- * 3. Quit
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CreateControlBottomSheet(
-    currency: String,
-    initialType: String = "GOAL",
-    availableCategories: List<com.aditya.moneyish.core.database.CategoryEntity>,
-    onDismiss: () -> Unit,
-    onCreateGoal: (name: String, targetMinor: Long, paceMinor: Long, targetDate: String, haveMinor: Long) -> Unit,
-    onCreateCap: (categoryId: Long, name: String, limitMinor: Long) -> Unit,
-    onCreateQuit: (title: String, costMinor: Long) -> Unit,
-) {
-    val colors = MoneyishTheme.colors
-    val tabTitles = listOf("Goal", "Cap", "Quit Streak")
-    var selectedTab by remember(initialType) {
-        mutableIntStateOf(
-            when (initialType) {
-                "CAP" -> 1
-                "QUIT" -> 2
-                else -> 0
-            }
-        )
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                text = "New Focus Note",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = colors.textPrimary,
-            )
-
-            // Discipline Tabs (3 tabs: Goal, Cap, Quit)
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = colors.surfaceHigh,
-                contentColor = colors.textPrimary,
-                indicator = { tabPositions ->
-                    TabRowDefaults.SecondaryIndicator(
-                        Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                        color = when (selectedTab) {
-                            0 -> colors.tabGoals
-                            1 -> colors.tabCaps
-                            else -> colors.tabQuit
-                        },
-                    )
-                },
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)),
-            ) {
-                tabTitles.forEachIndexed { index, title ->
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        text = {
-                            Text(
-                                text = title,
-                                fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selectedTab == index) colors.textPrimary else colors.textTertiary,
-                            )
-                        },
-                    )
-                }
-            }
-
-            when (selectedTab) {
-                0 -> GoalTabContent(currency = currency, onCreate = onCreateGoal)
-                1 -> CapTabContent(currency = currency, categories = availableCategories, onCreate = onCreateCap)
-                2 -> QuitTabContent(currency = currency, onCreate = onCreateQuit)
-            }
-        }
-    }
-}
-
-@Composable
-private fun GoalTabContent(
-    currency: String,
-    onCreate: (String, Long, Long, String, Long) -> Unit,
-) {
-    val colors = MoneyishTheme.colors
-    var name by remember { mutableStateOf("") }
-    var targetStr by remember { mutableStateOf("") }
-    var haveStr by remember { mutableStateOf("") }
-    var paceStr by remember { mutableStateOf("") }
-
-    val targetMinor = (targetStr.toLongOrNull() ?: 0L) * 100L
-    val haveMinor = (haveStr.toLongOrNull() ?: 0L) * 100L
-    val neededMinor = maxOf(0L, targetMinor - haveMinor)
-    val paceMinor = (paceStr.toLongOrNull() ?: 0L) * 100L
-    val isValid = name.isNotBlank() && targetMinor > 0L
-
-    val monthsNeeded = if (paceMinor > 0L && neededMinor > 0L) {
-        ((neededMinor.toDouble() / paceMinor.toDouble()).toInt()).coerceIn(1, 120)
-    } else 6
-
-    val targetDate = remember(monthsNeeded) {
-        LocalDate.now().plusMonths(monthsNeeded.toLong()).format(DateTimeFormatter.ofPattern("MMM yyyy"))
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // LIVE PREVIEW CARD (Image 4 & Image 6)
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = colors.surfaceHigh,
-            border = BorderStroke(1.dp, colors.tabGoals.copy(alpha = 0.35f)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "NEW GOAL",
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = colors.tabGoals,
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = if (name.isNotBlank()) name else "Goal Name",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary,
-                    )
-                    if (targetMinor > 0L) {
-                        Text(
-                            text = "${Money.formatMinorWhole(haveMinor, currency)} of ${Money.formatMinorWhole(targetMinor, currency)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.tabGoals,
-                        )
-                    }
-                }
-
-                if (targetMinor > 0L) {
-                    val progressFraction = (haveMinor.toFloat() / targetMinor.toFloat()).coerceIn(0f, 1f)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(Color.White.copy(alpha = 0.10f)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progressFraction)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(colors.tabGoals),
-                        )
-                    }
-                }
-
-                Text(
-                    text = if (targetMinor > 0L && paceMinor > 0L) {
-                        "Arrive by $targetDate at ${Money.formatMinorWhole(paceMinor, currency)} a month ($monthsNeeded months)"
-                    } else if (targetMinor > 0L) {
-                        "Target: ${Money.formatMinorWhole(targetMinor, currency)} · Deposit: ${Money.formatMinorWhole(haveMinor, currency)}"
-                    } else {
-                        "Enter target cost, starting deposit & monthly pace"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
-            }
-        }
-
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text("For (e.g. Phone, Trip, Emergency Fund)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colors.tabGoals,
-                focusedLabelColor = colors.tabGoals,
-            ),
-        )
-
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            OutlinedTextField(
-                value = targetStr,
-                onValueChange = {
-                    targetStr = it.filter { ch -> ch.isDigit() }
-                    val t = (it.toLongOrNull() ?: 0L) * 100L
-                    val h = (haveStr.toLongOrNull() ?: 0L) * 100L
-                    val rem = maxOf(0L, t - h)
-                    if (rem > 0L && (paceStr.isBlank() || paceStr == "0")) {
-                        val autoPace = (rem / 6).coerceAtLeast(100_00L)
-                        paceStr = (autoPace / 100L).toString()
-                    }
-                },
-                label = { Text("Costs (Target ₹)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = colors.tabGoals,
-                    focusedLabelColor = colors.tabGoals,
-                ),
-            )
-
-            OutlinedTextField(
-                value = haveStr,
-                onValueChange = {
-                    haveStr = it.filter { ch -> ch.isDigit() }
-                },
-                label = { Text("Have / Deposit (₹)") },
-                placeholder = { Text("0") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = colors.tabGoals,
-                    focusedLabelColor = colors.tabGoals,
-                ),
-            )
-        }
-
-        // Stepper for Monthly Pace (Image 4 & 6)
-        Text(
-            text = "MONTHLY PACE",
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-            fontWeight = FontWeight.Bold,
-            color = colors.textTertiary,
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(colors.surfaceHigh)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // [-] Stepper button
-            Surface(
-                shape = CircleShape,
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.surfaceHigh),
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable {
-                        val cur = paceStr.toLongOrNull() ?: 500L
-                        val next = (cur - 250L).coerceAtLeast(100L)
-                        paceStr = next.toString()
-                    },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Remove, contentDescription = "Decrease pace", tint = colors.textPrimary)
-                }
-            }
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (paceMinor > 0L) "${Money.formatMinorWhole(paceMinor, currency)} / mo" else "Set monthly pace",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.tabGoals,
-                )
-                Text(
-                    text = if (targetMinor > 0L && paceMinor > 0L) "$monthsNeeded months to target ($targetDate)" else "Adjust pace or choose chip",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textTertiary,
-                )
-            }
-
-            // [+] Stepper button
-            Surface(
-                shape = CircleShape,
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.surfaceHigh),
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable {
-                        val cur = paceStr.toLongOrNull() ?: 0L
-                        val next = if (cur == 0L) 500L else cur + 250L
-                        paceStr = next.toString()
-                    },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Increase pace", tint = colors.textPrimary)
-                }
-            }
-        }
-
-        // Quick Pace Chips ("OTHER PACES")
-        Text(
-            text = "OTHER PACES",
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-            fontWeight = FontWeight.Bold,
-            color = colors.textTertiary,
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf(3 to "3m", 6 to "6m", 12 to "12m", 24 to "24m").forEach { (m, label) ->
-                val isCurrent = monthsNeeded == m
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isCurrent) colors.tabGoals.copy(alpha = 0.25f) else colors.surfaceHigh,
-                    border = BorderStroke(1.dp, if (isCurrent) colors.tabGoals else colors.surfaceHigh),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable {
-                            val rem = maxOf(0L, targetMinor - haveMinor)
-                            val calcPaceMinor = if (rem > 0) (rem / m) else (m * 500_00L)
-                            paceStr = (calcPaceMinor / 100L).coerceAtLeast(100L).toString()
-                        },
-                ) {
-                    Box(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isCurrent) colors.tabGoals else colors.textSecondary,
-                        )
-                    }
-                }
-            }
-        }
-
-        Button(
-            onClick = {
-                onCreate(name.trim(), targetMinor, paceMinor, targetDate, haveMinor)
-            },
-            enabled = isValid,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.tabGoals),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-        ) {
             Text(
-                text = if (paceMinor > 0L) "Save ${Money.formatMinorCompact(paceMinor, currency)} a month for it" else "Create Goal",
-                color = InkPrimary,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                text = title,
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.3.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
+                color = accentColor,
             )
-        }
-    }
-}
-
-@Composable
-private fun CapTabContent(
-    currency: String,
-    categories: List<com.aditya.moneyish.core.database.CategoryEntity>,
-    onCreate: (Long, String, Long) -> Unit,
-) {
-    val colors = MoneyishTheme.colors
-    var selectedCategory by remember { mutableStateOf(categories.firstOrNull()) }
-    var limitStr by remember { mutableStateOf("") }
-
-    val limitMinor = (limitStr.toLongOrNull() ?: 0L) * 100L
-    val isValid = selectedCategory != null && limitMinor > 0L
-
-    val today = LocalDate.now()
-    val daysInMonth = today.lengthOfMonth()
-    val dayOfMonth = today.dayOfMonth
-    val daysLeft = (daysInMonth - dayOfMonth + 1).coerceAtLeast(1)
-    val dailyAllowanceMinor = if (limitMinor > 0) (limitMinor / daysLeft) else 0L
-
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // LIVE PREVIEW CARD (directly from Image 2!)
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = colors.surfaceHigh,
-            border = BorderStroke(1.dp, colors.tabCaps.copy(alpha = 0.35f)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = "NEW CAP",
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textTertiary,
-                )
-
-                Text(
-                    text = if (limitMinor > 0 && selectedCategory != null) {
-                        "No more than ${Money.formatMinorCompact(limitMinor, currency)} a month on ${selectedCategory?.name}"
-                    } else {
-                        "No more than ₹... a month on ${selectedCategory?.name ?: "category"}"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
-                )
-
-                Text(
-                    text = "THIS MONTH SO FAR",
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textTertiary,
-                )
-
-                // Horizontal limit bar preview
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(30.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(Color.White.copy(alpha = 0.08f)),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(
-                        text = "₹0 of ${if (limitMinor > 0) Money.formatMinorWhole(limitMinor, currency) else "₹0"} this month",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textSecondary,
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                    )
-                }
-
-                Text(
-                    text = if (limitMinor > 0) {
-                        "${Money.formatMinorWhole(limitMinor, currency)} left · about ${Money.formatMinorWhole(dailyAllowanceMinor, currency)} a day until the month ends"
-                    } else {
-                        "Enter cap limit to calculate daily budget"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                )
-            }
-        }
-
-        // WHICH CATEGORY (Image 2 style category selection chips)
-        if (categories.isNotEmpty()) {
-            Text(
-                text = "WHICH CATEGORY",
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                fontWeight = FontWeight.Bold,
-                color = colors.textTertiary,
-            )
-
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    .height(17.dp)
+                    .defaultMinSize(minWidth = 17.dp)
+                    .clip(CircleShape)
+                    .background(badgeBackground)
+                    .padding(horizontal = 5.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                categories.forEach { cat ->
-                    val isSelected = selectedCategory?.id == cat.id
-                    val catColor = when (cat.name.lowercase()) {
-                        "housing", "rent" -> Color(0xFF90CDF4)
-                        "food", "dining" -> Color(0xFFFEB2B2)
-                        "transport", "travel" -> Color(0xFF9AE6B4)
-                        "lifestyle", "shopping" -> Color(0xFFD6BCFA)
-                        "health", "medical" -> Color(0xFFFBD38D)
-                        else -> colors.tabCaps
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .width(68.dp)
-                            .clickable { selectedCategory = cat },
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(catColor.copy(alpha = if (isSelected) 0.35f else 0.15f))
-                                .then(
-                                    if (isSelected) Modifier.border(2.dp, catColor, RoundedCornerShape(16.dp))
-                                    else Modifier,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CategoryIcon(
-                                categoryId = cat.id,
-                                tint = if (isSelected) catColor else colors.textSecondary,
-                                iconKey = cat.icon,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-
-                        Text(
-                            text = cat.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected) colors.textPrimary else colors.textTertiary,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                Text(
+                    text = "$count",
+                    style = TextStyle(
+                        fontFamily = InterFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = FEATURE_TABULAR_FIGURES,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    color = accentColor,
+                )
             }
         }
 
-        // Amount input field
-        OutlinedTextField(
-            value = limitStr,
-            onValueChange = { limitStr = it.filter { ch -> ch.isDigit() } },
-            label = { Text("Monthly Cap Limit (₹)") },
-            placeholder = { Text("e.g. 5000") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colors.tabCaps,
-                focusedLabelColor = colors.tabCaps,
-            ),
-        )
-
-        // Add cap button (Image 2 style)
-        Button(
-            onClick = {
-                val cat = selectedCategory ?: return@Button
-                onCreate(cat.id, cat.name, limitMinor)
-            },
-            enabled = isValid,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.tabCaps),
-            shape = RoundedCornerShape(16.dp),
+        Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
+                .heightIn(min = 40.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onSeeAll)
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = "Add cap",
-                color = InkPrimary,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                text = "See all",
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
+                color = accentColor,
+            )
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = "See all $title",
+                tint = accentColor,
+                modifier = Modifier.size(16.dp),
             )
         }
     }
 }
 
-@Composable
-private fun QuitTabContent(
-    currency: String,
-    onCreate: (String, Long) -> Unit,
-) {
-    val colors = MoneyishTheme.colors
-    var title by remember { mutableStateOf("") }
-    var costStr by remember { mutableStateOf("") }
-
-    val costMinor = (costStr.toLongOrNull() ?: 0L) * 100L
-    val isValid = title.isNotBlank() && costMinor > 0L
-
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // LIVE PREVIEW CARD (Image 3 style)
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = colors.surfaceHigh,
-            border = BorderStroke(1.dp, colors.tabQuit.copy(alpha = 0.35f)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "NEW QUIT TRACKER",
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = colors.tabQuit,
-                )
-
-                Text(
-                    text = if (title.isNotBlank()) title else "Habit to quit",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
-                )
-
-                Text(
-                    text = if (costMinor > 0L) {
-                        "You'll save ${Money.formatMinorCompact(costMinor * 30L, currency)} each month by quitting this"
-                    } else {
-                        "Enter habit name & avoided daily cost"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
-            }
-        }
-
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it },
-            label = { Text("Habit to Quit (e.g., Cigarettes, Food Delivery)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colors.tabQuit,
-                focusedLabelColor = colors.tabQuit,
-            ),
-        )
-
-        OutlinedTextField(
-            value = costStr,
-            onValueChange = { costStr = it.filter { ch -> ch.isDigit() } },
-            label = { Text("Estimated Daily Cost Avoided (₹)") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colors.tabQuit,
-                focusedLabelColor = colors.tabQuit,
-            ),
-        )
-
-        Button(
-            onClick = {
-                onCreate(title.trim(), costMinor)
-            },
-            enabled = isValid,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.tabQuit),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-        ) {
-            Text(
-                text = "Create Quit Tracker",
-                color = InkPrimary,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
-/**
- * Calm, reassuring empty state for the Focus pinboard.
- * Follows the spec:
- * - If a type has no saved items: a single quiet row, "No caps yet · Add cap", opening the existing add flow.
- * - If items exist but none are pinned: "Nothing pinned yet · Open All caps to pin one."
- * - Styled like the cards, with no alarming colors, touch targets >= 44dp, contrast >= 4.5:1.
- */
 @Composable
 private fun FocusEmptyState(
-    hasAnyCreatedItems: Boolean,
-    goals: List<SavingsGoal>,
-    caps: List<CategoryCap>,
-    quitTrackers: List<QuitTracker>,
     onOpenGoal: () -> Unit,
     onOpenCap: () -> Unit,
     onOpenQuit: () -> Unit,
-    onPinGoal: (String) -> Unit,
-    onPinCap: (String) -> Unit,
-    onPinQuit: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyishTheme.colors
@@ -1854,105 +926,283 @@ private fun FocusEmptyState(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 52.dp, top = 16.dp, bottom = 96.dp),
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        contentAlignment = Alignment.TopCenter,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Calm Hero Banner
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = colors.surface.copy(alpha = 0.85f),
-                border = BorderStroke(1.dp, Color(0xFF262531)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = "Nothing pinned yet",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary,
-                    )
-                    Text(
-                        text = if (!hasAnyCreatedItems) {
-                            "Small daily disciplines compound into freedom. Add your first item below or tap the tabs on the right."
-                        } else {
-                            "Nothing pinned yet · Open side tabs to pin one."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                        lineHeight = 18.sp,
-                    )
-                }
-            }
+            Spacer(Modifier.height(16.dp))
 
-            // A. Savings Goals
-            if (goals.isEmpty()) {
-                QuietEmptyTypeRow(
-                    label = "No goals yet · Add goal",
-                    accentColor = colors.tabGoals,
+            // 1. Center Graphic: 48 radial bars in violet/amber/mint + muted pushpin
+            FocusDialGraphic()
+
+            Spacer(Modifier.height(28.dp))
+
+            // 2. Headline
+            Text(
+                text = "Nothing pinned yet",
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 22.sp,
+                ),
+                color = FocusColors.Text,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            // 3. Two-line body copy
+            Text(
+                text = "Small daily disciplines compound into freedom.\nAdd your first item below to start your board.",
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                ),
+                color = FocusColors.Muted,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(32.dp))
+
+            // 4. Three Action Cards (84dp tall, 20dp margin flush with header)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                FocusActionCard(
+                    title = "Savings goal",
+                    subtitle = "Save toward a target",
+                    iconRes = R.drawable.ic_focus_target,
+                    accentColor = FocusColors.Violet,
                     onClick = onOpenGoal,
                 )
-            } else {
-                val unpinnedGoals = goals.filter { !it.isPinned }
-                if (unpinnedGoals.isNotEmpty()) {
-                    unpinnedGoals.forEach { goal ->
-                        QuickPinRow(
-                            icon = "🎯",
-                            title = goal.name,
-                            subtitle = "Target ₹${goal.targetAmountMinor / 100}",
-                            accentColor = colors.tabGoals,
-                            onPin = { onPinGoal(goal.id) },
-                        )
-                    }
-                }
-            }
 
-            // B. Category Caps
-            if (caps.isEmpty()) {
-                QuietEmptyTypeRow(
-                    label = "No caps yet · Add cap",
-                    accentColor = colors.tabCaps,
+                FocusActionCard(
+                    title = "Spending cap",
+                    subtitle = "Set a limit and watch it fill up",
+                    iconRes = R.drawable.ic_widget_shield,
+                    accentColor = FocusColors.Amber,
                     onClick = onOpenCap,
                 )
-            } else {
-                val unpinnedCaps = caps.filter { !it.isPinned }
-                if (unpinnedCaps.isNotEmpty()) {
-                    unpinnedCaps.forEach { cap ->
-                        QuickPinRow(
-                            icon = "🛡️",
-                            title = "${cap.categoryName} Cap",
-                            subtitle = "Limit ₹${cap.limitMinor / 100}",
-                            accentColor = colors.tabCaps,
-                            onPin = { onPinCap(cap.id) },
-                        )
-                    }
+
+                FocusActionCard(
+                    title = "Quit streak",
+                    subtitle = "Count clean days and money saved",
+                    iconVector = Icons.Rounded.CheckCircle,
+                    accentColor = FocusColors.Mint,
+                    onClick = onOpenQuit,
+                )
+            }
+
+            Spacer(Modifier.height(28.dp))
+
+            // 5. Footer Text
+            Text(
+                text = "Your board holds up to three.",
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontSize = 12.sp,
+                ),
+                color = FocusColors.Tertiary,
+                textAlign = TextAlign.Center,
+            )
+
+            // Clearance for floating navigation dock
+            Spacer(Modifier.height(110.dp))
+        }
+    }
+}
+
+/**
+ * Multi-color radial dial ring: 48 radial bars in three colored groups (violet, amber, mint)
+ * with a muted upright pushpin in the center.
+ */
+@Composable
+private fun FocusDialGraphic(
+    modifier: Modifier = Modifier,
+) {
+    val isDark = FocusColors.IsDark
+    val violet = FocusColors.Violet
+    val amber = FocusColors.Amber
+    val mint = FocusColors.Mint
+    val trackColor = if (isDark) Color(0xFF272731) else Color(0xFFDDDDE6)
+    val hubGradTop = if (isDark) Color(0xFF1D1D28) else Color(0xFFFFFFFF)
+    val hubGradBottom = if (isDark) Color(0xFF14141D) else Color(0xFFF0F0F6)
+    val hubBorder = if (isDark) Color(0xFF262633) else Color(0xFFDDDDE6)
+    val pinTint = if (isDark) Color(0xFF9696A8) else Color(0xFF6E6E78)
+
+    Box(
+        modifier = modifier
+            .size(124.dp)
+            .semantics { contentDescription = "Focus pinboard ring" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val outerRadius = size.width / 2f - 4.dp.toPx()
+            val innerRadius = outerRadius - 17.dp.toPx()
+            val tickCount = 48
+            val strokeWidth = 2.8.dp.toPx()
+
+            fun cwDistance(a: Float, b: Float): Float {
+                val diff = ((a - b) % 360f + 360f) % 360f
+                return minOf(diff, 360f - diff)
+            }
+
+            fun clusterColor(cwDeg: Float, centerDeg: Float, accent: Color): Color? {
+                val d = cwDistance(cwDeg, centerDeg)
+                return when {
+                    d <= 16f -> accent
+                    d <= 24f -> lerp(accent, trackColor, 0.45f)
+                    else -> null
                 }
             }
 
-            // C. Quit Streaks
-            if (quitTrackers.isEmpty()) {
-                QuietEmptyTypeRow(
-                    label = "No quit streaks yet · Add quit streak",
-                    accentColor = colors.tabQuit,
-                    onClick = onOpenQuit,
+            for (i in 0 until tickCount) {
+                val cwDeg = i * (360f / tickCount.toFloat())
+                val angleDeg = -90f + cwDeg
+                val angleRad = Math.toRadians(angleDeg.toDouble())
+                val tickColor = clusterColor(cwDeg, 0f, violet)
+                    ?: clusterColor(cwDeg, 120f, amber)
+                    ?: clusterColor(cwDeg, 240f, mint)
+                    ?: trackColor
+
+                val startX = center.x + innerRadius * Math.cos(angleRad).toFloat()
+                val startY = center.y + innerRadius * Math.sin(angleRad).toFloat()
+                val endX = center.x + outerRadius * Math.cos(angleRad).toFloat()
+                val endY = center.y + outerRadius * Math.sin(angleRad).toFloat()
+
+                drawLine(
+                    color = tickColor,
+                    start = Offset(startX, startY),
+                    end = Offset(endX, endY),
+                    strokeWidth = strokeWidth,
+                    cap = StrokeCap.Round,
                 )
-            } else {
-                val unpinnedQuit = quitTrackers.filter { !it.isPinned }
-                if (unpinnedQuit.isNotEmpty()) {
-                    unpinnedQuit.forEach { quit ->
-                        QuickPinRow(
-                            icon = "🔥",
-                            title = quit.title,
-                            subtitle = "${quit.daysClean}d clean streak",
-                            accentColor = colors.tabQuit,
-                            onPin = { onPinQuit(quit.id) },
+            }
+        }
+
+        // Inner circular hub behind the pushpin
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(hubGradTop, hubGradBottom),
+                    ),
+                )
+                .border(0.75.dp, hubBorder, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.ic_pin_filled),
+                contentDescription = null,
+                tint = pinTint,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FocusActionCard(
+    title: String,
+    subtitle: String,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconRes: Int? = null,
+    iconVector: ImageVector? = null,
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = FocusColors.Card,
+        border = BorderStroke(0.75.dp, FocusColors.Border),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(84.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(focusCardGradient(accentColor)),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(accentColor.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (iconRes != null) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(iconRes),
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    } else if (iconVector != null) {
+                        Icon(
+                            imageVector = iconVector,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = TextStyle(
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 16.sp,
+                        ),
+                        color = FocusColors.Text,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = TextStyle(
+                            fontFamily = InterFontFamily,
+                            fontSize = 12.5.sp,
+                        ),
+                        color = FocusColors.Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(accentColor),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Add $title",
+                        tint = FocusColors.OnAccent,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }
@@ -1965,14 +1215,15 @@ private fun QuietEmptyTypeRow(
     accentColor: Color,
     onClick: () -> Unit,
 ) {
-    val colors = MoneyishTheme.colors
     val isAdd = label.contains("Add")
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, Color(0xFF262531)),
+        shape = RoundedCornerShape(16.dp),
+        color = FocusColors.Card,
+        border = BorderStroke(0.75.dp, FocusColors.Border),
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -1982,89 +1233,20 @@ private fun QuietEmptyTypeRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = if (isAdd) Icons.Rounded.Add else Icons.Rounded.PushPin,
+                imageVector = if (isAdd) Icons.Rounded.Add else ImageVector.vectorResource(R.drawable.ic_pin_outline),
                 contentDescription = null,
                 tint = accentColor,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(18.dp),
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = colors.textPrimary,
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = FocusColors.Text,
             )
-        }
-    }
-}
-
-@Composable
-private fun QuickPinRow(
-    icon: String,
-    title: String,
-    subtitle: String,
-    accentColor: Color,
-    onPin: () -> Unit,
-) {
-    val colors = MoneyishTheme.colors
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, Color(0xFF262531)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(icon, fontSize = 16.sp)
-                Column {
-                    Text(
-                        text = title,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary,
-                        fontSize = 13.5.sp,
-                    )
-                    Text(
-                        text = subtitle,
-                        color = colors.textTertiary,
-                        fontSize = 11.5.sp,
-                    )
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = accentColor.copy(alpha = 0.18f),
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
-                modifier = Modifier
-                    .semantics { contentDescription = "Pin $title to board" }
-                    .clickable { onPin() },
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PushPin,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = "Pin to board",
-                        color = accentColor,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                    )
-                }
-            }
         }
     }
 }

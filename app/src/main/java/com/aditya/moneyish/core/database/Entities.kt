@@ -121,4 +121,5 @@ object SettingKeys {
     const val KEY_HABITS = "insights_financial_habits_json"
     const val KEY_PINNED_TAB = "insights_active_pinned_tab"
     const val KEY_NOTE_PINNED = "insights_note_pinned_state"
+    const val KEY_BOARD_ORDER = "focus_pinned_board_order"
 }
