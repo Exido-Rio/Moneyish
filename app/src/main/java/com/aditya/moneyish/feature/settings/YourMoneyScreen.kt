@@ -62,6 +62,8 @@ import com.aditya.moneyish.core.design.MoneyType
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.design.components.CategoryColors
 import com.aditya.moneyish.core.design.components.CategoryIcon
+import com.aditya.moneyish.core.design.components.glassScreenBackground
+import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
 import com.aditya.moneyish.core.money.Money
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,7 +102,7 @@ fun YourMoneyScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(glassScreenBackground(colors.background)),
     ) {
         SettingTopBar(title = "Your money", onBack = onBack)
 
@@ -245,7 +247,7 @@ fun YourMoneyScreen(
     if (showSpacesSheet) {
         ModalBottomSheet(
             onDismissRequest = { showSpacesSheet = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -314,7 +316,7 @@ fun YourMoneyScreen(
     if (showAccountsSheet) {
         ModalBottomSheet(
             onDismissRequest = { showAccountsSheet = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -440,7 +442,7 @@ fun YourMoneyScreen(
     if (showGoalsSheet) {
         ModalBottomSheet(
             onDismissRequest = { showGoalsSheet = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -522,7 +524,7 @@ fun YourMoneyScreen(
     if (showRecurringSheet) {
         ModalBottomSheet(
             onDismissRequest = { showRecurringSheet = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -606,7 +608,7 @@ fun YourMoneyScreen(
     if (showSavingPotsSheet) {
         ModalBottomSheet(
             onDismissRequest = { showSavingPotsSheet = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -675,7 +677,7 @@ fun YourMoneyScreen(
     if (showNetWorthSheet) {
         ModalBottomSheet(
             onDismissRequest = { showNetWorthSheet = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -753,7 +755,7 @@ fun YourMoneyScreen(
     if (showCategorySheet) {
         ModalBottomSheet(
             onDismissRequest = { showCategorySheet = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -834,7 +836,7 @@ private fun AmountInputBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = colors.surface,
+        containerColor = liquidGlassSheetContainerColor(colors.surface),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(

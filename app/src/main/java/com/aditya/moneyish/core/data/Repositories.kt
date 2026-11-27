@@ -17,6 +17,8 @@ import com.aditya.moneyish.core.money.TransactionType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 class TransactionRepository(private val dao: TransactionDao) {
     fun observeRecent(limit: Int = 50): Flow<List<TransactionWithCategory>> =
@@ -154,6 +156,31 @@ class SettingsRepository(private val dao: SettingsDao) {
 
     suspend fun setLiquidGlassEnabled(enabled: Boolean) =
         put(SettingKeys.LIQUID_GLASS_ENABLED, enabled.toString())
+
+    fun observeLiquidGlassConfig(): Flow<com.aditya.moneyish.core.design.LiquidGlassConfig> =
+        kotlinx.coroutines.flow.combine(
+            observeLiquidGlassEnabled(),
+            dao.observeValue(SettingKeys.LIQUID_GLASS_CONFIG),
+        ) { enabled, raw ->
+            val base = if (raw.isNullOrBlank()) {
+                com.aditya.moneyish.core.design.LiquidGlassConfig()
+            } else {
+                runCatching {
+                    glassJson.decodeFromString<com.aditya.moneyish.core.design.LiquidGlassConfig>(raw).clamped()
+                }.getOrDefault(com.aditya.moneyish.core.design.LiquidGlassConfig())
+            }
+            base.copy(enabled = enabled).clamped()
+        }
+
+    suspend fun setLiquidGlassConfig(config: com.aditya.moneyish.core.design.LiquidGlassConfig) {
+        val clamped = config.clamped()
+        put(SettingKeys.LIQUID_GLASS_CONFIG, glassJson.encodeToString(clamped))
+        put(SettingKeys.LIQUID_GLASS_ENABLED, clamped.enabled.toString())
+    }
+
+    private companion object {
+        val glassJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    }
 
     fun observeStickyNotesRail(): Flow<String> =
         dao.observeValue(SettingKeys.STICKY_NOTES_RAIL).map { it ?: "RIGHT" }

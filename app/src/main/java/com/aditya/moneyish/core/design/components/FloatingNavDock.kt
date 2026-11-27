@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import com.aditya.moneyish.R
@@ -79,13 +80,26 @@ fun FloatingNavDock(
         contentAlignment = Alignment.Center,
     ) {
         val isGlass = com.aditya.moneyish.core.design.LocalLiquidGlassEnabled.current
+        val isDark = colors.background.luminance() < 0.5f
         Surface(
             shape = RoundedCornerShape(34.dp),
             color = if (isGlass) Color.Transparent else colors.surface.copy(alpha = 0.94f),
             border = if (isGlass) null else BorderStroke(1.dp, colors.surfaceHigh),
             modifier = Modifier
-                .shadow(16.dp, RoundedCornerShape(34.dp), spotColor = Color.Black.copy(alpha = 0.3f))
-                .liquidGlass(RoundedCornerShape(34.dp)),
+                .then(
+                    if (isGlass) Modifier
+                    else Modifier.shadow(
+                        elevation = if (isDark) 16.dp else 10.dp,
+                        shape = RoundedCornerShape(34.dp),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.12f),
+                    ),
+                )
+                .liquidGlass(
+                    shape = RoundedCornerShape(34.dp),
+                    sampleOverlayContent = true,
+                    tintOverride = if (!isDark) Color(0xFFFDFDFF) else null,
+                )
+                .consumePointerPasses(),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -186,13 +200,15 @@ private fun DockItem(
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+    val unselectedTint = if (isDark) colors.textTertiary else colors.textSecondary
     val scale by animateFloatAsState(
         targetValue = if (isSelected) 1.10f else 1.0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "dockScale",
     )
     val tint by animateColorAsState(
-        targetValue = if (isSelected) colors.income else colors.textTertiary,
+        targetValue = if (isSelected) colors.income else unselectedTint,
         label = "dockTint",
     )
 

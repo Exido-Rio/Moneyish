@@ -80,7 +80,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.glassScreenBackground
+import com.aditya.moneyish.core.design.components.glassSurfaceColor
+import com.aditya.moneyish.core.design.components.liquidGlass
+import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.core.navigation.Routes
 import kotlinx.coroutines.delay
@@ -225,7 +230,7 @@ fun SettingsHubScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(glassScreenBackground(colors.background)),
     ) {
         SettingTopBar(title = "Settings", onBack = onBack)
 
@@ -249,13 +254,15 @@ fun SettingsHubScreen(
                 else -> "$attentionCount things need attention"
             }
             val statusColor = if (attentionCount == 0) Color(0xFF10B981) else Color(0xFFF59E0B)
+            val isGlass = LocalLiquidGlassEnabled.current
 
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.surfaceHigh),
+                color = glassSurfaceColor(colors.surface),
+                border = if (isGlass) null else BorderStroke(1.dp, colors.surfaceHigh),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .liquidGlass(RoundedCornerShape(24.dp))
                     .semantics {
                         contentDescription = "Vault status: $statusTitle. Encrypted on this phone, no trackers, no internet."
                     },
@@ -663,7 +670,7 @@ fun SettingsHubScreen(
     if (showBackupSheet) {
         ModalBottomSheet(
             onDismissRequest = { showBackupSheet = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -850,7 +857,7 @@ fun SettingsHubScreen(
                     Text("Cancel", color = colors.textTertiary)
                 }
             },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
         )
     }
 
@@ -858,7 +865,7 @@ fun SettingsHubScreen(
     if (showDeleteActionSheet) {
         ModalBottomSheet(
             onDismissRequest = { showDeleteActionSheet = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -950,7 +957,7 @@ fun SettingsHubScreen(
     if (showCsvUpcomingDialog) {
         AlertDialog(
             onDismissRequest = { showCsvUpcomingDialog = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             icon = {
                 Box(
                     modifier = Modifier
@@ -996,7 +1003,7 @@ fun SettingsHubScreen(
     if (showTimeoutSheet) {
         ModalBottomSheet(
             onDismissRequest = { showTimeoutSheet = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(

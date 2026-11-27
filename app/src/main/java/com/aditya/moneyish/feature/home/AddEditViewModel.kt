@@ -60,6 +60,7 @@ class AddEditViewModel(
     private val _uiState = MutableStateFlow(AddEditUiState())
     val uiState: StateFlow<AddEditUiState> = _uiState
 
+    private val savedCategoryByType = mutableMapOf<TransactionType, Long?>()
     private val customMessages = MutableStateFlow<List<MessageItem>>(emptyList())
 
     private val defaultMessages = listOf(
@@ -116,9 +117,11 @@ class AddEditViewModel(
         if (_uiState.value.note == item.message) {
             _uiState.value = _uiState.value.copy(note = "")
         } else {
+            val nextCategory = item.categoryId ?: _uiState.value.categoryId
+            savedCategoryByType[_uiState.value.type] = nextCategory
             _uiState.value = _uiState.value.copy(
                 note = item.message,
-                categoryId = item.categoryId ?: _uiState.value.categoryId,
+                categoryId = nextCategory,
             )
         }
     }
@@ -159,6 +162,7 @@ class AddEditViewModel(
 
     /** Load home currency once; prefill for a new transaction. */
     fun startNew(defaultType: TransactionType) {
+        savedCategoryByType.clear()
         viewModelScope.launch {
             val currency = settingsRepository.observeHomeCurrency().first()
             val now = java.time.LocalDateTime.now()
@@ -175,12 +179,15 @@ class AddEditViewModel(
 
     /** Load an existing transaction for editing. Defaults to updating current date and time! */
     fun startEdit(id: Long) {
+        savedCategoryByType.clear()
         viewModelScope.launch {
             val entity = transactionRepository.byId(id) ?: return@launch
+            val txType = TransactionType.valueOf(entity.type)
+            savedCategoryByType[txType] = entity.categoryId
             val now = java.time.LocalDateTime.now()
             _uiState.value = AddEditUiState(
                 editingId = id,
-                type = TransactionType.valueOf(entity.type),
+                type = txType,
                 amountText = formatForEdit(entity.amountMinor, entity.currencyCode),
                 categoryId = entity.categoryId,
                 note = entity.note.orEmpty(),
@@ -194,8 +201,14 @@ class AddEditViewModel(
     }
 
     fun onTypeChange(type: TransactionType) {
-        if (_uiState.value.type != type) {
-            _uiState.value = _uiState.value.copy(type = type)
+        val current = _uiState.value
+        if (current.type != type) {
+            savedCategoryByType[current.type] = current.categoryId
+            val restoredCategoryId = savedCategoryByType[type]
+            _uiState.value = current.copy(
+                type = type,
+                categoryId = restoredCategoryId,
+            )
         }
     }
 
@@ -210,6 +223,7 @@ class AddEditViewModel(
     }
 
     fun onCategoryChange(categoryId: Long) {
+        savedCategoryByType[_uiState.value.type] = categoryId
         _uiState.value = _uiState.value.copy(categoryId = categoryId)
     }
 

@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
 import com.aditya.moneyish.core.money.Money
 
 private val SheetBackground: Color @Composable get() = MoneyishTheme.colors.surface
@@ -87,7 +88,7 @@ fun GoalProgressSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = SheetBackground,
+        containerColor = liquidGlassSheetContainerColor(SheetBackground),
         dragHandle = {
             val colors = MoneyishTheme.colors
             Box(

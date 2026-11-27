@@ -108,7 +108,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aditya.moneyish.core.design.FEATURE_TABULAR_FIGURES
 import com.aditya.moneyish.core.design.InterFontFamily
+import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.glassScreenBackground
+import com.aditya.moneyish.core.design.components.glassSurfaceColor
+import com.aditya.moneyish.core.design.components.liquidGlass
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.feature.insights.CategoryCap
 import com.aditya.moneyish.feature.insights.FinancialHabit
@@ -302,7 +306,7 @@ fun ControlScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(FocusColors.Bg),
+            .background(glassScreenBackground(FocusColors.Bg)),
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -1119,13 +1123,15 @@ private fun FocusActionCard(
     iconRes: Int? = null,
     iconVector: ImageVector? = null,
 ) {
+    val isGlass = LocalLiquidGlassEnabled.current
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = FocusColors.Card,
-        border = BorderStroke(0.75.dp, FocusColors.Border),
+        color = glassSurfaceColor(FocusColors.Card),
+        border = if (isGlass) null else BorderStroke(0.75.dp, FocusColors.Border),
         modifier = modifier
             .fillMaxWidth()
             .height(84.dp)
+            .liquidGlass(RoundedCornerShape(24.dp), borderWidth = 0.75.dp)
             .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = onClick),
     ) {
@@ -1216,13 +1222,15 @@ private fun QuietEmptyTypeRow(
     onClick: () -> Unit,
 ) {
     val isAdd = label.contains("Add")
+    val isGlass = LocalLiquidGlassEnabled.current
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = FocusColors.Card,
-        border = BorderStroke(0.75.dp, FocusColors.Border),
+        color = glassSurfaceColor(FocusColors.Card),
+        border = if (isGlass) null else BorderStroke(0.75.dp, FocusColors.Border),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .liquidGlass(RoundedCornerShape(16.dp), borderWidth = 0.75.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
     ) {

@@ -68,6 +68,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import com.aditya.moneyish.core.design.components.glassScreenBackground
+import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
@@ -207,7 +209,7 @@ fun BankAppsCaptureScreen(
 
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = colors.background,
+        color = glassScreenBackground(colors.background),
     ) {
         Column(
             modifier = Modifier
@@ -559,7 +561,7 @@ fun BankAppsCaptureScreen(
         val accounts = listOf("Bank", "Cash", "Credit Card", "Savings")
         ModalBottomSheet(
             onDismissRequest = { showAccountDialog = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -886,7 +888,7 @@ private fun AddAppBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surface,
+        containerColor = liquidGlassSheetContainerColor(colors.surface),
     ) {
         Column(
             modifier = Modifier

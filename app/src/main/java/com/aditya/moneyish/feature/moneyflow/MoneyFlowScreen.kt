@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -58,15 +59,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.glassScreenBackground
+import com.aditya.moneyish.core.design.components.glassSurfaceColor
+import com.aditya.moneyish.core.design.components.liquidGlass
+import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import java.util.Locale
 
-private val ScreenBackground: Color @Composable get() = MoneyishTheme.colors.background
-private val CardBackground: Color @Composable get() = MoneyishTheme.colors.surface
+private val ScreenBackground: Color @Composable get() = glassScreenBackground(MoneyishTheme.colors.background)
+private val CardBackground: Color @Composable get() = glassSurfaceColor(MoneyishTheme.colors.surface)
 private val CardBorderColor: Color @Composable get() = MoneyishTheme.colors.surfaceHigh
-private val ControlPillBg: Color @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val ControlPillBg: Color @Composable get() = glassSurfaceColor(MoneyishTheme.colors.surfaceHigh)
 private val ControlPillBorder: Color @Composable get() = MoneyishTheme.colors.surfaceHigh
 private val TextMuted: Color @Composable get() = MoneyishTheme.colors.textSecondary
 private val TextTertiary: Color @Composable get() = MoneyishTheme.colors.textTertiary
@@ -126,14 +132,15 @@ fun MoneyFlowScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val isGlass = LocalLiquidGlassEnabled.current
             // 1. Top App Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -142,8 +149,15 @@ fun MoneyFlowScreen(
                     onClick = onClose,
                     modifier = Modifier
                         .size(40.dp)
-                        .background(ControlPillBg, CircleShape)
-                        .border(BorderStroke(1.dp, ControlPillBorder), CircleShape),
+                        .then(
+                            if (isGlass) {
+                                Modifier.liquidGlass(CircleShape, borderWidth = 0.75.dp)
+                            } else {
+                                Modifier
+                                    .background(CardBackground, CircleShape)
+                                    .border(BorderStroke(0.75.dp, CardBorderColor), CircleShape)
+                            },
+                        ),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
@@ -170,16 +184,23 @@ fun MoneyFlowScreen(
                     )
                 }
 
-                // Circular 40dp Share Button
+                // Circular 40dp Share Button (iOS-style share box arrow)
                 IconButton(
                     onClick = { showShareSheet = true },
                     modifier = Modifier
                         .size(40.dp)
-                        .background(ControlPillBg, CircleShape)
-                        .border(BorderStroke(1.dp, ControlPillBorder), CircleShape),
+                        .then(
+                            if (isGlass) {
+                                Modifier.liquidGlass(CircleShape, borderWidth = 0.75.dp)
+                            } else {
+                                Modifier
+                                    .background(CardBackground, CircleShape)
+                                    .border(BorderStroke(0.75.dp, CardBorderColor), CircleShape)
+                            },
+                        ),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Share,
+                        imageVector = Icons.Rounded.IosShare,
                         contentDescription = "Share Money Flow",
                         tint = colors.textPrimary,
                         modifier = Modifier.size(18.dp),
@@ -187,13 +208,13 @@ fun MoneyFlowScreen(
                 }
             }
 
-            // 2. Metrics Header: Total spent, big amount, categories count
+            // 2. Left-aligned Metrics Header: Total spent, big amount, categories count
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                    .padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = "Total spent",
@@ -202,12 +223,15 @@ fun MoneyFlowScreen(
                 )
                 Text(
                     text = "${state.currencySymbol}${formatNumber(totalSpent)}",
-                    fontSize = 36.sp,
+                    fontSize = 38.sp,
                     fontWeight = FontWeight.Bold,
                     color = colors.textPrimary,
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontFeatureSettings = "tnum",
+                    ),
                 )
                 Text(
-                    text = "Across ${categoryNodes.size} categories",
+                    text = "Across ${categoryNodes.size} ${if (categoryNodes.size == 1) "category" else "categories"}",
                     fontSize = 13.sp,
                     color = TextMuted,
                 )
@@ -244,44 +268,45 @@ fun MoneyFlowScreen(
                     .graphicsLayer {
                         translationX = dragOffsetX.value
                     }
-                    .draggable(
-                        state = rememberDraggableState { delta ->
-                            accumulatedDrag += delta
-                            coroutineScope.launch {
-                                dragOffsetX.snapTo((accumulatedDrag * 0.35f).coerceIn(-120f, 120f))
-                            }
-                        },
-                        orientation = Orientation.Horizontal,
-                        onDragStarted = {
-                            accumulatedDrag = 0f
-                        },
-                        onDragStopped = { velocity ->
-                            if (accumulatedDrag > swipeThresholdPx || velocity > 350f) {
-                                viewModel.previousMonth()
-                            } else if (accumulatedDrag < -swipeThresholdPx || velocity < -350f) {
-                                viewModel.nextMonth()
-                            }
-                            coroutineScope.launch {
-                                dragOffsetX.animateTo(
-                                    0f,
-                                    spring(
-                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                        stiffness = Spring.StiffnessMediumLow,
-                                    ),
-                                )
-                            }
-                            accumulatedDrag = 0f
-                        },
-                    ),
+                        .draggable(
+                            state = rememberDraggableState { delta ->
+                                accumulatedDrag += delta
+                                coroutineScope.launch {
+                                    dragOffsetX.snapTo((accumulatedDrag * 0.35f).coerceIn(-120f, 120f))
+                                }
+                            },
+                            orientation = Orientation.Horizontal,
+                            onDragStarted = {
+                                accumulatedDrag = 0f
+                            },
+                            onDragStopped = { velocity ->
+                                if (accumulatedDrag > swipeThresholdPx || velocity > 350f) {
+                                    viewModel.previousMonth()
+                                } else if (accumulatedDrag < -swipeThresholdPx || velocity < -350f) {
+                                    viewModel.nextMonth()
+                                }
+                                coroutineScope.launch {
+                                    dragOffsetX.animateTo(
+                                        0f,
+                                        spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    )
+                                }
+                                accumulatedDrag = 0f
+                            },
+                        )
+                        .liquidGlass(RoundedCornerShape(24.dp), borderWidth = 0.75.dp),
                 shape = RoundedCornerShape(24.dp),
                 color = CardBackground,
-                border = BorderStroke(1.dp, CardBorderColor),
+                border = if (isGlass) null else BorderStroke(0.75.dp, CardBorderColor),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(460.dp)
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                        .height(410.dp)
+                        .padding(horizontal = 6.dp, vertical = 12.dp),
                 ) {
                     if (state.nodes.isEmpty()) {
                         Box(
@@ -312,7 +337,7 @@ fun MoneyFlowScreen(
                                     text = "No expenses logged in ${state.monthTitle}",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                     textAlign = TextAlign.Center,
                                 )
                                 Text(
@@ -368,8 +393,10 @@ fun MoneyFlowScreen(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = CardBackground,
-                    border = BorderStroke(1.dp, CardBorderColor),
-                    modifier = Modifier.weight(1f),
+                    border = if (isGlass) null else BorderStroke(1.dp, CardBorderColor),
+                    modifier = Modifier
+                        .weight(1f)
+                        .liquidGlass(RoundedCornerShape(20.dp)),
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -413,8 +440,10 @@ fun MoneyFlowScreen(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = CardBackground,
-                    border = BorderStroke(1.dp, CardBorderColor),
-                    modifier = Modifier.weight(1f),
+                    border = if (isGlass) null else BorderStroke(1.dp, CardBorderColor),
+                    modifier = Modifier
+                        .weight(1f)
+                        .liquidGlass(RoundedCornerShape(20.dp)),
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -472,7 +501,7 @@ fun MoneyFlowScreen(
         if (showShareSheet) {
             ModalBottomSheet(
                 onDismissRequest = { showShareSheet = false },
-                containerColor = CardBackground,
+                containerColor = liquidGlassSheetContainerColor(colors.surface),
                 dragHandle = {
                     Box(
                         modifier = Modifier
@@ -495,7 +524,7 @@ fun MoneyFlowScreen(
                             text = "Export Money Flow",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                             fontSize = 18.sp,
                         )
                         Text(
@@ -538,7 +567,7 @@ fun MoneyFlowScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Save image to device",
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 15.sp,
                                 )
@@ -558,8 +587,8 @@ fun MoneyFlowScreen(
                             MoneyFlowShareHelper.shareFlowCard(context, state)
                         },
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0x14FFFFFF),
-                        border = BorderStroke(1.dp, Color(0x22FFFFFF)),
+                        color = colors.surfaceHigh,
+                        border = BorderStroke(0.75.dp, CardBorderColor),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
@@ -570,20 +599,20 @@ fun MoneyFlowScreen(
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)
-                                    .background(Color(0x22FFFFFF), CircleShape),
+                                    .background(colors.background.copy(alpha = 0.5f), CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Share,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = colors.textPrimary,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Share to other apps",
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 15.sp,
                                 )
@@ -610,13 +639,21 @@ private fun PillToggle(
 ) {
     val colors = MoneyishTheme.colors
     val isDark = colors.background.luminance() < 0.5f
+    val isGlass = LocalLiquidGlassEnabled.current
 
     Row(
         modifier = modifier
             .height(34.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(ControlPillBg)
-            .border(BorderStroke(1.dp, ControlPillBorder), RoundedCornerShape(18.dp))
+            .then(
+                if (isGlass) {
+                    Modifier.liquidGlass(RoundedCornerShape(18.dp), borderWidth = 1.dp)
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(ControlPillBg)
+                        .border(BorderStroke(1.dp, ControlPillBorder), RoundedCornerShape(18.dp))
+                },
+            )
             .clickable { onToggle() }
             .padding(2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -664,13 +701,21 @@ private fun ModeSegmentedToggle(
 ) {
     val colors = MoneyishTheme.colors
     val isDark = colors.background.luminance() < 0.5f
+    val isGlass = LocalLiquidGlassEnabled.current
 
     Row(
         modifier = modifier
             .height(34.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(ControlPillBg)
-            .border(BorderStroke(1.dp, ControlPillBorder), RoundedCornerShape(18.dp))
+            .then(
+                if (isGlass) {
+                    Modifier.liquidGlass(RoundedCornerShape(18.dp), borderWidth = 1.dp)
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(ControlPillBg)
+                        .border(BorderStroke(1.dp, ControlPillBorder), RoundedCornerShape(18.dp))
+                },
+            )
             .padding(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

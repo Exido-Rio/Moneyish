@@ -72,6 +72,7 @@ import com.aditya.moneyish.core.database.CategoryEntity
 import com.aditya.moneyish.core.design.FEATURE_TABULAR_FIGURES
 import com.aditya.moneyish.core.design.InterFontFamily
 import com.aditya.moneyish.core.design.components.CategoryIcon
+import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
 import com.aditya.moneyish.core.money.Money
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -109,7 +110,7 @@ fun NewFocusItemSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = FocusColors.Card,
+        containerColor = liquidGlassSheetContainerColor(FocusColors.Card),
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         dragHandle = {
             BottomSheetDefaults.DragHandle(color = FocusColors.Border)

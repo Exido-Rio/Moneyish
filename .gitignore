@@ -1,6 +1,6 @@
 # Moneyish — keep another app's reference material and local files out of history
 docs/reference/
-preview*.webp
+R&D/
 debug-samples/
 
 # Build

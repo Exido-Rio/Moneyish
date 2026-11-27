@@ -638,7 +638,7 @@ fun HomeScreenV2Content(
                 // Card 1: TOP SPEND
                 val bentoModifier1 = Modifier
                     .weight(1f)
-                    .height(90.dp)
+                    .height(94.dp)
                     .then(if (isGlass) Modifier.liquidGlass(bentoShape, borderWidth = CardBorderWidth) else Modifier)
 
                 Surface(
@@ -650,8 +650,8 @@ fun HomeScreenV2Content(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -700,7 +700,7 @@ fun HomeScreenV2Content(
                 // Card 2: NEXT BILL
                 val bentoModifier2 = Modifier
                     .weight(1f)
-                    .height(90.dp)
+                    .height(94.dp)
                     .then(if (isGlass) Modifier.liquidGlass(bentoShape, borderWidth = CardBorderWidth) else Modifier)
                     .clickable(onClick = onOpenSettings)
 
@@ -713,8 +713,8 @@ fun HomeScreenV2Content(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         val bill = state.upcomingBill
                         val daysLeftBill = state.upcomingBillDaysLeft
@@ -964,25 +964,26 @@ fun HomeScreenV2Content(
             Spacer(Modifier.height(110.dp))
         }
 
-        // Soft gradient fade scrim behind floating dock
-        val scrimColor = if (isGlass) Color.Transparent else screenBg
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(150.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.Transparent,
-                            0.30f to scrimColor.copy(alpha = 0.35f),
-                            0.60f to scrimColor.copy(alpha = 0.80f),
-                            0.85f to scrimColor.copy(alpha = 0.96f),
-                            1.0f to scrimColor,
+        // Soft gradient fade scrim behind floating dock (non-glass only so glass dock refracts live scroll content)
+        if (!isGlass) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(150.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.Transparent,
+                                0.30f to screenBg.copy(alpha = 0.35f),
+                                0.60f to screenBg.copy(alpha = 0.80f),
+                                0.85f to screenBg.copy(alpha = 0.96f),
+                                1.0f to screenBg,
+                            ),
                         ),
                     ),
-                ),
-        )
+            )
+        }
 
         if (snackbarHostState != null) {
             SnackbarHost(

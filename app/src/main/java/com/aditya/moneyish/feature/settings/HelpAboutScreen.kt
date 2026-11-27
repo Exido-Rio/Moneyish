@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.glassScreenBackground
 
 @Composable
 fun HelpAboutScreen(
@@ -53,7 +54,7 @@ fun HelpAboutScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(glassScreenBackground(colors.background)),
     ) {
         SettingTopBar(title = "Help & about", onBack = onBack)
 

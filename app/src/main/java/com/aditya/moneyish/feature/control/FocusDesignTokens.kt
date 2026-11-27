@@ -46,7 +46,9 @@ import androidx.compose.ui.unit.sp
 import com.aditya.moneyish.R
 import com.aditya.moneyish.core.design.FEATURE_TABULAR_FIGURES
 import com.aditya.moneyish.core.design.InterFontFamily
+import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.liquidGlass
 
 /**
  * Shared design tokens and reusable chrome for all Focus screens & sheets,
@@ -242,6 +244,7 @@ fun FocusBoardHeader(
     onAddClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isGlass = LocalLiquidGlassEnabled.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -261,9 +264,16 @@ fun FocusBoardHeader(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(CircleShape)
-                    .background(FocusColors.Card.copy(alpha = 0.78f))
-                    .border(0.75.dp, FocusColors.Border, CircleShape),
+                    .then(
+                        if (isGlass) {
+                            Modifier.liquidGlass(CircleShape, borderWidth = 0.75.dp)
+                        } else {
+                            Modifier
+                                .clip(CircleShape)
+                                .background(FocusColors.Card.copy(alpha = 0.78f))
+                                .border(0.75.dp, FocusColors.Border, CircleShape)
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -339,9 +349,11 @@ fun FocusBoardHeader(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = FocusColors.Card.copy(alpha = 0.85f),
-                        border = BorderStroke(0.75.dp, FocusColors.Border),
-                        modifier = Modifier.height(32.dp),
+                        color = if (isGlass) Color.Transparent else FocusColors.Card.copy(alpha = 0.85f),
+                        border = if (isGlass) null else BorderStroke(0.75.dp, FocusColors.Border),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .liquidGlass(CircleShape, borderWidth = 0.75.dp),
                     ) {
                         Box(
                             modifier = Modifier.padding(horizontal = 14.dp),
@@ -365,9 +377,16 @@ fun FocusBoardHeader(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(CircleShape)
-                    .background(FocusColors.Card.copy(alpha = 0.78f))
-                    .border(0.75.dp, FocusColors.Border, CircleShape)
+                    .then(
+                        if (isGlass) {
+                            Modifier.liquidGlass(CircleShape, borderWidth = 0.75.dp)
+                        } else {
+                            Modifier
+                                .clip(CircleShape)
+                                .background(FocusColors.Card.copy(alpha = 0.78f))
+                                .border(0.75.dp, FocusColors.Border, CircleShape)
+                        },
+                    )
                     .clickable(onClick = onAddClick),
                 contentAlignment = Alignment.Center,
             ) {
@@ -394,6 +413,7 @@ fun FocusSubScreenHeader(
     subtitleTrailing: (@Composable () -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null,
 ) {
+    val isGlass = LocalLiquidGlassEnabled.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -412,9 +432,16 @@ fun FocusSubScreenHeader(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(CircleShape)
-                    .background(FocusColors.Card.copy(alpha = 0.85f))
-                    .border(0.75.dp, FocusColors.Border, CircleShape)
+                    .then(
+                        if (isGlass) {
+                            Modifier.liquidGlass(CircleShape, borderWidth = 0.75.dp)
+                        } else {
+                            Modifier
+                                .clip(CircleShape)
+                                .background(FocusColors.Card.copy(alpha = 0.85f))
+                                .border(0.75.dp, FocusColors.Border, CircleShape)
+                        },
+                    )
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {

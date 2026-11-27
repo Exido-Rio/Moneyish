@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.glassScreenBackground
+import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.core.notifications.MoneyishNotifier
 
@@ -108,7 +110,7 @@ fun RemindersScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(glassScreenBackground(colors.background)),
     ) {
         SettingTopBar(title = "Reminders & widgets", onBack = onBack)
 
@@ -413,7 +415,7 @@ fun RemindersScreen(
     if (showBillRemindersSheet) {
         ModalBottomSheet(
             onDismissRequest = { showBillRemindersSheet = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -695,7 +697,7 @@ fun RemindersScreen(
     if (showAddBillDialog) {
         ModalBottomSheet(
             onDismissRequest = { showAddBillDialog = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(

@@ -43,6 +43,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
+import com.aditya.moneyish.core.design.components.glassScreenBackground
+import com.aditya.moneyish.core.design.components.glassSurfaceColor
+import com.aditya.moneyish.core.design.components.liquidGlass
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -128,10 +132,12 @@ fun ActivityScreen(
 ) {
     val colors = MoneyishTheme.colors
     val isDark = colors.background.luminance() < 0.5f
+    val isGlass = LocalLiquidGlassEnabled.current
 
-    val screenBg = if (isDark) ScreenBgDark else colors.background
-    val cardBg = if (isDark) CardBgDark else colors.surface
+    val screenBg = glassScreenBackground(if (isDark) ScreenBgDark else colors.background)
+    val cardBg = glassSurfaceColor(if (isDark) CardBgDark else colors.surface)
     val cardBorder = if (isDark) CardBorderDark else colors.surfaceHigh
+    val surfaceBorder = if (isGlass) null else BorderStroke(CardBorderWidth, cardBorder)
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currency = state.currency
@@ -152,8 +158,10 @@ fun ActivityScreen(
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = cardBg,
-            border = BorderStroke(CardBorderWidth, cardBorder),
-            modifier = Modifier.fillMaxWidth(),
+            border = surfaceBorder,
+            modifier = Modifier
+                .fillMaxWidth()
+                .liquidGlass(RoundedCornerShape(28.dp), borderWidth = CardBorderWidth),
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
@@ -323,11 +331,16 @@ fun ActivityScreen(
         if (state.noSpendDays > 0) {
             Surface(
                 shape = CircleShape,
-                color = if (isDark) MintColor.copy(alpha = 0.09f) else MintColor.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, MintColor.copy(alpha = 0.32f)),
+                color = if (isGlass) Color.Transparent else if (isDark) MintColor.copy(alpha = 0.09f) else MintColor.copy(alpha = 0.12f),
+                border = if (isGlass) null else BorderStroke(1.dp, MintColor.copy(alpha = 0.32f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(40.dp),
+                    .height(40.dp)
+                    .liquidGlass(
+                        shape = CircleShape,
+                        borderWidth = 1.dp,
+                        tintOverride = MintColor.copy(alpha = 0.24f),
+                    ),
             ) {
                 Row(
                     modifier = Modifier
@@ -360,8 +373,10 @@ fun ActivityScreen(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = cardBg,
-                border = BorderStroke(CardBorderWidth, cardBorder),
-                modifier = Modifier.fillMaxWidth(),
+                border = surfaceBorder,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(RoundedCornerShape(24.dp), borderWidth = CardBorderWidth),
             ) {
                 Box(
                     modifier = Modifier
@@ -602,11 +617,14 @@ private fun RecentDayCard(
     onEdit: (Long) -> Unit,
     onOpenTimeline: (RecentDay) -> Unit,
 ) {
+    val isGlass = LocalLiquidGlassEnabled.current
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = cardBg,
-        border = BorderStroke(CardBorderWidth, cardBorder),
-        modifier = Modifier.fillMaxWidth(),
+        border = if (isGlass) null else BorderStroke(CardBorderWidth, cardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(RoundedCornerShape(24.dp), borderWidth = CardBorderWidth),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.aditya.moneyish.core.design.components.consumePointerPasses
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -216,7 +217,8 @@ fun BrandSplash(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SplashColors.Background),
+            .background(SplashColors.Background)
+            .consumePointerPasses(),
         contentAlignment = Alignment.Center,
     ) {
         Column(

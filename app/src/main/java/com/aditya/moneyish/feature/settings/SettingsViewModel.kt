@@ -64,6 +64,7 @@ data class SettingsUiState(
     val autoBackupEnabled: Boolean = true,
     val autoBackupSnapshots: List<AutoBackupSnapshot> = emptyList(),
     val liquidGlassEnabled: Boolean = false,
+    val liquidGlassConfig: com.aditya.moneyish.core.design.LiquidGlassConfig = com.aditya.moneyish.core.design.LiquidGlassConfig(),
 )
 
 class SettingsViewModel(
@@ -146,8 +147,13 @@ class SettingsViewModel(
         }
 
         viewModelScope.launch {
-            settingsRepository.observeLiquidGlassEnabled().collect { enabled ->
-                _uiState.update { it.copy(liquidGlassEnabled = enabled) }
+            settingsRepository.observeLiquidGlassConfig().collect { cfg ->
+                _uiState.update {
+                    it.copy(
+                        liquidGlassEnabled = cfg.enabled,
+                        liquidGlassConfig = cfg,
+                    )
+                }
             }
         }
 
@@ -293,8 +299,53 @@ class SettingsViewModel(
 
     fun setLiquidGlassEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            settingsRepository.setLiquidGlassEnabled(enabled)
-            _uiState.update { it.copy(liquidGlassEnabled = enabled) }
+            val updated = _uiState.value.liquidGlassConfig.copy(enabled = enabled).clamped()
+            settingsRepository.setLiquidGlassConfig(updated)
+            _uiState.update {
+                it.copy(
+                    liquidGlassEnabled = enabled,
+                    liquidGlassConfig = updated,
+                )
+            }
+        }
+    }
+
+    fun updateLiquidGlassConfig(
+        transform: (com.aditya.moneyish.core.design.LiquidGlassConfig) -> com.aditya.moneyish.core.design.LiquidGlassConfig,
+    ) {
+        viewModelScope.launch {
+            val updated = transform(_uiState.value.liquidGlassConfig).clamped()
+            settingsRepository.setLiquidGlassConfig(updated)
+            _uiState.update {
+                it.copy(
+                    liquidGlassEnabled = updated.enabled,
+                    liquidGlassConfig = updated,
+                )
+            }
+        }
+    }
+
+    fun applyLiquidGlassPreset(preset: com.aditya.moneyish.core.design.GlassPreset) {
+        val current = _uiState.value.liquidGlassConfig
+        val updated = com.aditya.moneyish.core.design.LiquidGlassConfig.forPreset(
+            preset = preset,
+            enabled = current.enabled,
+            ambientMode = current.ambientMode,
+            backdropStyle = current.backdropStyle,
+        )
+        viewModelScope.launch {
+            settingsRepository.setLiquidGlassConfig(updated)
+            _uiState.update { it.copy(liquidGlassConfig = updated) }
+        }
+    }
+
+    fun resetLiquidGlassDefaults() {
+        val updated = com.aditya.moneyish.core.design.LiquidGlassConfig(
+            enabled = _uiState.value.liquidGlassEnabled,
+        )
+        viewModelScope.launch {
+            settingsRepository.setLiquidGlassConfig(updated)
+            _uiState.update { it.copy(liquidGlassConfig = updated) }
         }
     }
 

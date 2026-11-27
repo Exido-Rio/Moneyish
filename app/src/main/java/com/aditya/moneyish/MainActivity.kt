@@ -54,7 +54,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.aditya.moneyish.core.data.SettingsRepository
+import com.aditya.moneyish.core.design.LiquidGlassConfig
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.LiquidAuroraBackdrop
+import com.aditya.moneyish.core.design.components.ProvideAuroraBackdrop
+import com.aditya.moneyish.core.design.components.consumePointerPasses
+import com.aditya.moneyish.core.design.components.liquidBackdropSource
+import com.aditya.moneyish.core.design.components.rememberLiquidBackdropSourceState
 import com.aditya.moneyish.core.design.splash.BrandSplash
 import com.aditya.moneyish.core.design.splash.BrandSplashState
 import com.aditya.moneyish.core.design.splash.SplashColors
@@ -81,11 +87,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeMode by settingsRepository.observeThemeMode().collectAsStateWithLifecycle(initialValue = "DARK")
-            val liquidGlassEnabled by settingsRepository.observeLiquidGlassEnabled().collectAsStateWithLifecycle(initialValue = false)
+            val liquidGlassConfig by settingsRepository.observeLiquidGlassConfig()
+                .collectAsStateWithLifecycle(initialValue = com.aditya.moneyish.core.design.LiquidGlassConfig())
 
             MoneyishTheme(
                 themeMode = themeMode,
-                isLiquidGlassEnabled = liquidGlassEnabled,
+                isLiquidGlassEnabled = liquidGlassConfig.enabled,
+                liquidGlassConfig = liquidGlassConfig,
             ) {
                 val systemInDark = androidx.compose.foundation.isSystemInDarkTheme()
                 val isDark = when (themeMode.uppercase()) {
@@ -218,41 +226,51 @@ class MainActivity : ComponentActivity() {
                 val homeViewModel: HomeViewModel = koinViewModel()
                 val isDataReady by homeViewModel.isDataReady.collectAsStateWithLifecycle()
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MoneyishTheme.colors.background),
-                ) {
-                    // Ambient fluid aurora lighting when liquid glass is active
-                    com.aditya.moneyish.core.design.components.LiquidAuroraBackdrop()
-
-                    // Main navigation host initializes underneath so Home data and UI are warm
-                    val initialPage = intent?.getIntExtra("target_page", 2) ?: 2
-                    MoneyishNavHost(
-                        navController = rememberNavController(),
-                        initialPage = if (initialPage in 0..4) initialPage else 2,
-                    )
-
-                    // In-app animated logo splash overlay (cold start only, when app lock is off)
-                    AnimatedVisibility(
-                        visible = showSplash && !appLockEnabled,
-                        enter = EnterTransition.None,
-                        exit = fadeOut(animationSpec = tween(SplashTiming.CROSSFADE_DURATION_MS)),
+                val auroraBackdropState = rememberLiquidBackdropSourceState()
+                ProvideAuroraBackdrop(auroraBackdropState) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MoneyishTheme.colors.background),
                     ) {
-                        BrandSplash(
-                            isDataReady = isDataReady,
-                            onSplashComplete = {
-                                BrandSplashState.hasShownSplash = true
-                                showSplash = false
-                            },
+                        // Ambient fluid aurora lighting recorded into a shared GPU backdrop layer
+                        LiquidAuroraBackdrop(
+                            modifier = Modifier.then(
+                                if (liquidGlassConfig.enabled) {
+                                    Modifier.liquidBackdropSource(auroraBackdropState)
+                                } else {
+                                    Modifier
+                                },
+                            ),
                         )
-                    }
 
-                    // App Lock Security Gate Overlay:
-                    // Instant opaque display (no fadeIn transparency window), smooth fadeOut upon unlock
-                    AnimatedVisibility(
-                        visible = appLockEnabled && !isSessionUnlocked,
-                        enter = EnterTransition.None,
+                        // Main navigation host initializes underneath so Home data and UI are warm
+                        val initialPage = intent?.getIntExtra("target_page", 2) ?: 2
+                        MoneyishNavHost(
+                            navController = rememberNavController(),
+                            initialPage = if (initialPage in 0..4) initialPage else 2,
+                        )
+
+                        // In-app animated logo splash overlay (cold start only, when app lock is off)
+                        AnimatedVisibility(
+                            visible = showSplash && !appLockEnabled,
+                            enter = EnterTransition.None,
+                            exit = fadeOut(animationSpec = tween(SplashTiming.CROSSFADE_DURATION_MS)),
+                        ) {
+                            BrandSplash(
+                                isDataReady = isDataReady,
+                                onSplashComplete = {
+                                    BrandSplashState.hasShownSplash = true
+                                    showSplash = false
+                                },
+                            )
+                        }
+
+                        // App Lock Security Gate Overlay:
+                        // Instant opaque display (no fadeIn transparency window), smooth fadeOut upon unlock
+                        AnimatedVisibility(
+                            visible = appLockEnabled && !isSessionUnlocked,
+                            enter = EnterTransition.None,
                         exit = fadeOut(animationSpec = tween(200)),
                     ) {
                         AppLockGateScreen(onUnlock = launchUnlock)
@@ -260,6 +278,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
     }
 
     override fun onResume() {
@@ -276,7 +295,8 @@ private fun AppLockGateScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(SplashColors.Background),
+            .background(SplashColors.Background)
+            .consumePointerPasses(),
         contentAlignment = Alignment.Center,
     ) {
         Column(

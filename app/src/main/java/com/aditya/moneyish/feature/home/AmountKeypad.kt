@@ -75,9 +75,18 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.design.MotionTokens
 import com.aditya.moneyish.core.design.components.CategoryIcons
+import com.aditya.moneyish.core.design.components.LiquidAuroraBackdrop
+import com.aditya.moneyish.core.design.components.ProvideAuroraBackdrop
+import com.aditya.moneyish.core.design.components.consumePointerPasses
+import com.aditya.moneyish.core.design.components.glassSurfaceColor
+import com.aditya.moneyish.core.design.components.liquidBackdropSource
+import com.aditya.moneyish.core.design.components.liquidGlass
+import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
+import com.aditya.moneyish.core.design.components.rememberLiquidBackdropSourceState
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.core.money.TransactionType
 import kotlinx.coroutines.launch
@@ -192,8 +201,24 @@ fun AmountKeypad(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(colors.background)) {
-        Column(
+    val isGlass = LocalLiquidGlassEnabled.current
+    val keypadBackdropState = rememberLiquidBackdropSourceState()
+
+    ProvideAuroraBackdrop(keypadBackdropState) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.background)
+                .consumePointerPasses(),
+        ) {
+            if (isGlass) {
+                LiquidAuroraBackdrop(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .liquidBackdropSource(keypadBackdropState),
+                )
+            }
+            Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
@@ -267,10 +292,19 @@ fun AmountKeypad(
             }
 
             // ── Flickable amount card ──
+            val amountCardShape = MaterialTheme.shapes.medium
             Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = cardBg,
-                border = cardBorder,
+                shape = amountCardShape,
+                color = if (isGlass) {
+                    when {
+                        isPullUp -> lerp(Color.Transparent, colors.income.copy(alpha = 0.22f), progress.coerceAtMost(1f))
+                        isPullDown -> lerp(Color.Transparent, colors.spend.copy(alpha = 0.22f), progress.coerceAtMost(1f))
+                        else -> Color.Transparent
+                    }
+                } else {
+                    cardBg
+                },
+                border = if (isGlass && progress <= 0.08f) null else cardBorder,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 12.dp)
@@ -282,6 +316,7 @@ fun AmountKeypad(
                         scaleX = scale
                         scaleY = scale
                     }
+                    .then(if (isGlass) Modifier.liquidGlass(amountCardShape, borderWidth = 1.dp) else Modifier)
                     .pointerInput(Unit) {
                         detectVerticalDragGestures(
                             onVerticalDrag = { change, amount ->
@@ -389,9 +424,10 @@ fun AmountKeypad(
                 item {
                     Surface(
                         shape = CircleShape,
-                        color = colors.surfaceHigh,
+                        color = glassSurfaceColor(colors.surfaceHigh),
                         modifier = Modifier
                             .height(34.dp)
+                            .liquidGlass(CircleShape, borderWidth = 0.75.dp)
                             .clickable { showAddNoteDialog = true },
                     ) {
                         Row(
@@ -449,10 +485,11 @@ fun AmountKeypad(
             val selectedCategory = categories.firstOrNull { it.id == state.categoryId }
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = colors.surface,
+                color = glassSurfaceColor(colors.surface),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
+                    .liquidGlass(MaterialTheme.shapes.small, borderWidth = 0.75.dp)
                     .clickable { showPicker = true },
             ) {
                 if (selectedCategory == null) {
@@ -525,7 +562,11 @@ fun AmountKeypad(
                     state.date == LocalDate.now() -> "Today"
                     else -> state.date.format(KeycapsDateFormat)
                 }
-                Surface(shape = CircleShape, color = colors.surface) {
+                Surface(
+                    shape = CircleShape,
+                    color = glassSurfaceColor(colors.surface),
+                    modifier = Modifier.liquidGlass(CircleShape, borderWidth = 0.75.dp),
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -624,6 +665,7 @@ fun AmountKeypad(
                 altColor = colors.ctaCream,
                 originFractionY = 0.35f,
             )
+        }
         }
     }
 
@@ -876,7 +918,10 @@ fun CategoryPickerSheet(
     val incomes by viewModel.categoriesFor(TransactionType.INCOME)
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = liquidGlassSheetContainerColor(colors.surface),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1065,7 +1110,10 @@ fun NewCategorySheet(
     val selectedColor = colorOptions[selectedColorIndex].second
     val selectedColorName = colorOptions[selectedColorIndex].first
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = liquidGlassSheetContainerColor(colors.surface),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

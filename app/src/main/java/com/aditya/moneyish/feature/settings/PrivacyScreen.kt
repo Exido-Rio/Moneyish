@@ -58,6 +58,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.glassScreenBackground
+import com.aditya.moneyish.core.design.components.glassSurfaceColor
+import com.aditya.moneyish.core.design.components.liquidGlass
+import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
 import java.time.Instant
 import java.time.ZoneId
 
@@ -114,7 +118,7 @@ fun PrivacyScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(glassScreenBackground(colors.background)),
     ) {
         SettingTopBar(title = "Privacy & your data", onBack = onBack)
 
@@ -128,9 +132,11 @@ fun PrivacyScreen(
         ) {
             // ON THIS PHONE Hero Card (Matches Image 4)
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(RoundedCornerShape(22.dp)),
                 shape = RoundedCornerShape(22.dp),
-                color = colors.surface,
+                color = glassSurfaceColor(colors.surface),
             ) {
                 Column(
                     modifier = Modifier
@@ -301,7 +307,7 @@ fun PrivacyScreen(
     if (showCsvUpcomingDialog) {
         AlertDialog(
             onDismissRequest = { showCsvUpcomingDialog = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             icon = {
                 Box(
                     modifier = Modifier
@@ -347,7 +353,7 @@ fun PrivacyScreen(
     if (showDeleteActionSheet) {
         ModalBottomSheet(
             onDismissRequest = { showDeleteActionSheet = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(

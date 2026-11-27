@@ -56,7 +56,9 @@ import com.aditya.moneyish.R
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.liquidGlass
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.feature.insights.CategoryCap
 import com.aditya.moneyish.feature.insights.FinancialHabit
@@ -101,16 +103,18 @@ fun PaperNoteCard(
     content: @Composable () -> Unit,
 ) {
     val isDark = cardBackground.luminance() < 0.5f
-    val baseColor = if (isDark) Color(0xFF141418) else cardBackground
+    val isGlass = LocalLiquidGlassEnabled.current
+    val baseColor = if (isGlass) Color.Transparent else if (isDark) Color(0xFF141418) else cardBackground
     val strokeColor = if (isDark) Color(0xFF26262C) else Color(0xFFE2E2EA)
 
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = baseColor,
-        border = BorderStroke(0.75.dp, strokeColor),
+        border = if (isGlass) null else BorderStroke(0.75.dp, strokeColor),
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)
+            .liquidGlass(RoundedCornerShape(24.dp), borderWidth = 0.75.dp)
             .clip(RoundedCornerShape(24.dp))
             .combinedClickable(
                 onClick = onClick,

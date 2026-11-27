@@ -60,6 +60,7 @@ fun SettingTopBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyishTheme.colors
+    val isGlass = LocalLiquidGlassEnabled.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -71,9 +72,16 @@ fun SettingTopBar(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
-                .background(colors.surface)
-                .border(1.dp, colors.surfaceHigh, CircleShape)
+                .then(
+                    if (isGlass) {
+                        Modifier.liquidGlass(CircleShape, borderWidth = 1.dp)
+                    } else {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(colors.surface)
+                            .border(1.dp, colors.surfaceHigh, CircleShape)
+                    },
+                )
                 .clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {

@@ -47,6 +47,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.ProvideOverlayBackdrop
+import com.aditya.moneyish.core.design.components.liquidBackdropSource
+import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
+import com.aditya.moneyish.core.design.components.rememberLiquidBackdropSourceState
 import com.aditya.moneyish.core.design.components.FloatingNavDock
 import com.aditya.moneyish.core.design.components.NAV_PAGE_CALENDAR
 import com.aditya.moneyish.core.design.components.NAV_PAGE_CONTROL
@@ -131,51 +135,58 @@ fun HomePager(
     }
 
     val isGlass = LocalLiquidGlassEnabled.current
+    val overlayBackdropState = rememberLiquidBackdropSourceState()
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(if (isGlass) Color.Transparent else colors.background),
     ) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-        ) { page ->
-            when (page) {
-                NAV_PAGE_CONTROL -> ControlScreen(
-                    onOpenGoals = { handlePageSelection(NAV_PAGE_INSIGHTS) },
-                    onOpenCaps = { handlePageSelection(NAV_PAGE_INSIGHTS) },
-                    onOpenQuit = { handlePageSelection(NAV_PAGE_INSIGHTS) },
-                    onOpenHabits = { handlePageSelection(NAV_PAGE_INSIGHTS) },
-                )
-                NAV_PAGE_CALENDAR -> ActivityScreen(
-                    onEditTransaction = { id -> editFromActivity = id },
-                )
-                NAV_PAGE_HOME -> HomeScreenV2(
-                    onOpenSettings = {
-                        handlePageSelection(NAV_PAGE_SETTINGS)
-                    },
-                    onEditTransaction = { id -> editFromActivity = id },
-                    onNavigateToActivity = {
-                        handlePageSelection(NAV_PAGE_CALENDAR)
-                    },
-                    onOpenKeypad = {
-                        prefillNote = null
-                        showAddKeypad = true
-                    },
-                )
-                NAV_PAGE_INSIGHTS -> InsightsScreen(
-                    onOpenMoneyFlow = { onOpenSettingsRoute(Routes.MONEY_FLOW) },
-                )
-                NAV_PAGE_SETTINGS -> {
-                    val settingsVm: SettingsViewModel = koinViewModel()
-                    SettingsHubScreen(
-                        viewModel = settingsVm,
-                        onBack = {
-                            handlePageSelection(NAV_PAGE_HOME)
-                        },
-                        onNavigate = onOpenSettingsRoute,
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (isGlass) Modifier.liquidBackdropSource(overlayBackdropState) else Modifier),
+        ) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                when (page) {
+                    NAV_PAGE_CONTROL -> ControlScreen(
+                        onOpenGoals = { handlePageSelection(NAV_PAGE_INSIGHTS) },
+                        onOpenCaps = { handlePageSelection(NAV_PAGE_INSIGHTS) },
+                        onOpenQuit = { handlePageSelection(NAV_PAGE_INSIGHTS) },
+                        onOpenHabits = { handlePageSelection(NAV_PAGE_INSIGHTS) },
                     )
+                    NAV_PAGE_CALENDAR -> ActivityScreen(
+                        onEditTransaction = { id -> editFromActivity = id },
+                    )
+                    NAV_PAGE_HOME -> HomeScreenV2(
+                        onOpenSettings = {
+                            handlePageSelection(NAV_PAGE_SETTINGS)
+                        },
+                        onEditTransaction = { id -> editFromActivity = id },
+                        onNavigateToActivity = {
+                            handlePageSelection(NAV_PAGE_CALENDAR)
+                        },
+                        onOpenKeypad = {
+                            prefillNote = null
+                            showAddKeypad = true
+                        },
+                    )
+                    NAV_PAGE_INSIGHTS -> InsightsScreen(
+                        onOpenMoneyFlow = { onOpenSettingsRoute(Routes.MONEY_FLOW) },
+                    )
+                    NAV_PAGE_SETTINGS -> {
+                        val settingsVm: SettingsViewModel = koinViewModel()
+                        SettingsHubScreen(
+                            viewModel = settingsVm,
+                            onBack = {
+                                handlePageSelection(NAV_PAGE_HOME)
+                            },
+                            onNavigate = onOpenSettingsRoute,
+                        )
+                    }
                 }
             }
         }
@@ -184,25 +195,27 @@ fun HomePager(
             AddEditSheet(editId = editId, onDismiss = { editFromActivity = null })
         }
 
-        // Subtle vertical dark gradient fade behind the floating navigation bar
-        val scrimBg = if (isGlass) Color.Transparent else colors.background
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(150.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.Transparent,
-                            0.30f to scrimBg.copy(alpha = 0.35f),
-                            0.60f to scrimBg.copy(alpha = 0.80f),
-                            0.85f to scrimBg.copy(alpha = 0.96f),
-                            1.0f to scrimBg,
+        // Subtle vertical gradient fade behind non-glass floating nav bar
+        // In Liquid Glass mode, scrolled content stays un-scrimmed so it blurs & refracts cleanly inside the dock
+        if (!isGlass) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(150.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.Transparent,
+                                0.30f to colors.background.copy(alpha = 0.35f),
+                                0.60f to colors.background.copy(alpha = 0.80f),
+                                0.85f to colors.background.copy(alpha = 0.96f),
+                                1.0f to colors.background,
+                            ),
                         ),
                     ),
-                ),
-        )
+            )
+        }
 
         // Snackbar Host for 5-second Undo
         SnackbarHost(
@@ -213,28 +226,30 @@ fun HomePager(
                 .padding(bottom = 76.dp),
         )
 
-        // Floating Pill Navigation Dock (Bottom centered)
-        FloatingNavDock(
-            currentPage = pagerState.currentPage,
-            onSelectPage = ::handlePageSelection,
-            onOpenAdd = {
-                prefillNote = null
-                showAddKeypad = true
-            },
-            onLongPressAdd = {
-                if (topRecentNames.isNotEmpty()) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    showQuickRecentSheet = true
-                }
-            },
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+        // Floating Pill Navigation Dock (samples live scrolling pager content when glass is active)
+        ProvideOverlayBackdrop(if (isGlass) overlayBackdropState else null) {
+            FloatingNavDock(
+                currentPage = pagerState.currentPage,
+                onSelectPage = ::handlePageSelection,
+                onOpenAdd = {
+                    prefillNote = null
+                    showAddKeypad = true
+                },
+                onLongPressAdd = {
+                    if (topRecentNames.isNotEmpty()) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        showQuickRecentSheet = true
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
 
         // Long-press Quick Recent Payees Bottom Sheet
         if (showQuickRecentSheet) {
             ModalBottomSheet(
                 onDismissRequest = { showQuickRecentSheet = false },
-                containerColor = colors.surface,
+                containerColor = liquidGlassSheetContainerColor(colors.surface),
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             ) {
                 Column(

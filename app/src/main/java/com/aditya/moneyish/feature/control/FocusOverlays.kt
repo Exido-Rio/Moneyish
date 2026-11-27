@@ -86,6 +86,14 @@ import androidx.compose.ui.zIndex
 import com.aditya.moneyish.R
 import com.aditya.moneyish.core.design.FEATURE_TABULAR_FIGURES
 import com.aditya.moneyish.core.design.InterFontFamily
+import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
+import com.aditya.moneyish.core.design.components.LiquidAuroraBackdrop
+import com.aditya.moneyish.core.design.components.ProvideAuroraBackdrop
+import com.aditya.moneyish.core.design.components.glassScreenBackground
+import com.aditya.moneyish.core.design.components.glassSurfaceColor
+import com.aditya.moneyish.core.design.components.liquidBackdropSource
+import com.aditya.moneyish.core.design.components.liquidGlass
+import com.aditya.moneyish.core.design.components.rememberLiquidBackdropSourceState
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.feature.insights.CategoryCap
 import com.aditya.moneyish.feature.insights.FinancialHabit
@@ -219,6 +227,9 @@ fun AllItemsDialog(
         )
     }
 
+    val isGlass = LocalLiquidGlassEnabled.current
+    val dialogBackdropState = rememberLiquidBackdropSourceState()
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -226,47 +237,63 @@ fun AllItemsDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics { paneTitle = "All items" },
-            color = FocusColors.Bg,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding(),
-            ) {
-                FocusSubScreenHeader(
-                    title = "All items",
-                    subtitle = "${entries.size} ${if (entries.size == 1) "item" else "items"} · $pinnedCount / 3 on board",
-                    onBack = onDismiss,
-                    trailingAction = {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(FocusColors.Card.copy(alpha = 0.85f))
-                                .border(0.75.dp, FocusColors.Border, CircleShape)
-                                .clickable {
-                                    val defaultType = when (activeFilter) {
-                                        "CAPS" -> "CAP"
-                                        "QUIT" -> "QUIT"
-                                        else -> "GOAL"
-                                    }
-                                    onAddNew(defaultType)
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Add new item",
-                                tint = FocusColors.Text,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    },
-                )
+        ProvideAuroraBackdrop(dialogBackdropState) {
+            Box(Modifier.fillMaxSize()) {
+                if (isGlass) {
+                    LiquidAuroraBackdrop(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .liquidBackdropSource(dialogBackdropState),
+                    )
+                }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics { paneTitle = "All items" },
+                    color = glassScreenBackground(FocusColors.Bg),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding(),
+                    ) {
+                        FocusSubScreenHeader(
+                            title = "All items",
+                            subtitle = "${entries.size} ${if (entries.size == 1) "item" else "items"} · $pinnedCount / 3 on board",
+                            onBack = onDismiss,
+                            trailingAction = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .then(
+                                            if (isGlass) {
+                                                Modifier.liquidGlass(CircleShape, borderWidth = 0.75.dp)
+                                            } else {
+                                                Modifier
+                                                    .background(FocusColors.Card.copy(alpha = 0.85f))
+                                                    .border(0.75.dp, FocusColors.Border, CircleShape)
+                                            },
+                                        )
+                                        .clickable {
+                                            val defaultType = when (activeFilter) {
+                                                "CAPS" -> "CAP"
+                                                "QUIT" -> "QUIT"
+                                                else -> "GOAL"
+                                            }
+                                            onAddNew(defaultType)
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = "Add new item",
+                                        tint = FocusColors.Text,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            },
+                        )
 
                 // Category Filter Pills
                 Row(
@@ -294,12 +321,22 @@ fun AllItemsDialog(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (selected) accent.copy(alpha = 0.16f) else FocusColors.Card,
-                                border = BorderStroke(
-                                    width = if (selected) 1.dp else 0.75.dp,
-                                    color = if (selected) accent else FocusColors.Border,
-                                ),
-                                modifier = Modifier.height(34.dp),
+                                color = glassSurfaceColor(if (selected) accent.copy(alpha = 0.16f) else FocusColors.Card),
+                                border = if (isGlass && !selected) {
+                                    null
+                                } else {
+                                    BorderStroke(
+                                        width = if (selected) 1.dp else 0.75.dp,
+                                        color = if (selected) accent else FocusColors.Border,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .liquidGlass(
+                                        CircleShape,
+                                        borderWidth = if (selected) 1.dp else 0.75.dp,
+                                        tintOverride = if (selected) accent.copy(alpha = 0.22f) else null,
+                                    ),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 14.dp),
@@ -405,6 +442,8 @@ fun AllItemsDialog(
                     }
                 }
             }
+                }
+            }
         }
     }
 
@@ -463,13 +502,15 @@ private fun AllItemCardRow(
     onTogglePin: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
+    val isGlass = LocalLiquidGlassEnabled.current
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = FocusColors.Card,
-        border = BorderStroke(0.75.dp, FocusColors.Border),
+        color = glassSurfaceColor(FocusColors.Card),
+        border = if (isGlass) null else BorderStroke(0.75.dp, FocusColors.Border),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
+            .liquidGlass(RoundedCornerShape(20.dp), borderWidth = 0.75.dp)
             .clickable(onClick = onClick),
     ) {
         Box(
@@ -619,6 +660,9 @@ fun EditBoardDialog(
         }
     }
 
+    val isGlass = LocalLiquidGlassEnabled.current
+    val dialogBackdropState = rememberLiquidBackdropSourceState()
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -626,12 +670,21 @@ fun EditBoardDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics { paneTitle = "Edit board" },
-            color = FocusColors.Bg,
-        ) {
+        ProvideAuroraBackdrop(dialogBackdropState) {
+            Box(Modifier.fillMaxSize()) {
+                if (isGlass) {
+                    LiquidAuroraBackdrop(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .liquidBackdropSource(dialogBackdropState),
+                    )
+                }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics { paneTitle = "Edit board" },
+                    color = glassScreenBackground(FocusColors.Bg),
+                ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -718,9 +771,11 @@ fun EditBoardDialog(
                     if (displayedPinned.isEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = FocusColors.Card,
-                            border = BorderStroke(0.75.dp, FocusColors.Border),
-                            modifier = Modifier.fillMaxWidth(),
+                            color = glassSurfaceColor(FocusColors.Card),
+                            border = if (isGlass) null else BorderStroke(0.75.dp, FocusColors.Border),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidGlass(RoundedCornerShape(20.dp), borderWidth = 0.75.dp),
                         ) {
                             Box(
                                 modifier = Modifier
@@ -856,9 +911,11 @@ fun EditBoardDialog(
                     if (libraryEntries.isEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = FocusColors.Card,
-                            border = BorderStroke(0.75.dp, FocusColors.Border),
-                            modifier = Modifier.fillMaxWidth(),
+                            color = glassSurfaceColor(FocusColors.Card),
+                            border = if (isGlass) null else BorderStroke(0.75.dp, FocusColors.Border),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidGlass(RoundedCornerShape(20.dp), borderWidth = 0.75.dp),
                         ) {
                             Box(
                                 modifier = Modifier
@@ -934,6 +991,8 @@ fun EditBoardDialog(
                     Spacer(Modifier.height(24.dp))
                 }
             }
+                }
+            }
         }
     }
 }
@@ -946,14 +1005,21 @@ private fun EditBoardPinnedRow(
     dragModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
+    val isGlass = LocalLiquidGlassEnabled.current
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = FocusColors.Card,
-        border = BorderStroke(
-            width = if (isDragging) 1.dp else 0.75.dp,
-            color = if (isDragging) entry.accentColor else FocusColors.Border,
-        ),
-        modifier = modifier.fillMaxWidth(),
+        color = glassSurfaceColor(FocusColors.Card),
+        border = if (isGlass && !isDragging) {
+            null
+        } else {
+            BorderStroke(
+                width = if (isDragging) 1.dp else 0.75.dp,
+                color = if (isDragging) entry.accentColor else FocusColors.Border,
+            )
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .liquidGlass(RoundedCornerShape(20.dp), borderWidth = if (isDragging) 1.dp else 0.75.dp),
     ) {
         Box(
             modifier = Modifier
@@ -1041,11 +1107,14 @@ private fun EditBoardLibraryRow(
     entry: FocusBoardEntry,
     onPin: () -> Unit,
 ) {
+    val isGlass = LocalLiquidGlassEnabled.current
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = FocusColors.Card,
-        border = BorderStroke(0.75.dp, FocusColors.Border),
-        modifier = Modifier.fillMaxWidth(),
+        color = glassSurfaceColor(FocusColors.Card),
+        border = if (isGlass) null else BorderStroke(0.75.dp, FocusColors.Border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(RoundedCornerShape(20.dp), borderWidth = 0.75.dp),
     ) {
         Row(
             modifier = Modifier
@@ -1132,6 +1201,9 @@ fun ReplaceSlotDialog(
     val selectedItem = currentPinnedItems.firstOrNull { it.id == selectedId } ?: currentPinnedItems.firstOrNull()
     val targetAccent = focusTypeAccent(target.type)
 
+    val isGlass = LocalLiquidGlassEnabled.current
+    val dialogBackdropState = rememberLiquidBackdropSourceState()
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -1139,12 +1211,21 @@ fun ReplaceSlotDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics { paneTitle = "Replace a slot" },
-            color = FocusColors.Bg,
-        ) {
+        ProvideAuroraBackdrop(dialogBackdropState) {
+            Box(Modifier.fillMaxSize()) {
+                if (isGlass) {
+                    LiquidAuroraBackdrop(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .liquidBackdropSource(dialogBackdropState),
+                    )
+                }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics { paneTitle = "Replace a slot" },
+                    color = glassScreenBackground(FocusColors.Bg),
+                ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1170,7 +1251,8 @@ fun ReplaceSlotDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(20.dp))
-                            .background(FocusColors.Card)
+                            .liquidGlass(RoundedCornerShape(20.dp), borderWidth = 0.75.dp)
+                            .background(glassSurfaceColor(FocusColors.Card))
                             .drawBehind {
                                 val strokePx = 1.dp.toPx()
                                 val radiusPx = 20.dp.toPx()
@@ -1268,14 +1350,22 @@ fun ReplaceSlotDialog(
                             val accent = focusTypeAccent(item.type)
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
-                                color = FocusColors.Card,
-                                border = BorderStroke(
-                                    width = if (isSelected) 1.5.dp else 0.75.dp,
-                                    color = if (isSelected) targetAccent else FocusColors.Border,
-                                ),
+                                color = glassSurfaceColor(FocusColors.Card),
+                                border = if (isGlass && !isSelected) {
+                                    null
+                                } else {
+                                    BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 0.75.dp,
+                                        color = if (isSelected) targetAccent else FocusColors.Border,
+                                    )
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(20.dp))
+                                    .liquidGlass(
+                                        RoundedCornerShape(20.dp),
+                                        borderWidth = if (isSelected) 1.5.dp else 0.75.dp,
+                                    )
                                     .clickable { selectedId = item.id },
                             ) {
                                 Box(
@@ -1356,9 +1446,11 @@ fun ReplaceSlotDialog(
                     // NEW BOARD live preview
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = FocusColors.Card,
-                        border = BorderStroke(0.75.dp, FocusColors.Border),
-                        modifier = Modifier.fillMaxWidth(),
+                        color = glassSurfaceColor(FocusColors.Card),
+                        border = if (isGlass) null else BorderStroke(0.75.dp, FocusColors.Border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .liquidGlass(RoundedCornerShape(18.dp), borderWidth = 0.75.dp),
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1470,6 +1562,8 @@ fun ReplaceSlotDialog(
                 }
             }
         }
+        }
+    }
     }
 }
 

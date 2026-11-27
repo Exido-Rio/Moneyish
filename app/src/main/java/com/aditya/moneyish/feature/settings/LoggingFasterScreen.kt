@@ -61,6 +61,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aditya.moneyish.core.design.Dimens
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.glassScreenBackground
+import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
 import com.aditya.moneyish.core.notifications.CaptureStatus
 import com.aditya.moneyish.core.notifications.NotificationCaptureLogger
 import com.aditya.moneyish.core.notifications.PaymentNotificationParser
@@ -101,7 +103,7 @@ fun LoggingFasterScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(glassScreenBackground(colors.background)),
     ) {
         SettingTopBar(title = "Logging faster", onBack = onBack)
 
@@ -560,7 +562,7 @@ fun LoggingFasterScreen(
 
         ModalBottomSheet(
             onDismissRequest = { showTestDialog = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(

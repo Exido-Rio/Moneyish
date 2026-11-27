@@ -80,16 +80,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aditya.moneyish.core.database.CategoryEntity
+import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.design.components.CategoryColors
+import com.aditya.moneyish.core.design.components.glassScreenBackground
+import com.aditya.moneyish.core.design.components.glassSurfaceColor
+import com.aditya.moneyish.core.design.components.liquidGlass
 import com.aditya.moneyish.core.money.Money
 import org.koin.androidx.compose.koinViewModel
 import java.util.Locale
 
 private val CardBackground: Color
-    @Composable get() = MoneyishTheme.colors.surface
+    @Composable get() = glassSurfaceColor(MoneyishTheme.colors.surface)
 private val CardBorderColor: Color
     @Composable get() = MoneyishTheme.colors.surfaceHigh
+@Composable
+private fun cardBorderStroke(): BorderStroke? =
+    if (LocalLiquidGlassEnabled.current) null else BorderStroke(1.dp, CardBorderColor)
 private val TextMuted: Color
     @Composable get() = MoneyishTheme.colors.textSecondary
 private val TextTertiary: Color
@@ -124,7 +131,7 @@ fun InsightsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(glassScreenBackground(colors.background))
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
@@ -281,8 +288,10 @@ fun InsightsScreen(
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = CardBackground,
-                border = BorderStroke(1.dp, CardBorderColor),
-                modifier = Modifier.fillMaxWidth(),
+                border = cardBorderStroke(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(RoundedCornerShape(20.dp)),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -327,8 +336,10 @@ fun InsightsScreen(
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = CardBackground,
-                border = BorderStroke(1.dp, CardBorderColor),
-                modifier = Modifier.fillMaxWidth(),
+                border = cardBorderStroke(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(RoundedCornerShape(20.dp)),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -381,9 +392,10 @@ fun InsightsScreen(
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = CardBackground,
-                border = BorderStroke(1.dp, CardBorderColor),
+                border = cardBorderStroke(),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .liquidGlass(RoundedCornerShape(20.dp))
                     .clip(RoundedCornerShape(20.dp))
                     .clickable {
                         if (primaryGoal != null) {
@@ -534,8 +546,10 @@ private fun TopCashflowCard(
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = CardBackground,
-        border = BorderStroke(1.dp, CardBorderColor),
-        modifier = modifier.fillMaxWidth(),
+        border = cardBorderStroke(),
+        modifier = modifier
+            .fillMaxWidth()
+            .liquidGlass(RoundedCornerShape(24.dp)),
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -715,8 +729,10 @@ private fun PinnedNotesRow(
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = CardBackground,
-                border = BorderStroke(1.dp, CardBorderColor),
-                modifier = Modifier.fillMaxWidth(),
+                border = cardBorderStroke(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(RoundedCornerShape(16.dp)),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -834,9 +850,10 @@ private fun CompactPinnedCard(
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = CardBackground,
-        border = BorderStroke(1.dp, CardBorderColor),
+        border = cardBorderStroke(),
         modifier = modifier
             .width(160.dp)
+            .liquidGlass(RoundedCornerShape(20.dp))
             .clip(RoundedCornerShape(20.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
@@ -942,9 +959,10 @@ private fun WhereItWentCard(
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = CardBackground,
-        border = BorderStroke(1.dp, CardBorderColor),
+        border = cardBorderStroke(),
         modifier = modifier
             .fillMaxWidth()
+            .liquidGlass(RoundedCornerShape(24.dp))
             .clip(RoundedCornerShape(24.dp)),
     ) {
         Column(
@@ -1090,8 +1108,8 @@ private fun PeriodSegmentedToggle(
     val colors = MoneyishTheme.colors
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = colors.surfaceHigh,
-        modifier = modifier,
+        color = glassSurfaceColor(colors.surfaceHigh),
+        modifier = modifier.liquidGlass(RoundedCornerShape(22.dp), borderWidth = 0.75.dp),
     ) {
         Row(
             modifier = Modifier.padding(3.dp),

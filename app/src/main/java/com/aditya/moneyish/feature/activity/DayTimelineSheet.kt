@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.aditya.moneyish.core.database.TransactionWithCategory
 import com.aditya.moneyish.core.design.components.CategoryColors
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.core.money.TransactionType
 import kotlinx.coroutines.launch
@@ -123,7 +124,7 @@ fun DayTimelineSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = SheetBackground,
+        containerColor = liquidGlassSheetContainerColor(SheetBackground),
         dragHandle = {
             val colors = MoneyishTheme.colors
             Box(
