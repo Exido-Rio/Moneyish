@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- XML-side mirror of the `background` semantic token (core/design/Color.kt).
-         The only raw hex allowed outside Color.kt — needed before Compose starts. -->
-    <color name="moneyish_background">#0A0A0C</color>
-    <color name="moneyish_splash_background">#0B0A0C</color>
+    <!-- XML-side mirrors for Light splash & window background before Compose mounts -->
+    <color name="moneyish_background">#F2F2F7</color>
+    <color name="moneyish_splash_background">#F2F2F7</color>
 </resources>

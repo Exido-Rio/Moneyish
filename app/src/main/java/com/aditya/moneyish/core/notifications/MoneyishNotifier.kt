@@ -99,7 +99,8 @@ object MoneyishNotifier {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_BILL_REMINDERS)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification_logo)
+            .setColor(0xFF6AD998.toInt())
             .setContentTitle(title)
             .setContentText("$formattedAmount from ${bill.accountName} • Tap to view")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -176,7 +177,8 @@ object MoneyishNotifier {
         )
 
         val builder = NotificationCompat.Builder(context, CHANNEL_PAYMENT_CAPTURES)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification_logo)
+            .setColor(0xFF6AD998.toInt())
             .setContentTitle(title)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

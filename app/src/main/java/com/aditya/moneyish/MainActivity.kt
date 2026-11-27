@@ -2,7 +2,9 @@ package com.aditya.moneyish
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.app.UiModeManager
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -11,8 +13,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,9 +90,26 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            val themeMode by settingsRepository.observeThemeMode().collectAsStateWithLifecycle(initialValue = "DARK")
+            val context = LocalContext.current
+            val uiPrefs = remember { context.getSharedPreferences("moneyish_ui", Context.MODE_PRIVATE) }
+            val initialThemeMode = remember { uiPrefs.getString("theme_mode", "DARK") ?: "DARK" }
+
+            val themeMode by settingsRepository.observeThemeMode().collectAsStateWithLifecycle(initialValue = initialThemeMode)
             val liquidGlassConfig by settingsRepository.observeLiquidGlassConfig()
                 .collectAsStateWithLifecycle(initialValue = com.aditya.moneyish.core.design.LiquidGlassConfig())
+
+            LaunchedEffect(themeMode) {
+                uiPrefs.edit().putString("theme_mode", themeMode).apply()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val uiModeManager = context.getSystemService(UiModeManager::class.java)
+                    val nightMode = when (themeMode.uppercase()) {
+                        "LIGHT" -> UiModeManager.MODE_NIGHT_NO
+                        "SYSTEM" -> UiModeManager.MODE_NIGHT_AUTO
+                        else -> UiModeManager.MODE_NIGHT_YES
+                    }
+                    uiModeManager?.setApplicationNightMode(nightMode)
+                }
+            }
 
             MoneyishTheme(
                 themeMode = themeMode,
@@ -113,7 +134,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val context = LocalContext.current
                 val securityPrefs = remember { context.getSharedPreferences("moneyish_security", Context.MODE_PRIVATE) }
                 val initialAppLock = remember { securityPrefs.getBoolean("app_lock_enabled", false) }
                 val initialTimeoutSeconds = remember { securityPrefs.getInt("app_lock_timeout_seconds", 0) }
@@ -255,10 +275,18 @@ class MainActivity : ComponentActivity() {
                         AnimatedVisibility(
                             visible = showSplash && !appLockEnabled,
                             enter = EnterTransition.None,
-                            exit = fadeOut(animationSpec = tween(SplashTiming.CROSSFADE_DURATION_MS)),
+                            exit = fadeOut(animationSpec = tween(SplashTiming.CROSSFADE_DURATION_MS)) +
+                                scaleOut(
+                                    targetScale = 1.035f,
+                                    animationSpec = tween(
+                                        durationMillis = SplashTiming.CROSSFADE_DURATION_MS,
+                                        easing = FastOutSlowInEasing,
+                                    ),
+                                ),
                         ) {
                             BrandSplash(
                                 isDataReady = isDataReady,
+                                isDark = isDark,
                                 onSplashComplete = {
                                     BrandSplashState.hasShownSplash = true
                                     showSplash = false
@@ -295,7 +323,7 @@ private fun AppLockGateScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(SplashColors.Background)
+            .background(colors.background)
             .consumePointerPasses(),
         contentAlignment = Alignment.Center,
     ) {
