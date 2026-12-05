@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -47,7 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.aditya.moneyish.core.database.TransactionWithCategory
 import com.aditya.moneyish.core.design.components.CategoryColors
 import com.aditya.moneyish.core.design.MoneyishTheme
-import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
+import com.aditya.moneyish.core.design.components.LiquidGlassSheetSurface
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.core.money.TransactionType
 import kotlinx.coroutines.launch
@@ -121,23 +123,25 @@ fun DayTimelineSheet(
         }
     }
 
+    val sheetColors = MoneyishTheme.colors
+    val isDarkSheet = sheetColors.background.luminance() < 0.5f
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = liquidGlassSheetContainerColor(SheetBackground),
-        dragHandle = {
-            val colors = MoneyishTheme.colors
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .background(colors.surfaceHigh, CircleShape),
-            )
-        },
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        scrimColor = Color.Black.copy(alpha = if (isDarkSheet) 0.62f else 0.38f),
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         modifier = modifier,
     ) {
         val colors = MoneyishTheme.colors
+        LiquidGlassSheetSurface(
+            solidBackground = SheetBackground,
+            solidBorderColor = colors.surfaceHigh,
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -310,7 +314,8 @@ fun DayTimelineSheet(
             }
         }
     }
-}
+        }
+    }
 }
 
 @Composable

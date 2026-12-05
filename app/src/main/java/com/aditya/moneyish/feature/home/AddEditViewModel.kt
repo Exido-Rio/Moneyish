@@ -155,6 +155,14 @@ class AddEditViewModel(
         .observeMonthTotal(TransactionType.EXPENSE, monthRange.first, monthRange.second)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
+    val monthEverydayExpenseMinor: StateFlow<Long> = transactionRepository
+        .observeBetween(monthRange.first, monthRange.second)
+        .map { txs ->
+            txs.filter { it.type == TransactionType.EXPENSE.name && !it.isOneOff && it.amountMinor > 0L }
+                .sumOf { it.amountMinor }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+
     val monthBudgetMinor: StateFlow<Long?> = budgetRepository
         .observeForMonth(monthKey)
         .map { it?.amountMinor }
@@ -227,6 +235,46 @@ class AddEditViewModel(
         _uiState.value = _uiState.value.copy(categoryId = categoryId)
     }
 
+    /** Selects a category belonging to [categoryType] and aligns the active transaction side. */
+    fun selectCategoryForType(categoryId: Long, categoryType: TransactionType) {
+        val current = _uiState.value
+        if (current.type != categoryType) {
+            savedCategoryByType[current.type] = current.categoryId
+        }
+        savedCategoryByType[categoryType] = categoryId
+        _uiState.value = current.copy(
+            type = categoryType,
+            categoryId = categoryId,
+        )
+    }
+
+    /** Clears entered amount & note for rapid multi-entry while keeping currency & date. */
+    fun resetForNextEntry(defaultType: TransactionType = _uiState.value.type) {
+        val current = _uiState.value
+        savedCategoryByType.clear()
+        _uiState.value = AddEditUiState(
+            type = defaultType,
+            categoryId = null,
+            note = "",
+            amountText = "",
+            originalTimestamp = null,
+            selectedDateTime = current.selectedDateTime,
+            useCurrentDateTime = current.useCurrentDateTime,
+            homeCurrency = current.homeCurrency,
+            isOneOff = false,
+        )
+    }
+
+    /** Reverts a just-saved transaction (for inline Undo) and restores its card state. */
+    fun undoSavedTransaction(savedId: Long, restoredState: AddEditUiState, onRestored: () -> Unit = {}) {
+        viewModelScope.launch {
+            transactionRepository.delete(savedId)
+            savedCategoryByType[restoredState.type] = restoredState.categoryId
+            _uiState.value = restoredState
+            onRestored()
+        }
+    }
+
     fun onNoteChange(note: String) {
         _uiState.value = _uiState.value.copy(note = note.take(200))
     }
@@ -290,7 +338,12 @@ class AddEditViewModel(
         val amount = state.amountMinor
         if (amount == null || amount <= 0L) return
         val finalType = overrideType ?: state.type
-        val categoryId = state.categoryId ?: defaultCategoryId(finalType)
+        val resolvedCategoryId = if (overrideType != null && overrideType != state.type) {
+            savedCategoryByType[finalType]
+        } else {
+            state.categoryId
+        }
+        val categoryId = resolvedCategoryId ?: defaultCategoryId(finalType)
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val existing = state.editingId?.let { transactionRepository.byId(it) }

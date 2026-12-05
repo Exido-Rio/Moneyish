@@ -176,6 +176,9 @@ fun HomePager(
                     )
                     NAV_PAGE_INSIGHTS -> InsightsScreen(
                         onOpenMoneyFlow = { onOpenSettingsRoute(Routes.MONEY_FLOW) },
+                        onOpenFocus = { handlePageSelection(NAV_PAGE_CONTROL) },
+                        onOpenCashFlow = { handlePageSelection(NAV_PAGE_CALENDAR) },
+                        onOpenYourMoney = { onOpenSettingsRoute(Routes.SETTINGS_YOUR_MONEY) },
                     )
                     NAV_PAGE_SETTINGS -> {
                         val settingsVm: SettingsViewModel = koinViewModel()
@@ -288,7 +291,7 @@ fun HomePager(
             }
         }
 
-        // Add / Edit Transaction Keypad Sheet
+        // Add / Edit Transaction Keypad Sheet (handles fly-in, spark count-up & inline Undo inside itself)
         if (showAddKeypad) {
             AmountKeypad(
                 prefillNote = prefillNote,
@@ -296,22 +299,8 @@ fun HomePager(
                     showAddKeypad = false
                     prefillNote = null
                 },
-                onSaved = { savedId: Long ->
-                    showAddKeypad = false
+                onSaved = { _ ->
                     prefillNote = null
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-
-                    scope.launch {
-                        val result = snackbarHostState.showSnackbar(
-                            message = "Spend saved",
-                            actionLabel = "Undo",
-                            duration = SnackbarDuration.Short,
-                        )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            homeViewModel.deleteTransaction(savedId)
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    }
                 },
             )
         }

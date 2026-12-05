@@ -12,12 +12,10 @@ import com.aditya.moneyish.core.database.CategoryTotal
 import com.aditya.moneyish.core.money.Periods
 import com.aditya.moneyish.core.money.TransactionType
 import com.aditya.moneyish.core.widget.WidgetUpdater
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -36,12 +34,16 @@ data class InsightsUiState(
     val canGoNext: Boolean = false,
     val currency: String = "INR",
     val spentMinor: Long = 0L,
+    val regularSpentMinor: Long = 0L,
+    val oneOffSpentMinor: Long = 0L,
     val incomeMinor: Long = 0L,
     val balanceMinor: Long = 0L,
     val netWorthMinor: Long = 0L,
+    val netWorthHistory: List<Long> = emptyList(),
     val runwayMonths: Float = 0.0f,
     val runwayStatus: String = "No activity yet",
     val categoryTotals: List<CategoryTotal> = emptyList(),
+    val regularCategoryTotals: List<CategoryTotal> = emptyList(),
     val availableCategories: List<CategoryEntity> = emptyList(),
     val goals: List<SavingsGoal> = emptyList(),
     val primaryGoal: SavingsGoal? = null,
@@ -55,14 +57,10 @@ data class InsightsUiState(
     val maxCategoryMinor: Long get() = categoryTotals.maxOfOrNull { it.totalMinor } ?: 0L
 }
 
-private data class MonthTotals(
-    val spentMinor: Long,
-    val incomeMinor: Long,
-    val categories: List<CategoryTotal>,
-)
-
-private data class NetWorthData(
-    val netWorthMinor: Long,
+private data class LedgerSnapshot(
+    val transactions: List<com.aditya.moneyish.core.database.TransactionEntity>,
+    val categories: List<CategoryEntity>,
+    val openingBalanceMinor: Long,
 )
 
 private data class GoalsState(
@@ -82,7 +80,6 @@ private data class GoalsState(
  * - Multi-category breakdown for "WHERE IT WENT"
  * - Reactive Savings Goals, Category Caps (calculated from live transactions), and Habit Trackers
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 class InsightsViewModel(
     private val transactionRepository: TransactionRepository,
     private val categoryRepository: CategoryRepository,
@@ -100,6 +97,7 @@ class InsightsViewModel(
     private val periodOffset = MutableStateFlow(0)
 
     private data class Range(
+        val period: InsightsPeriod,
         val start: Long,
         val end: Long,
         val title: String,
@@ -117,7 +115,7 @@ class InsightsViewModel(
                 val end = Periods.toMillis(targetEnd) + DAY_END
                 val title = if (offset == 0) "This Week" else "${targetStart.format(DateTimeFormatter.ofPattern("d MMM"))} – ${targetEnd.format(DateTimeFormatter.ofPattern("d MMM"))}"
                 val subtitle = "${targetStart.format(DateTimeFormatter.ofPattern("d MMM"))} – ${targetEnd.format(DateTimeFormatter.ofPattern("d MMM, yyyy"))}"
-                Range(start, end, title, subtitle, canGoNext = offset < 0)
+                Range(p, start, end, title, subtitle, canGoNext = offset < 0)
             }
             InsightsPeriod.MONTH -> {
                 val targetYm = YearMonth.from(today).plusMonths(offset.toLong())
@@ -126,7 +124,7 @@ class InsightsViewModel(
                 val endDay = if (offset == 0) minOf(today.dayOfMonth, targetYm.lengthOfMonth()) else targetYm.lengthOfMonth()
                 val monthShort = targetYm.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
                 val subtitle = "$monthShort 1 – $monthShort $endDay"
-                Range(start, end, title, subtitle, canGoNext = offset < 0)
+                Range(p, start, end, title, subtitle, canGoNext = offset < 0)
             }
             InsightsPeriod.YEAR -> {
                 val targetYear = today.year + offset
@@ -135,18 +133,21 @@ class InsightsViewModel(
                 val title = "$targetYear"
                 val endDesc = if (offset == 0) "${today.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} ${today.dayOfMonth}" else "Dec 31"
                 val subtitle = "Jan 1 – $endDesc"
-                Range(start, end, title, subtitle, canGoNext = offset < 0)
+                Range(p, start, end, title, subtitle, canGoNext = offset < 0)
             }
         }
     }
 
-    private val netWorthFlow = combine(
+    private val ledgerFlow = combine(
+        transactionRepository.observeBetween(Long.MIN_VALUE, Long.MAX_VALUE),
+        categoryRepository.observeAll(),
         settingsRepository.observeOpeningBalanceMinor(),
-        transactionRepository.observeAllTimeTotal(TransactionType.INCOME),
-        transactionRepository.observeAllTimeTotal(TransactionType.EXPENSE),
-    ) { openBal, allIncome, allExpense ->
-        val computed = openBal + allIncome - allExpense
-        NetWorthData(netWorthMinor = computed)
+    ) { transactions, categories, openBal ->
+        LedgerSnapshot(
+            transactions = transactions,
+            categories = categories,
+            openingBalanceMinor = openBal,
+        )
     }
 
     private val goalsFlow = combine(
@@ -166,75 +167,62 @@ class InsightsViewModel(
         )
     }
 
-    val uiState: StateFlow<InsightsUiState> = range.flatMapLatest { r ->
-        val monthTotalsFlow = combine(
-            transactionRepository.observeMonthTotal(TransactionType.EXPENSE, r.start, r.end),
-            transactionRepository.observeMonthTotal(TransactionType.INCOME, r.start, r.end),
-            transactionRepository.observeCategoryTotals(r.start, r.end),
-        ) { spent, income, categories ->
-            MonthTotals(spentMinor = spent, incomeMinor = income, categories = categories)
+    val uiState: StateFlow<InsightsUiState> = combine(
+        range,
+        ledgerFlow,
+        goalsFlow,
+        settingsRepository.observeHomeCurrency(),
+    ) { r, ledger, gs, currency ->
+        val metrics = InsightsMetricsCalculator.calculate(
+            allTransactions = ledger.transactions,
+            categories = ledger.categories,
+            openingBalanceMinor = ledger.openingBalanceMinor,
+            period = r.period,
+            rangeStart = r.start,
+            rangeEnd = r.end,
+            canGoNext = r.canGoNext,
+            nowMillis = System.currentTimeMillis(),
+        )
+        val expenseCategories = ledger.categories.filter {
+            it.type == TransactionType.EXPENSE.name
+        }
+        val primaryGoal = gs.goals.firstOrNull { it.isPinned } ?: gs.goals.firstOrNull()
+
+        // Calculate live spentMinor for each CategoryCap using the active period's transactions
+        val liveCaps = gs.caps.map { cap ->
+            val spentForCap = metrics.categoryTotals.firstOrNull { it.categoryId == cap.categoryId }?.totalMinor
+                ?: metrics.categoryTotals.firstOrNull { it.categoryName.equals(cap.categoryName, ignoreCase = true) }?.totalMinor
+                ?: 0L
+            cap.copy(spentMinor = spentForCap)
         }
 
-        combine(
-            monthTotalsFlow,
-            netWorthFlow,
-            goalsFlow,
-            settingsRepository.observeHomeCurrency(),
-            categoryRepository.observeByType(TransactionType.EXPENSE),
-        ) { totals, nw, gs, currency, categoriesList ->
-            val spent = totals.spentMinor
-            val netWorth = nw.netWorthMinor
-
-            // Runway calculation: Net Worth / monthly expense
-            val runway = if (spent > 0) {
-                (netWorth.toFloat() / spent.toFloat()).coerceIn(0f, 99f)
-            } else {
-                0.0f
-            }
-
-            val runwayStatus = when {
-                spent == 0L && netWorth == 0L -> "No activity yet"
-                spent == 0L && netWorth > 0L -> "No spending this month"
-                runway < 1.0f -> "Very tight"
-                runway < 3.0f -> "Tight"
-                runway < 6.0f -> "Comfortable"
-                else -> "Healthy"
-            }
-
-            val primaryGoal = gs.goals.firstOrNull { it.isPinned } ?: gs.goals.firstOrNull()
-
-            // Calculate live spentMinor for each CategoryCap using the current month's transactions
-            val liveCaps = gs.caps.map { cap ->
-                val spentForCap = totals.categories.firstOrNull { it.categoryId == cap.categoryId }?.totalMinor
-                    ?: totals.categories.firstOrNull { it.categoryName.equals(cap.categoryName, ignoreCase = true) }?.totalMinor
-                    ?: 0L
-                cap.copy(spentMinor = spentForCap)
-            }
-
-            InsightsUiState(
-                period = period.value,
-                monthTitle = r.title,
-                dateRangeSubtitle = r.subtitle,
-                canGoNext = r.canGoNext,
-                currency = currency,
-                spentMinor = spent,
-                incomeMinor = totals.incomeMinor,
-                balanceMinor = totals.incomeMinor - spent,
-                netWorthMinor = netWorth,
-                runwayMonths = runway,
-                runwayStatus = runwayStatus,
-                categoryTotals = totals.categories,
-                availableCategories = categoriesList,
-                goals = gs.goals,
-                primaryGoal = primaryGoal,
-                pinnedTab = gs.pinnedTab,
-                isNotePinned = gs.isNotePinned,
-                caps = liveCaps,
-                quitTrackers = gs.quitTrackers,
-                habits = gs.habits,
-                boardOrder = gs.boardOrder,
-            )
-        }
+        InsightsUiState(
+            period = r.period,
+            monthTitle = r.title,
+            dateRangeSubtitle = r.subtitle,
+            canGoNext = r.canGoNext,
+            currency = currency,
+            spentMinor = metrics.spentMinor,
+            regularSpentMinor = metrics.regularSpentMinor,
+            oneOffSpentMinor = metrics.oneOffSpentMinor,
+            incomeMinor = metrics.incomeMinor,
+            balanceMinor = metrics.incomeMinor - metrics.spentMinor,
+            netWorthMinor = metrics.netWorthMinor,
+            netWorthHistory = metrics.netWorthHistory,
+            runwayMonths = metrics.runwayMonths,
+            runwayStatus = metrics.runwayStatus,
+            categoryTotals = metrics.categoryTotals,
+            regularCategoryTotals = metrics.regularCategoryTotals,
+            availableCategories = expenseCategories,
+            goals = gs.goals,
+            primaryGoal = primaryGoal,
+            pinnedTab = gs.pinnedTab,
+            isNotePinned = gs.isNotePinned,
+            caps = liveCaps,
+            quitTrackers = gs.quitTrackers,
+            habits = gs.habits,
+            boardOrder = gs.boardOrder,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsUiState())
 
     fun selectPeriod(p: InsightsPeriod) {

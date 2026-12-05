@@ -7,6 +7,9 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import android.provider.Settings
+import android.view.View
+import android.view.Window
+import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -19,15 +22,22 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,9 +75,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
 import com.aditya.moneyish.core.design.GlassAmbientMode
 import com.aditya.moneyish.core.design.GlassBackdropStyle
 import com.aditya.moneyish.core.design.LiquidGlassConfig
@@ -300,6 +312,8 @@ fun Modifier.liquidGlass(
     enabled: Boolean = LocalLiquidGlassEnabled.current,
     sampleOverlayContent: Boolean = false,
     tintOverride: Color? = null,
+    includeDepthShadow: Boolean = true,
+    fadeBottomBorder: Boolean = false,
 ): Modifier {
     if (!enabled) return this
     val baseConfig = LocalLiquidGlassConfig.current
@@ -369,23 +383,40 @@ fun Modifier.liquidGlass(
     )
 
     val spec = if (config.depthEffect) config.specularIntensity else config.specularIntensity * 0.35f
-    val borderBrush = Brush.linearGradient(
-        colors = if (isDark) {
-            listOf(
-                Color.White.copy(alpha = (0.38f * spec).coerceIn(0.04f, 0.55f)),
-                Color.White.copy(alpha = (0.06f * spec).coerceIn(0.02f, 0.16f)),
-                Color.White.copy(alpha = (0.16f * spec).coerceIn(0.02f, 0.28f)),
-            )
-        } else {
-            listOf(
-                Color.White.copy(alpha = (0.95f * spec).coerceIn(0.25f, 0.98f)),
-                Color(0xFF94A3B8).copy(alpha = (0.28f * spec).coerceIn(0.10f, 0.34f)),
-                Color.White.copy(alpha = (0.70f * spec).coerceIn(0.16f, 0.80f)),
-            )
-        },
-    )
+    val borderBrush = if (fadeBottomBorder) {
+        Brush.verticalGradient(
+            0.0f to if (isDark) {
+                Color.White.copy(alpha = (0.42f * spec).coerceIn(0.08f, 0.58f))
+            } else {
+                Color.White.copy(alpha = (0.95f * spec).coerceIn(0.35f, 0.98f))
+            },
+            0.30f to if (isDark) {
+                Color.White.copy(alpha = (0.14f * spec).coerceIn(0.03f, 0.22f))
+            } else {
+                Color(0xFF94A3B8).copy(alpha = (0.28f * spec).coerceIn(0.10f, 0.36f))
+            },
+            0.78f to Color.Transparent,
+            1.0f to Color.Transparent,
+        )
+    } else {
+        Brush.linearGradient(
+            colors = if (isDark) {
+                listOf(
+                    Color.White.copy(alpha = (0.38f * spec).coerceIn(0.04f, 0.55f)),
+                    Color.White.copy(alpha = (0.06f * spec).coerceIn(0.02f, 0.16f)),
+                    Color.White.copy(alpha = (0.16f * spec).coerceIn(0.02f, 0.28f)),
+                )
+            } else {
+                listOf(
+                    Color.White.copy(alpha = (0.95f * spec).coerceIn(0.25f, 0.98f)),
+                    Color(0xFF94A3B8).copy(alpha = (0.28f * spec).coerceIn(0.10f, 0.34f)),
+                    Color.White.copy(alpha = (0.70f * spec).coerceIn(0.16f, 0.80f)),
+                )
+            },
+        )
+    }
 
-    val depthShadowModifier = if (config.depthEffect) {
+    val depthShadowModifier = if (includeDepthShadow && config.depthEffect) {
         Modifier.shadow(
             elevation = if (isDark) {
                 if (sampleOverlayContent) 16.dp else 8.dp
@@ -513,17 +544,203 @@ fun Modifier.consumePointerPasses(): Modifier = pointerInput(Unit) {
 }
 
 /**
- * Local frosted styling for ModalBottomSheets (which reside in separate native Android windows).
+ * Opaque smoked/frosted fallback container colors for ModalBottomSheets (which live in
+ * separate native Android windows) so unblurred screen text never bleeds raw behind sheets.
+ * Sheets needing full refraction + aurora backdrop wrap their content in [LiquidGlassSheetSurface].
  */
 @Composable
 fun liquidGlassSheetContainerColor(fallback: Color): Color {
     if (!LocalLiquidGlassEnabled.current) return fallback
     val isDark = MoneyishTheme.colors.background.luminance() < 0.5f
-    val tintOpacity = LocalLiquidGlassConfig.current.tintOpacity
-    return if (isDark) {
-        Color(0xFF151520).copy(alpha = (0.78f + tintOpacity * 0.25f).coerceIn(0.78f, 0.95f))
-    } else {
-        Color(0xFFFFFFFF).copy(alpha = (0.86f + tintOpacity * 0.16f).coerceIn(0.84f, 0.96f))
+    return if (isDark) Color(0xFF141722) else Color(0xFFF6F7FB)
+}
+
+private fun findDialogWindow(view: View): Window? {
+    var parent = view.parent
+    while (parent != null) {
+        if (parent is DialogWindowProvider) return parent.window
+        parent = parent.parent
+    }
+    return null
+}
+
+/**
+ * Full Dark / Light / Liquid Glass container for ModalBottomSheets.
+ * - Solid Dark & Light: crisp elevated card fill, subtle fading top rim & optional accent glow.
+ * - Liquid Glass: enables cross-window blur-behind on supported devices, renders an opaque-backed
+ *   sheet-scoped aurora + accent bloom backdrop captured for [Modifier.liquidGlass] AGSL edge
+ *   refraction and frosted top sheen, and provides [LocalAuroraBackdropState] to inner glass cards.
+ */
+@Composable
+fun LiquidGlassSheetSurface(
+    modifier: Modifier = Modifier,
+    accentColor: Color? = null,
+    solidBackground: Color? = null,
+    solidBorderColor: Color? = null,
+    topCornerRadius: Dp = 28.dp,
+    showDragHandle: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+    val isGlass = LocalLiquidGlassEnabled.current
+    val sheetShape = remember(topCornerRadius) {
+        RoundedCornerShape(topStart = topCornerRadius, topEnd = topCornerRadius)
+    }
+
+    val view = LocalView.current
+    if (isGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        DisposableEffect(view) {
+            val dialogWindow = findDialogWindow(view)
+            val wm = dialogWindow?.context?.getSystemService(WindowManager::class.java)
+            val supportsBlur = wm?.isCrossWindowBlurEnabled == true
+            if (dialogWindow != null && supportsBlur) {
+                runCatching {
+                    dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    dialogWindow.attributes = dialogWindow.attributes.apply {
+                        blurBehindRadius = 24
+                    }
+                }
+            }
+            onDispose {
+                if (dialogWindow != null && supportsBlur) {
+                    runCatching {
+                        dialogWindow.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    }
+                }
+            }
+        }
+    }
+
+    val defaultSolidBg = solidBackground ?: if (isDark) Color(0xFF141418) else Color(0xFFFFFFFF)
+    val defaultSolidBorder = solidBorderColor ?: if (isDark) Color(0xFF26262C) else Color(0xFFE2E2EA)
+
+    if (!isGlass) {
+        val rimBrush = Brush.verticalGradient(
+            0.0f to defaultSolidBorder,
+            0.42f to defaultSolidBorder.copy(alpha = 0.35f),
+            0.85f to Color.Transparent,
+            1.0f to Color.Transparent,
+        )
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(sheetShape)
+                .background(defaultSolidBg)
+                .then(
+                    if (accentColor != null) {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                0.0f to accentColor.copy(alpha = if (isDark) 0.16f else 0.09f),
+                                0.38f to accentColor.copy(alpha = if (isDark) 0.04f else 0.02f),
+                                0.65f to Color.Transparent,
+                            ),
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .border(width = 0.75.dp, brush = rimBrush, shape = sheetShape),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (showDragHandle) {
+                    SheetTopDragHandle(isDark = isDark, isGlass = false)
+                }
+                content()
+            }
+        }
+        return
+    }
+
+    val sheetBackdropState = rememberLiquidBackdropSourceState()
+    ProvideAuroraBackdrop(sheetBackdropState) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(sheetShape),
+        ) {
+            // Sheet-scoped opaque-backed atmospheric & accent backdrop so text stays crisp
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .liquidBackdropSource(sheetBackdropState),
+            ) {
+                LiquidAuroraBackdrop(modifier = Modifier.fillMaxSize())
+                if (accentColor != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to accentColor.copy(alpha = if (isDark) 0.28f else 0.15f),
+                                    0.32f to accentColor.copy(alpha = if (isDark) 0.09f else 0.05f),
+                                    0.68f to Color.Transparent,
+                                ),
+                            ),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to if (isDark) {
+                                        Color(0xFF2B324B).copy(alpha = 0.24f)
+                                    } else {
+                                        Color(0xFFDCE7F7).copy(alpha = 0.36f)
+                                    },
+                                    0.45f to Color.Transparent,
+                                ),
+                            ),
+                    )
+                }
+            }
+
+            // Frosted Liquid Glass shell refracting & blurring the sheet backdrop
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(
+                        shape = sheetShape,
+                        borderWidth = 1.dp,
+                        enabled = true,
+                        includeDepthShadow = false,
+                        fadeBottomBorder = true,
+                    ),
+            ) {
+                if (showDragHandle) {
+                    SheetTopDragHandle(isDark = isDark, isGlass = true)
+                }
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetTopDragHandle(
+    isDark: Boolean,
+    isGlass: Boolean,
+) {
+    val handleColor = when {
+        isGlass && isDark -> Color.White.copy(alpha = 0.26f)
+        isGlass && !isDark -> Color(0xFF1C1C1E).copy(alpha = 0.18f)
+        isDark -> Color(0xFF3E3E48)
+        else -> Color(0xFFC8C8D2)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp, bottom = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(38.dp)
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(handleColor),
+        )
     }
 }
 

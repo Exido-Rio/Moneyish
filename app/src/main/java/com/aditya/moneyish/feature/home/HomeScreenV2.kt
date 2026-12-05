@@ -324,7 +324,7 @@ fun HomeScreenV2Content(
     val lastDayStr = "$monthShort $daysInMonth"
 
     val budget = state.budgetMinor
-    val spent = state.spentMinor
+    val spent = state.everydaySpendMinor
     val limitMinor = budget ?: 0L
     val currency = state.homeCurrency
     val currSym = currencySymbol(currency)
@@ -919,7 +919,11 @@ fun HomeScreenV2Content(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = item.category.name,
+                                        text = if (item.transaction.isOneOff) {
+                                            "${item.category.name} · One-off"
+                                        } else {
+                                            item.category.name
+                                        },
                                         fontFamily = InterFontFamily,
                                         fontWeight = FontWeight.Normal,
                                         fontSize = 12.5.sp,

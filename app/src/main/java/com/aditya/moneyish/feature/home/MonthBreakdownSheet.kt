@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -30,13 +31,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.design.components.CategoryColors
 import com.aditya.moneyish.core.design.components.CategoryIcon
-import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
+import com.aditya.moneyish.core.design.components.LiquidGlassSheetSurface
+import com.aditya.moneyish.core.design.components.glassSurfaceColor
+import com.aditya.moneyish.core.design.components.liquidGlass
 import com.aditya.moneyish.core.money.Money
 import java.time.Instant
 import java.time.LocalDate
@@ -66,6 +71,8 @@ fun MonthBreakdownSheet(
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+    val isGlass = LocalLiquidGlassEnabled.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val today = remember { LocalDate.now() }
     val daysElapsed = remember(today) { today.dayOfMonth.coerceAtLeast(1) }
@@ -95,25 +102,25 @@ fun MonthBreakdownSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = liquidGlassSheetContainerColor(SheetBackground),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 10.dp)
-                    .width(38.dp)
-                    .height(4.dp)
-                    .background(colors.surfaceHigh, CircleShape),
-            )
-        },
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        scrimColor = Color.Black.copy(alpha = if (isDark) 0.62f else 0.38f),
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         modifier = modifier,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 6.dp)
-                .navigationBarsPadding(),
+        LiquidGlassSheetSurface(
+            solidBackground = SheetBackground,
+            solidBorderColor = BorderColor,
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
+                    .navigationBarsPadding(),
+            ) {
             // 1. Headline: SPENT THIS MONTH
             Text(
                 text = "SPENT THIS MONTH",
@@ -130,20 +137,28 @@ fun MonthBreakdownSheet(
                 color = colors.textPrimary,
             )
             Spacer(Modifier.height(4.dp))
+            val expenseSummary = buildString {
+                append("Since $monthStartFormatted · ${state.monthExpenses.size} expenses")
+                if (state.oneOffSpendMinor > 0L) {
+                    append(" (incl. ${Money.formatMinorWhole(state.oneOffSpendMinor, state.homeCurrency)} one-off)")
+                }
+            }
             Text(
-                text = "Since $monthStartFormatted · ${state.monthExpenses.size} expenses",
+                text = expenseSummary,
                 fontSize = 13.sp,
                 color = TextMuted,
             )
 
             // 2. Metric Capsule Card: PER DAY / BY [TODAY] / BUDGET USED
+            val metricCardShape = RoundedCornerShape(18.dp)
             Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = CardBackground,
-                border = BorderStroke(1.dp, BorderColor),
+                shape = metricCardShape,
+                color = glassSurfaceColor(CardBackground),
+                border = if (isGlass) null else BorderStroke(0.75.dp, BorderColor),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 18.dp, bottom = 10.dp),
+                    .padding(top = 18.dp, bottom = 10.dp)
+                    .liquidGlass(metricCardShape, borderWidth = 0.75.dp),
             ) {
                 Row(
                     modifier = Modifier
@@ -297,7 +312,10 @@ fun MonthBreakdownSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(3.5.dp)
-                                    .background(colors.surface, CircleShape),
+                                    .background(
+                                        color = if (isDark) Color(0xFF2A2A31) else Color(0xFFE4E4EC),
+                                        shape = CircleShape,
+                                    ),
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -402,7 +420,7 @@ fun MonthBreakdownSheet(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "${item.category.name} · $dateStr",
+                                text = "${item.category.name} · $dateStr${if (item.transaction.isOneOff) " · One-off" else ""}",
                                 fontSize = 12.sp,
                                 color = TextMuted,
                             )
@@ -419,7 +437,8 @@ fun MonthBreakdownSheet(
                 }
             }
 
-            Spacer(Modifier.height(48.dp))
+            Spacer(Modifier.height(36.dp))
+        }
         }
     }
 }

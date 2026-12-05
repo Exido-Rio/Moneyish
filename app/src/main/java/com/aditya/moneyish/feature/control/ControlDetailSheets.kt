@@ -1,11 +1,7 @@
 package com.aditya.moneyish.feature.control
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -16,10 +12,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -31,31 +29,30 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Savings
-import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,26 +66,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aditya.moneyish.R
+import com.aditya.moneyish.core.design.InterFontFamily
+import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.LiquidGlassSheetSurface
+import com.aditya.moneyish.core.design.components.glassSurfaceColor
+import com.aditya.moneyish.core.design.components.liquidGlass
 import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.feature.insights.CategoryCap
@@ -99,6 +98,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
 
 /**
@@ -709,13 +712,112 @@ fun SidePillItem(
 }
 
 /**
- * 1. Rich Goal Detail Bottom Sheet with 3 Interactive Micro-Widgets:
- * - Header with Pin / Unpin action (Reference Image 4)
- * - Widget 1: Milestone Slider/Journey Track (0% -> 25% -> 50% -> 75% -> 100%)
- * - Widget 2: "NEXT STOP" Bento Card with remaining amount & ETA
- * - Widget 3: Quick Add Money tactile chips (+₹100, +₹500, +₹1,000)
+ * Shared scaffold for Focus pinned/detail sheets adapting seamlessly to Dark, Light, and Liquid Glass.
  */
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FocusDetailSheetScaffold(
+    accentColor: Color,
+    tagLabel: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.(FocusPalette, Boolean, Boolean) -> Unit,
+) {
+    val palette = FocusColors.palette()
+    val isDark = FocusColors.IsDark
+    val isGlass = LocalLiquidGlassEnabled.current
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        scrimColor = Color.Black.copy(alpha = if (isDark) 0.62f else 0.38f),
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        LiquidGlassSheetSurface(
+            accentColor = accentColor,
+            solidBackground = palette.card,
+            solidBorderColor = palette.border,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 22.dp, vertical = 4.dp)
+                    .padding(bottom = 26.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = tagLabel,
+                        style = TextStyle(
+                            fontFamily = InterFontFamily,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.4.sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                        color = accentColor,
+                    )
+
+                    val closeBg = when {
+                        isGlass && isDark -> Color.White.copy(alpha = 0.11f)
+                        isGlass && !isDark -> Color(0xFF1C1C1E).copy(alpha = 0.08f)
+                        isDark -> Color(0xFF26262F)
+                        else -> Color(0xFFE9E9F0)
+                    }
+                    val closeBorder = when {
+                        isGlass && isDark -> BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f))
+                        isGlass && !isDark -> BorderStroke(0.75.dp, Color.Black.copy(alpha = 0.08f))
+                        else -> null
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = closeBg,
+                            border = closeBorder,
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Close",
+                                    tint = palette.text,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                content(palette, isDark, isGlass)
+            }
+        }
+    }
+}
+
+/**
+ * 1. Savings Goal Detail Bottom Sheet:
+ * - Uppercase "SAVINGS GOAL" header + close button + soft violet top glow
+ * - Large saved figure + non-overlapping target amount & percentage
+ * - Capsule progress bar with 25% / 50% / 75% tick marks and centered midpoint label
+ * - Next stop distance & ETA
+ * - 4 quick contribution pills (+₹100, +₹500, +₹1,000, +₹2,500) + primary "+ Add money" button
+ */
 @Composable
 fun GoalDetailBottomSheet(
     goal: SavingsGoal,
@@ -725,337 +827,356 @@ fun GoalDetailBottomSheet(
     onAddMoney: (Long) -> Unit,
     onDelete: () -> Unit,
 ) {
-    val colors = MoneyishTheme.colors
     val haptic = LocalHapticFeedback.current
+    var showCustomAddDialog by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = liquidGlassSheetContainerColor(colors.surface),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // Header: Category Tag & Pin / Unpin Toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_pin_filled),
-                        contentDescription = null,
-                        tint = colors.tabGoals,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = if (goal.isPinned) "GOALS · PINNED" else "SAVINGS GOAL",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = colors.tabGoals,
-                    )
-                }
+    val progressFraction = if (goal.targetAmountMinor > 0L) {
+        (goal.savedAmountMinor.toFloat() / goal.targetAmountMinor.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val isGoalReached = goal.targetAmountMinor > 0L && goal.savedAmountMinor >= goal.targetAmountMinor
+    val awayMinor = goal.awayFromNextStopMinor
+    val midpointMinor = goal.targetAmountMinor / 2L
 
-                // Pin / Pinned toggle button with consistent pushpin icon
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (goal.isPinned) colors.tabGoals.copy(alpha = 0.2f) else colors.surfaceHigh,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (goal.isPinned) colors.tabGoals else colors.surfaceHigh,
-                    ),
-                    modifier = Modifier.clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onTogglePin()
-                    },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(
-                                if (goal.isPinned) R.drawable.ic_pin_filled else R.drawable.ic_pin_outline,
-                            ),
-                            contentDescription = if (goal.isPinned) "Pinned" else "Pin",
-                            tint = if (goal.isPinned) colors.tabGoals else colors.textSecondary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = if (goal.isPinned) "Pinned" else "Pin",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (goal.isPinned) colors.tabGoals else colors.textSecondary,
-                        )
-                    }
-                }
+    val stopEtaText = remember(goal.monthlyPaceMinor, awayMinor, goal.targetDateMonthYear, isGoalReached, currency) {
+        when {
+            isGoalReached -> "Target reached — congrats!"
+            goal.monthlyPaceMinor > 0L && awayMinor > 0L -> {
+                val months = ceil(awayMinor.toDouble() / goal.monthlyPaceMinor.toDouble()).toLong().coerceAtLeast(1L)
+                val etaLabel = LocalDate.now().plusMonths(months)
+                    .format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH))
+                "At ${Money.formatMinorWhole(goal.monthlyPaceMinor, currency)} a month, about $etaLabel"
             }
-
-            // Title & Progress summary
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = goal.name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
-                )
-                Text(
-                    text = "${Money.formatMinorWhole(goal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.tabGoals,
-                )
-                if (goal.monthlyPaceMinor > 0L) {
-                    Text(
-                        text = "≈ ${Money.formatMinorWhole(goal.monthlyPaceMinor, currency)} a month · Target ${goal.targetDateMonthYear}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textTertiary,
-                    )
-                }
-            }
-
-            // WIDGET 1: Milestone Slider Track (matching Image 4!)
-            MilestoneJourneyTrack(
-                goal = goal,
-                currency = currency,
-            )
-
-            // WIDGET 2: "NEXT STOP" Bento Card (matching Image 4!)
-            val nextStopMinor = goal.nextStopMinor
-            val awayMinor = goal.awayFromNextStopMinor
-
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = colors.glowPurple.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, colors.tabGoals.copy(alpha = 0.3f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "NEXT STOP · ${Money.formatMinorWhole(nextStopMinor, currency)}",
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = colors.tabGoals,
-                        )
-                        Text(
-                            text = "${Money.formatMinorWhole(awayMinor, currency)} away",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary,
-                        )
-                        if (goal.monthlyPaceMinor > 0L) {
-                            Text(
-                                text = "Arrive by ${goal.targetDateMonthYear} at ${Money.formatMinorWhole(goal.monthlyPaceMinor, currency)}/mo",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary,
-                            )
-                        }
-                    }
-
-                    // Add money primary CTA button
-                    Button(
-                        onClick = { onAddMoney(500_00L) },
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.textPrimary),
-                        shape = RoundedCornerShape(20.dp),
-                    ) {
-                        Text(
-                            text = "Add money",
-                            fontWeight = FontWeight.Bold,
-                            color = colors.background,
-                        )
-                    }
-                }
-            }
-
-            // WIDGET 3: Quick Add Contribution Chips
-            Text(
-                text = "QUICK DEPOSIT",
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                fontWeight = FontWeight.Bold,
-                color = colors.textTertiary,
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(
-                    100_00L to "+₹100",
-                    500_00L to "+₹500",
-                    1000_00L to "+₹1,000",
-                    2500_00L to "+₹2,500",
-                ).forEach { (amount, label) ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.surfaceHigh,
-                        border = BorderStroke(1.dp, colors.tabGoals.copy(alpha = 0.2f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onAddMoney(amount)
-                            },
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.textPrimary,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Delete action button
-            TextButton(
-                onClick = {
-                    onDelete()
-                    onDismiss()
-                },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = null,
-                    tint = colors.spend,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "Delete Goal",
-                    color = colors.spend,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
+            goal.targetDateMonthYear.isNotBlank() -> "Target ${goal.targetDateMonthYear}"
+            else -> null
         }
     }
-}
 
-/**
- * Milestone Slider / Track from Reference Image 4:
- * Shows horizontal step line connecting intermediate quarter goals.
- */
-@Composable
-private fun MilestoneJourneyTrack(
-    goal: SavingsGoal,
-    currency: String,
-) {
-    val colors = MoneyishTheme.colors
-    val milestones = goal.milestones
-    val saved = goal.savedAmountMinor
+    val goalPalette = FocusColors.palette()
+    val goalAccent = goalPalette.violet
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Line with circles
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(30.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            // Background track
-            Canvas(modifier = Modifier.fillMaxWidth().height(4.dp)) {
-                drawLine(
-                    color = Color.White.copy(alpha = 0.15f),
-                    start = Offset(0f, size.height / 2),
-                    end = Offset(size.width, size.height / 2),
-                    strokeWidth = 4.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-                val progressFraction = (goal.progressPercent / 100f).coerceIn(0f, 1f)
-                drawLine(
-                    color = colors.tabGoals,
-                    start = Offset(0f, size.height / 2),
-                    end = Offset(size.width * progressFraction, size.height / 2),
-                    strokeWidth = 4.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
+    FocusDetailSheetScaffold(
+        accentColor = goalAccent,
+        tagLabel = "SAVINGS GOAL",
+        onDismiss = onDismiss,
+    ) { palette, isDark, isGlass ->
+        // Title & Pace Subtitle
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = goal.name,
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = palette.text,
+            )
+
+            val subParts = buildList {
+                if (goal.targetDateMonthYear.isNotBlank()) add("Target ${goal.targetDateMonthYear}")
+                if (goal.monthlyPaceMinor > 0L) add("≈ ${Money.formatMinorWhole(goal.monthlyPaceMinor, currency)} a month")
             }
-
-            // Milestone nodes
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                milestones.forEachIndexed { index, mAmount ->
-                    val isReached = saved >= mAmount
-                    val isNext = !isReached && (index == 0 || saved >= milestones[index - 1])
-
-                    Box(
-                        modifier = Modifier
-                            .size(if (isNext) 20.dp else 14.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    isReached -> colors.tabGoals
-                                    isNext -> colors.accent
-                                    else -> colors.surfaceHigh
-                                },
-                            )
-                            .then(
-                                if (isNext) Modifier.border(2.dp, Color.White, CircleShape) else Modifier,
-                            ),
-                    )
-                }
+            if (subParts.isNotEmpty()) {
+                Text(
+                    text = subParts.joinToString(" · "),
+                    style = focusTabularStyle(14f, FontWeight.Normal),
+                    color = palette.muted,
+                )
             }
         }
 
-        // Milestone Amount labels
+        // Saved Hero Row: weight + padding keeps target and percentage from colliding
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
         ) {
-            milestones.forEach { mAmount ->
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
                 Text(
-                    text = Money.formatMinorCompact(mAmount, currency),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                    color = colors.textSecondary,
+                    text = Money.formatMinorWhole(goal.savedAmountMinor, currency),
+                    style = focusTabularStyle(32f, FontWeight.Bold),
+                    color = palette.text,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
+                    style = focusTabularStyle(14.5f, FontWeight.Normal),
+                    color = palette.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
+
+            Text(
+                text = "${goal.progressPercent}%",
+                style = focusTabularStyle(20f, FontWeight.Bold),
+                color = goalAccent,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(bottom = 2.dp),
+            )
+        }
+
+        // Progress Bar + Quarter Milestone Ticks (25%, 50%, 75%) & Midpoint Label
+        val trackColor = if (isGlass) palette.text.copy(alpha = if (isDark) 0.13f else 0.10f) else palette.track
+        val barStart = if (isDark) Color(0xFF8B6CF6) else Color(0xFF6D28D9)
+        val barEnd = if (isDark) Color(0xFFC4B5FD) else Color(0xFF8B5CF6)
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(CircleShape)
+                    .background(trackColor),
+            ) {
+                if (progressFraction > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progressFraction)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(Brush.horizontalGradient(listOf(barStart, barEnd))),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            val subtleTick = if (isGlass) palette.muted.copy(alpha = 0.45f) else palette.tertiary.copy(alpha = 0.7f)
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp),
+            ) {
+                listOf(0.25f to false, 0.50f to true, 0.75f to false).forEach { (frac, isCenter) ->
+                    val x = size.width * frac
+                    val h = if (isCenter) 9.dp.toPx() else 6.dp.toPx()
+                    drawLine(
+                        color = if (isCenter) goalAccent else subtleTick,
+                        start = Offset(x, 0f),
+                        end = Offset(x, h),
+                        strokeWidth = if (isCenter) 1.5.dp.toPx() else 1.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+
+            Text(
+                text = Money.formatMinorWhole(midpointMinor, currency),
+                style = focusTabularStyle(11.5f, FontWeight.SemiBold),
+                color = goalAccent,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+            )
+        }
+
+        // Next Stop Info
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = if (isGoalReached) {
+                    "Goal reached!"
+                } else {
+                    "${Money.formatMinorWhole(awayMinor, currency)} to your next stop"
+                },
+                style = focusTabularStyle(15.5f, FontWeight.SemiBold),
+                color = if (isGoalReached) palette.mint else palette.text,
+            )
+            if (stopEtaText != null) {
+                Text(
+                    text = stopEtaText,
+                    style = focusTabularStyle(13f, FontWeight.Normal),
+                    color = palette.muted,
                 )
             }
         }
+
+        // 4 Quick Deposit Pill Chips (+₹100, +₹500, +₹1,000, +₹2,500)
+        val chipBg = if (isDark) Color(0xFF1C1B24) else Color(0xFFF3F2FA)
+        val chipBorder = if (isDark) Color(0xFF2D2B38) else Color(0xFFDED9F2)
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(100_00L, 500_00L, 1000_00L, 2500_00L).forEach { amount ->
+                val chipLabel = "+${Money.formatMinorWhole(amount, currency)}"
+                Surface(
+                    shape = CircleShape,
+                    color = glassSurfaceColor(chipBg),
+                    border = if (isGlass) null else BorderStroke(0.75.dp, chipBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .liquidGlass(
+                            shape = CircleShape,
+                            borderWidth = 0.75.dp,
+                            tintOverride = goalAccent.copy(alpha = if (isDark) 0.14f else 0.10f),
+                            includeDepthShadow = false,
+                        )
+                        .clip(CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onAddMoney(amount)
+                        },
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = chipLabel,
+                            style = focusTabularStyle(12.5f, FontWeight.SemiBold),
+                            color = palette.text,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Primary Full-Width CTA Pill Button: + Add money
+        val ctaBg = if (isDark) Color(0xFFC4AFFF) else Color(0xFF7C3AED)
+        val ctaContent = if (isDark) Color(0xFF12101A) else Color.White
+
+        Button(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                showCustomAddDialog = true
+            },
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = ctaBg,
+                contentColor = ctaContent,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = null,
+                tint = ctaContent,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "Add money",
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
+                color = ctaContent,
+            )
+        }
+    }
+
+    if (showCustomAddDialog) {
+        GoalCustomContributionDialog(
+            goalName = goal.name,
+            currency = currency,
+            accentColor = goalAccent,
+            onDismiss = { showCustomAddDialog = false },
+            onConfirm = { amountMinor ->
+                showCustomAddDialog = false
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onAddMoney(amountMinor)
+            },
+        )
     }
 }
 
-private fun Modifier.border(width: androidx.compose.ui.unit.Dp, color: Color, shape: androidx.compose.ui.graphics.Shape): Modifier =
-    this.then(Modifier.clip(shape).background(color).padding(width))
+@Composable
+private fun GoalCustomContributionDialog(
+    goalName: String,
+    currency: String,
+    accentColor: Color,
+    onDismiss: () -> Unit,
+    onConfirm: (Long) -> Unit,
+) {
+    val palette = FocusColors.palette()
+    var input by remember { mutableStateOf("") }
+    val parsedMinor = remember(input, currency) { Money.parseToMinor(input, currency) }
+    val canSubmit = parsedMinor != null && parsedMinor > 0L
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = liquidGlassSheetContainerColor(palette.card),
+        title = {
+            Text(
+                text = "Add to $goalName",
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = palette.text,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Enter amount ($currency):",
+                    style = TextStyle(fontFamily = InterFontFamily, fontSize = 13.sp),
+                    color = palette.muted,
+                )
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { raw -> input = raw.filter { it.isDigit() || it == '.' } },
+                    placeholder = { Text("500", color = palette.tertiary) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = palette.text,
+                        unfocusedTextColor = palette.text,
+                        focusedBorderColor = accentColor,
+                        unfocusedBorderColor = palette.border,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = canSubmit,
+                onClick = {
+                    if (canSubmit) onConfirm(parsedMinor!!)
+                },
+            ) {
+                Text(
+                    text = "Add",
+                    color = if (canSubmit) accentColor else palette.tertiary,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = palette.muted)
+            }
+        },
+    )
+}
 
 /**
- * 2. Rich Spending Cap Detail Bottom Sheet (Reference Image 5):
- * - Header with Pin / Unpin
- * - Widget 1: Daily Safe Allowance & Burn Rate ("₹1,919 left • about ₹174 a day until the month ends")
- * - Widget 2: Limit consumption gauge bar
- * - Widget 3: Quick budget adjustments
+ * 2. Spending Cap Detail Bottom Sheet:
+ * - Uppercase "SPENDING CAP" header + close button + warm amber top glow
+ * - Hero remaining / over amount with "% used" aligned cleanly
+ * - Capsule limit meter with spent/limit caption row
+ * - Two-column footer separated by vertical hairline: Days left | Daily allowance
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CapDetailBottomSheet(
     cap: CategoryCap,
@@ -1064,234 +1185,173 @@ fun CapDetailBottomSheet(
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val colors = MoneyishTheme.colors
-    val haptic = LocalHapticFeedback.current
-
     val remainingMinor = maxOf(0L, cap.limitMinor - cap.spentMinor)
     val isOver = cap.spentMinor > cap.limitMinor
-    val fraction = if (cap.limitMinor > 0) (cap.spentMinor.toFloat() / cap.limitMinor.toFloat()).coerceIn(0f, 1f) else 0f
+    val overMinor = (cap.spentMinor - cap.limitMinor).coerceAtLeast(0L)
+    val fraction = if (cap.limitMinor > 0L) (cap.spentMinor.toFloat() / cap.limitMinor.toFloat()).coerceIn(0f, 1f) else 0f
+    val percentUsed = if (cap.limitMinor > 0L) ((cap.spentMinor.toDouble() / cap.limitMinor.toDouble()) * 100.0).roundToInt() else 0
 
-    // Days remaining in month
-    val today = LocalDate.now()
-    val daysInMonth = today.lengthOfMonth()
-    val dayOfMonth = today.dayOfMonth
-    val daysLeft = (daysInMonth - dayOfMonth + 1).coerceAtLeast(1)
-    val dailyAllowanceMinor = (remainingMinor / daysLeft).coerceAtLeast(0L)
+    val today = remember { LocalDate.now() }
+    val daysLeft = (today.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
+    val dailyAllowanceMinor = if (isOver) {
+        0L
+    } else {
+        (remainingMinor.toDouble() / daysLeft.toDouble()).roundToLong().coerceAtLeast(0L)
+    }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = liquidGlassSheetContainerColor(colors.surface),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // Header with Pin / Unpin
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_pin_filled),
-                        contentDescription = null,
-                        tint = colors.tabCaps,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = if (cap.isPinned) "CAPS · PINNED" else "SPEND CAP",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = colors.tabCaps,
-                    )
-                }
+    val capPalette = FocusColors.palette()
+    val stateAccent = if (isOver) capPalette.destructive else capPalette.amber
 
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (cap.isPinned) colors.tabCaps.copy(alpha = 0.2f) else colors.surfaceHigh,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (cap.isPinned) colors.tabCaps else colors.surfaceHigh,
-                    ),
-                    modifier = Modifier.clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onTogglePin()
-                    },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(
-                                if (cap.isPinned) R.drawable.ic_pin_filled else R.drawable.ic_pin_outline,
-                            ),
-                            contentDescription = if (cap.isPinned) "Pinned" else "Pin",
-                            tint = if (cap.isPinned) colors.tabCaps else colors.textSecondary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = if (cap.isPinned) "Pinned" else "Pin",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (cap.isPinned) colors.tabCaps else colors.textSecondary,
-                        )
-                    }
-                }
-            }
-
-            // Cap Name & Overview
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "${cap.categoryName} Cap",
-                    style = MaterialTheme.typography.headlineSmall,
+    FocusDetailSheetScaffold(
+        accentColor = stateAccent,
+        tagLabel = "SPENDING CAP",
+        onDismiss = onDismiss,
+    ) { palette, isDark, isGlass ->
+        // Title & Monthly Limit Subtitle
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "${cap.categoryName} Cap",
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
-                )
+                ),
+                color = palette.text,
+            )
+            Text(
+                text = "No more than ${Money.formatMinorWhole(cap.limitMinor, currency)} a month",
+                style = focusTabularStyle(14f, FontWeight.Normal),
+                color = palette.muted,
+            )
+        }
+
+        // Remaining / Over Hero + "% used"
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
                 Text(
-                    text = "No more than ${Money.formatMinorWhole(cap.limitMinor, currency)} a month",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
+                    text = Money.formatMinorWhole(if (isOver) overMinor else remainingMinor, currency),
+                    style = focusTabularStyle(34f, FontWeight.Bold),
+                    color = if (isOver) palette.destructive else palette.text,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = if (isOver) "over" else "left",
+                    style = focusTabularStyle(15f, FontWeight.Medium),
+                    color = if (isOver) palette.destructive.copy(alpha = 0.85f) else palette.muted,
+                    modifier = Modifier.padding(bottom = 5.dp),
                 )
             }
 
-            // WIDGET 1: Daily Safe Allowance Hero Bento (matching Image 5!)
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = colors.surfaceHigh,
-                border = BorderStroke(1.dp, if (isOver) colors.spend.copy(alpha = 0.4f) else colors.tabCaps.copy(alpha = 0.3f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "THIS MONTH SO FAR",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textTertiary,
-                    )
+            Text(
+                text = "$percentUsed% used",
+                style = focusTabularStyle(14.5f, FontWeight.SemiBold),
+                color = stateAccent,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+        }
 
-                    // Large horizontal progress bar with embedded text
+        // Capsule Limit Meter + Spent / Limit Labels
+        val trackColor = if (isGlass) palette.text.copy(alpha = if (isDark) 0.13f else 0.10f) else palette.track
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(11.dp)
+                    .clip(CircleShape)
+                    .background(trackColor),
+            ) {
+                if (fraction > 0f) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(17.dp))
-                            .background(Color.White.copy(alpha = 0.08f)),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(fraction)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(17.dp))
-                                .background(if (isOver) colors.spend else colors.tabCaps),
-                        )
-                        Text(
-                            text = "${Money.formatMinorWhole(cap.spentMinor, currency)} of ${Money.formatMinorWhole(cap.limitMinor, currency)} this month",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (fraction > 0.5f) InkPrimary else colors.textPrimary,
-                            modifier = Modifier.padding(horizontal = 14.dp),
-                        )
-                    }
-
-                    // Burn rate footnote (directly inspired by Image 5)
-                    Text(
-                        text = if (isOver) {
-                            "⚠️ Over budget by ${Money.formatMinorWhole(cap.spentMinor - cap.limitMinor, currency)}!"
-                        } else {
-                            "${Money.formatMinorWhole(remainingMinor, currency)} left · about ${Money.formatMinorWhole(dailyAllowanceMinor, currency)} a day until the month ends"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = if (isOver) colors.spend else colors.textSecondary,
+                            .fillMaxWidth(fraction)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(stateAccent),
                     )
                 }
             }
 
-            // WIDGET 2: Days Remaining Stat Cards
+            Spacer(Modifier.height(8.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.surfaceHigh,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "Days Left",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textTertiary,
-                        )
-                        Text(
-                            text = "$daysLeft ${if (daysLeft == 1) "day" else "days"}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary,
-                        )
-                    }
-                }
+                Text(
+                    text = "${Money.formatMinorWhole(cap.spentMinor, currency)} spent",
+                    style = focusTabularStyle(12.5f, FontWeight.Normal),
+                    color = palette.muted,
+                )
+                Text(
+                    text = "${Money.formatMinorWhole(cap.limitMinor, currency)} limit",
+                    style = focusTabularStyle(12.5f, FontWeight.Normal),
+                    color = palette.muted,
+                )
+            }
+        }
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.surfaceHigh,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "Daily Allowance",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textTertiary,
-                        )
-                        Text(
-                            text = Money.formatMinorCompact(dailyAllowanceMinor, currency),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isOver) colors.spend else colors.income,
-                        )
-                    }
-                }
+        val dividerColor = if (isGlass) palette.text.copy(alpha = if (isDark) 0.10f else 0.08f) else palette.hairline
+        HorizontalDivider(color = dividerColor, thickness = 0.75.dp)
+
+        // Two-Column Footer: Days left | Daily allowance
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "Days left",
+                    style = TextStyle(fontFamily = InterFontFamily, fontSize = 12.5.sp),
+                    color = palette.muted,
+                )
+                Text(
+                    text = "$daysLeft ${if (daysLeft == 1) "day" else "days"}",
+                    style = focusTabularStyle(18f, FontWeight.Bold),
+                    color = palette.text,
+                )
             }
 
-            // Delete action button
-            TextButton(
-                onClick = {
-                    onDelete()
-                    onDismiss()
-                },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+            Box(
+                modifier = Modifier
+                    .width(0.75.dp)
+                    .fillMaxHeight()
+                    .padding(vertical = 2.dp)
+                    .background(dividerColor),
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = null,
-                    tint = colors.spend,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Delete Cap",
-                    color = colors.spend,
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "Daily allowance",
+                    style = TextStyle(fontFamily = InterFontFamily, fontSize = 12.5.sp),
+                    color = palette.muted,
+                )
+                Text(
+                    text = if (isOver) Money.formatMinorWhole(0L, currency) else Money.formatMinorCompact(dailyAllowanceMinor, currency),
+                    style = focusTabularStyle(18f, FontWeight.Bold),
+                    color = if (isOver) palette.destructive else palette.mint,
                 )
             }
         }
@@ -1299,13 +1359,12 @@ fun CapDetailBottomSheet(
 }
 
 /**
- * 3. Rich Quit Tracker Detail Bottom Sheet (Reference Image 2):
- * - Header with Pin / Unpin
- * - Widget 1: Money Kept & Monthly Avoided Cost
- * - Widget 2: 7-Day Visual Journey Streak Dots
- * - Widget 3: Reset streak with confirmation
+ * 3. Quit Streak Detail Bottom Sheet:
+ * - Uppercase "QUIT STREAK" header + close button + emerald top glow
+ * - Large clean days count on left & "kept so far" total on right
+ * - 7 segmented milestone bars with dynamic next 7-day milestone caption
+ * - Pocket impact copy + centered coral "↻ Reset streak" action
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuitDetailBottomSheet(
     tracker: QuitTracker,
@@ -1315,219 +1374,173 @@ fun QuitDetailBottomSheet(
     onResetStreak: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val colors = MoneyishTheme.colors
     val haptic = LocalHapticFeedback.current
-
     val monthlyAvoidedMinor = tracker.dailyCostMinor * 30L
+    val daysClean = tracker.daysClean
 
     val startDateFormatted = remember(tracker.startDateMillis) {
-        val date = Instant.ofEpochMilli(tracker.startDateMillis)
+        Instant.ofEpochMilli(tracker.startDateMillis)
             .atZone(ZoneId.systemDefault())
             .toLocalDate()
-        date.format(DateTimeFormatter.ofPattern("d MMM"))
+            .format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = liquidGlassSheetContainerColor(colors.surface),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+    val isMilestoneHit = daysClean > 0 && daysClean % 7 == 0
+    val litSegments = when {
+        daysClean <= 0 -> 0
+        isMilestoneHit -> 7
+        else -> daysClean % 7
+    }
+    val milestoneCaption = if (isMilestoneHit) {
+        "$daysClean-day milestone reached! Next: ${daysClean + 7} days"
+    } else {
+        val nextTarget = ((daysClean / 7) + 1) * 7
+        val remainingDays = (nextTarget - daysClean).coerceAtLeast(1)
+        val dayWord = if (remainingDays == 1) "day" else "days"
+        "$remainingDays more $dayWord to your $nextTarget-day milestone"
+    }
+
+    val quitPalette = FocusColors.palette()
+    val quitAccent = quitPalette.mint
+
+    FocusDetailSheetScaffold(
+        accentColor = quitAccent,
+        tagLabel = "QUIT STREAK",
+        onDismiss = onDismiss,
+    ) { palette, isDark, isGlass ->
+        // Title & Start/Daily Cost Subtitle
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = tracker.title,
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = palette.text,
+            )
+            Text(
+                text = "Since $startDateFormatted · ${Money.formatMinorWhole(tracker.dailyCostMinor, currency)} a day",
+                style = focusTabularStyle(14f, FontWeight.Normal),
+                color = palette.muted,
+            )
+        }
+
+        // Dual Stats: Clean Days Left | Money Kept Right
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
         ) {
-            // Header with Pin / Unpin
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text(
+                    text = "$daysClean",
+                    style = focusTabularStyle(44f, FontWeight.Bold),
+                    color = quitAccent,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = if (daysClean == 1) "day clean" else "days clean",
+                    style = TextStyle(fontFamily = InterFontFamily, fontSize = 15.sp),
+                    color = palette.muted,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = Money.formatMinorWhole(tracker.savedAmountMinor, currency),
+                    style = focusTabularStyle(22f, FontWeight.Bold),
+                    color = palette.text,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "kept so far",
+                    style = TextStyle(fontFamily = InterFontFamily, fontSize = 13.sp),
+                    color = palette.muted,
+                )
+            }
+        }
+
+        // 7-Segment Capsule Bar + Milestone Caption
+        val trackColor = if (isGlass) palette.text.copy(alpha = if (isDark) 0.13f else 0.10f) else palette.track
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_pin_filled),
-                        contentDescription = null,
-                        tint = colors.tabQuit,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = if (tracker.isPinned) "QUIT · PINNED" else "QUIT TRACKER",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = colors.tabQuit,
+                for (i in 1..7) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(if (i <= litSegments) quitAccent else trackColor),
                     )
                 }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = milestoneCaption,
+                style = focusTabularStyle(13f, FontWeight.Normal),
+                color = palette.muted,
+            )
+        }
 
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (tracker.isPinned) colors.tabQuit.copy(alpha = 0.2f) else colors.surfaceHigh,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (tracker.isPinned) colors.tabQuit else colors.surfaceHigh,
-                    ),
-                    modifier = Modifier.clickable {
+        // Savings Impact Statement
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "You'd have spent ${Money.formatMinorWhole(tracker.savedAmountMinor, currency)} on ${tracker.title} by now.",
+                style = focusTabularStyle(14.5f, FontWeight.SemiBold),
+                color = palette.text,
+            )
+            Text(
+                text = "That's ${Money.formatMinorWhole(monthlyAvoidedMinor, currency)} more each month in your pocket.",
+                style = focusTabularStyle(13.5f, FontWeight.Normal),
+                color = palette.muted,
+            )
+        }
+
+        // Centered Reset Streak Action
+        val resetColor = if (isDark) Color(0xFFE56A54) else palette.destructive
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onTogglePin()
-                    },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(
-                                if (tracker.isPinned) R.drawable.ic_pin_filled else R.drawable.ic_pin_outline,
-                            ),
-                            contentDescription = if (tracker.isPinned) "Pinned" else "Pin",
-                            tint = if (tracker.isPinned) colors.tabQuit else colors.textSecondary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = if (tracker.isPinned) "Pinned" else "Pin",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (tracker.isPinned) colors.tabQuit else colors.textSecondary,
-                        )
+                        onResetStreak()
+                        onDismiss()
                     }
-                }
-            }
-
-            // Title & Headline (directly matching Image 2!)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = tracker.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
-                )
-                Text(
-                    text = "${Money.formatMinorWhole(tracker.savedAmountMinor, currency)} kept so far · ${Money.formatMinorWhole(monthlyAvoidedMinor, currency)} more each month",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.income,
-                )
-            }
-
-            // WIDGET 1: Clean streak card (directly matching Image 2!)
-            val isDarkQuit = colors.background.luminance() < 0.5f
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = if (isDarkQuit) Color(0xFF1E2823) else Color(0xFFE7F8F1),
-                border = BorderStroke(1.dp, colors.tabQuit.copy(alpha = 0.3f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = tracker.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary,
-                        )
-                        Text(
-                            text = "${Money.formatMinorWhole(tracker.dailyCostMinor, currency)} a day · since $startDateFormatted",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textSecondary,
-                        )
-                    }
-
-                    Text(
-                        text = "You'd have spent ${Money.formatMinorWhole(tracker.savedAmountMinor, currency)} on ${tracker.title.lowercase()} by now.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colors.textSecondary,
-                    )
-
-                    // WIDGET 2: 7-Day Visual Journey Streak Dots (matching Image 2!)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val daysClean = tracker.daysClean
-                        for (i in 1..7) {
-                            val isActive = i <= (daysClean % 7).let { if (it == 0 && daysClean > 0) 7 else it }
-                            Box(
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isActive) colors.income else Color.White.copy(alpha = 0.12f)),
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "${tracker.daysClean} ${if (tracker.daysClean == 1) "day" else "days"} without it",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textSecondary,
-                        )
-                        Text(
-                            text = "7 days milestone",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textSecondary,
-                        )
-                    }
-                }
-            }
-
-            // WIDGET 3: Reset streak button
-            Button(
-                onClick = {
-                    onResetStreak()
-                    onDismiss()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceHigh),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.RestartAlt,
                     contentDescription = null,
-                    tint = colors.spend,
-                    modifier = Modifier.size(18.dp),
+                    tint = resetColor,
+                    modifier = Modifier.size(17.dp),
                 )
-                Spacer(Modifier.width(8.dp))
                 Text(
                     text = "Reset streak",
-                    color = colors.spend,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-
-            // Delete action button
-            TextButton(
-                onClick = {
-                    onDelete()
-                    onDismiss()
-                },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = null,
-                    tint = colors.spend,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "Delete Tracker",
-                    color = colors.spend,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = TextStyle(
+                        fontFamily = InterFontFamily,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    color = resetColor,
                 )
             }
         }
@@ -1535,13 +1548,8 @@ fun QuitDetailBottomSheet(
 }
 
 /**
- * 4. Rich Financial Habit Detail Bottom Sheet:
- * - Header with Pin / Unpin
- * - Widget 1: Money Pill / Zero Spend Interactive Card
- * - Widget 2: 7-Day Consistency Week Dots
- * - Widget 3: Streak badge & Impact
+ * 4. Financial Habit Detail Bottom Sheet (matching Focus sheet chrome across Dark/Light/Liquid Glass).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HabitDetailBottomSheet(
     habit: FinancialHabit,
@@ -1551,249 +1559,132 @@ fun HabitDetailBottomSheet(
     onToggleToday: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val colors = MoneyishTheme.colors
-    val isDarkHabit = colors.background.luminance() < 0.5f
-    val habitAccent = if (isDarkHabit) Color(0xFFD4B982) else colors.tabCaps
-    val onHabitAccent = if (isDarkHabit) InkPrimary else Color.White
     val haptic = LocalHapticFeedback.current
     val isDoneToday = habit.isCompletedToday()
+    val habitPalette = FocusColors.palette()
+    val habitAccent = habitPalette.habitGold
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = liquidGlassSheetContainerColor(colors.surface),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
+    FocusDetailSheetScaffold(
+        accentColor = habitAccent,
+        tagLabel = "FINANCIAL HABIT",
+        onDismiss = onDismiss,
+    ) { palette, isDark, isGlass ->
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = habit.title,
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = palette.text,
+            )
+            Text(
+                text = if (habit.targetPillAmountMinor > 0L) {
+                    "Daily target: ${Money.formatMinorWhole(habit.targetPillAmountMinor, currency)}"
+                } else {
+                    "Zero spend daily discipline"
+                },
+                style = focusTabularStyle(14f, FontWeight.Normal),
+                color = palette.muted,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = "${habit.streakDays}",
+                    style = focusTabularStyle(42f, FontWeight.Bold),
+                    color = habitAccent,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = if (habit.streakDays == 1) "day streak" else "days streak",
+                    style = TextStyle(fontFamily = InterFontFamily, fontSize = 15.sp),
+                    color = palette.muted,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+            Text(
+                text = if (isDoneToday) "Done today" else "Pending today",
+                style = focusTabularStyle(13.5f, FontWeight.SemiBold),
+                color = if (isDoneToday) palette.mint else palette.muted,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+
+        // 7-day capsule strip
+        val trackColor = if (isGlass) palette.text.copy(alpha = if (isDark) 0.13f else 0.10f) else palette.track
+        val days = listOf("M", "T", "W", "T", "F", "S", "S")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            days.forEachIndexed { idx, day ->
+                val isCompleted = isDoneToday && idx == 6
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(if (isCompleted) habitAccent else trackColor),
+                    )
+                    Text(
+                        text = day,
+                        style = TextStyle(fontFamily = InterFontFamily, fontSize = 11.sp),
+                        color = if (isCompleted) habitAccent else palette.muted,
+                    )
+                }
+            }
+        }
+
+        val ctaBg = if (isDoneToday) palette.mint else habitAccent
+        val ctaContent = if (isDark) Color(0xFF101014) else Color.White
+        val ctaLabel = when {
+            isDoneToday -> "Completed for today"
+            habit.targetPillAmountMinor > 0L -> "Log ${Money.formatMinorWhole(habit.targetPillAmountMinor, currency)} saved today"
+            else -> "Mark Zero Spend today"
+        }
+
+        Button(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onToggleToday()
+            },
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(containerColor = ctaBg, contentColor = ctaContent),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .height(52.dp),
         ) {
-            // Header with Pin / Unpin
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_pin_filled),
-                        contentDescription = null,
-                        tint = habitAccent,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = if (habit.isPinned) "HABITS · PINNED" else "FINANCIAL HABIT",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = habitAccent,
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (habit.isPinned) habitAccent.copy(alpha = 0.2f) else colors.surfaceHigh,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (habit.isPinned) habitAccent else colors.surfaceHigh,
-                    ),
-                    modifier = Modifier.clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onTogglePin()
-                    },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(
-                                if (habit.isPinned) R.drawable.ic_pin_filled else R.drawable.ic_pin_outline,
-                            ),
-                            contentDescription = if (habit.isPinned) "Pinned" else "Pin",
-                            tint = if (habit.isPinned) habitAccent else colors.textSecondary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = if (habit.isPinned) "Pinned" else "Pin",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (habit.isPinned) habitAccent else colors.textSecondary,
-                        )
-                    }
-                }
-            }
-
-            // Title & Streak
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column {
-                    Text(
-                        text = habit.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary,
-                    )
-                    Text(
-                        text = if (habit.targetPillAmountMinor > 0L) {
-                            "Daily Money Pill: ${Money.formatMinorWhole(habit.targetPillAmountMinor, currency)}"
-                        } else {
-                            "Zero Spend Discipline"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary,
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = habitAccent.copy(alpha = 0.18f),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "🔥",
-                            fontSize = 14.sp,
-                        )
-                        Text(
-                            text = "${habit.streakDays}d streak",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = habitAccent,
-                        )
-                    }
-                }
-            }
-
-            // WIDGET 1: Big Tactile Daily Action Button
-            val pillCtaText = if (isDoneToday) {
-                "✓ Completed for today!"
-            } else if (habit.targetPillAmountMinor > 0L) {
-                "+ Log ${Money.formatMinorWhole(habit.targetPillAmountMinor, currency)} saved today"
-            } else {
-                "Mark Zero Spend today"
-            }
-
-            Button(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onToggleToday()
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isDoneToday) colors.income else habitAccent,
+            Icon(
+                imageVector = if (isDoneToday) Icons.Rounded.Check else Icons.Rounded.Add,
+                contentDescription = null,
+                tint = ctaContent,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = ctaLabel,
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-            ) {
-                Icon(
-                    imageVector = if (isDoneToday) Icons.Rounded.Check else Icons.Rounded.Add,
-                    contentDescription = null,
-                    tint = onHabitAccent,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = pillCtaText,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = onHabitAccent,
-                )
-            }
-
-            // WIDGET 2: 7-Day Consistency History
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = colors.surfaceHigh,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "LAST 7 DAYS",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textTertiary,
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val days = listOf("M", "T", "W", "T", "F", "S", "S")
-                        days.forEachIndexed { idx, day ->
-                            val isCompleted = isDoneToday && idx == 6
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isCompleted) habitAccent
-                                            else if (isDarkHabit) Color.White.copy(alpha = 0.08f)
-                                            else colors.textTertiary.copy(alpha = 0.16f),
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (isCompleted) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            tint = onHabitAccent,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = day,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textTertiary,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Delete action button
-            TextButton(
-                onClick = {
-                    onDelete()
-                    onDismiss()
-                },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = null,
-                    tint = colors.spend,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "Delete Habit",
-                    color = colors.spend,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
+                color = ctaContent,
+            )
         }
     }
 }
