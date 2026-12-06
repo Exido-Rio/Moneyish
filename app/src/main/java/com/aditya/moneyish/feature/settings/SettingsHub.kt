@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -80,6 +81,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aditya.moneyish.BuildConfig
 import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.design.components.glassScreenBackground
@@ -541,7 +543,7 @@ fun SettingsHubScreen(
                     // Item 4: How it looks
                     SettingRow(
                         title = "How it looks",
-                        subtitle = "Pure dark theme, currency & ring display",
+                        subtitle = "Theme, currency & Liquid Glass",
                         icon = Icons.Rounded.Palette,
                         iconBgColor = if (isDark) Color(0xFF10282C) else Color(0xFF2DD4BF).copy(alpha = 0.14f),
                         iconTint = Color(0xFF2DD4BF),
@@ -651,11 +653,28 @@ fun SettingsHubScreen(
                 }
             }
 
+            // 4. Group: ABOUT
+            Column {
+                SettingSectionHeader("About")
+                SettingSectionCard {
+                    SettingRow(
+                        title = "Help & about",
+                        subtitle = "How Moneyish works, gestures, vault & license",
+                        icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                        iconBgColor = if (isDark) Color(0xFF191F36) else Color(0xFF6366F1).copy(alpha = 0.12f),
+                        iconTint = if (isDark) Color(0xFFA5B4FC) else Color(0xFF4F46E5),
+                        trailingText = "v${BuildConfig.VERSION_NAME}",
+                        trailingTextColor = colors.textSecondary,
+                        onClick = { onNavigate(Routes.SETTINGS_HELP) },
+                    )
+                }
+            }
+
             Spacer(Modifier.height(8.dp))
 
             // Minimal Footer
             Text(
-                text = "Moneyish v1.0 • 100% Local & Offline",
+                text = "Moneyish v${BuildConfig.VERSION_NAME} • 100% Local & Offline",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -738,7 +757,7 @@ fun SettingsHubScreen(
                         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                     )
                     SettingSectionCard {
-                        state.autoBackupSnapshots.take(5).forEachIndexed { idx, snapshot ->
+                        state.autoBackupSnapshots.take(3).forEachIndexed { idx, snapshot ->
                             if (idx > 0) SettingDivider(startIndent = 66.dp)
                             val dateStr = remember(snapshot.timestamp) {
                                 val dt = Instant.ofEpochMilli(snapshot.timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime()

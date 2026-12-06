@@ -483,6 +483,18 @@ class SettingsViewModel(
         }
     }
 
+    fun addUserCategory(name: String, type: TransactionType, icon: String?, onResult: (Long?) -> Unit) {
+        viewModelScope.launch {
+            val trimmed = name.trim()
+            if (trimmed.isEmpty()) {
+                onResult(null)
+                return@launch
+            }
+            val id = categoryRepository.addUserCategory(trimmed, type, icon)
+            onResult(id.takeIf { it > 0 })
+        }
+    }
+
     fun exportBackup(
         context: Context,
         uri: Uri,

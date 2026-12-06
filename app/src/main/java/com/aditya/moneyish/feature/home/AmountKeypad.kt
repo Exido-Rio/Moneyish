@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
@@ -66,9 +65,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -123,7 +119,6 @@ import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.design.components.CategoryColors
 import com.aditya.moneyish.core.design.components.CategoryIcon
-import com.aditya.moneyish.core.design.components.CategoryIcons
 import com.aditya.moneyish.core.design.components.LiquidAuroraBackdrop
 import com.aditya.moneyish.core.design.components.LiquidGlassSheetSurface
 import com.aditya.moneyish.core.design.components.ProvideAuroraBackdrop
@@ -2227,8 +2222,9 @@ fun CategoryPickerSheet(
 
     if (showNew) {
         NewCategorySheet(
-            viewModel = viewModel,
             initialType = initialType,
+            existingCategories = expenses + incomes,
+            onCreateCategory = viewModel::addUserCategory,
             onDismiss = { showNew = false },
             onCreated = { newId, newType ->
                 showNew = false
@@ -2279,240 +2275,5 @@ private fun CategoryTile(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
-    }
-}
-
-/**
- * New-category creator sheet cleanly integrated with Dark, Light, and Liquid Glass.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun NewCategorySheet(
-    viewModel: AddEditViewModel,
-    initialType: TransactionType,
-    onDismiss: () -> Unit,
-    onCreated: (Long, TransactionType) -> Unit,
-) {
-    val colors = MoneyishTheme.colors
-    val isDark = colors.background.luminance() < 0.5f
-    val palette = if (isDark) DarkKeypadPalette else LightKeypadPalette
-
-    var type by remember { mutableStateOf(initialType) }
-    var iconKey by remember { mutableStateOf(CategoryIcons.CHOICES.first().first) }
-    var name by remember { mutableStateOf("") }
-    var duplicate by remember { mutableStateOf(false) }
-
-    val colorOptions = remember {
-        listOf(
-            "Lime" to Color(0xFFBEF264),
-            "Green" to Color(0xFF86EFAC),
-            "Teal" to Color(0xFF2DD4BF),
-            "Blue" to Color(0xFF60A5FA),
-            "Purple" to Color(0xFFA78BFA),
-        )
-    }
-    var selectedColorIndex by remember { mutableIntStateOf(2) }
-    val selectedColor = colorOptions[selectedColorIndex].second
-    val selectedColorName = colorOptions[selectedColorIndex].first
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = Color.Transparent,
-        tonalElevation = 0.dp,
-        scrimColor = Color.Black.copy(alpha = if (isDark) 0.62f else 0.38f),
-        dragHandle = null,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        LiquidGlassSheetSurface(
-            solidBackground = palette.cardBg,
-            solidBorderColor = palette.cardBorder,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 4.dp)
-                    .padding(bottom = 28.dp)
-                    .navigationBarsPadding()
-                    .imePadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Spacer(Modifier.width(38.dp))
-                    Text(
-                        text = "NEW CATEGORY",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textSecondary,
-                    )
-                    ClosePill(palette = palette, onClick = onDismiss)
-                }
-
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = type == TransactionType.EXPENSE,
-                        onClick = { type = TransactionType.EXPENSE },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    ) { Text("Expense") }
-                    SegmentedButton(
-                        selected = type == TransactionType.INCOME,
-                        onClick = { type = TransactionType.INCOME },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                    ) { Text("Income") }
-                }
-
-                CategoryIcons.CHOICES.chunked(7).forEach { rowChoices ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        rowChoices.forEach { (key, vector) ->
-                            val selected = key == iconKey
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .background(
-                                        if (selected) colors.surfaceHigh else Color.Transparent,
-                                        RoundedCornerShape(10.dp),
-                                    )
-                                    .then(
-                                        if (selected) {
-                                            Modifier.border(1.5.dp, colors.textPrimary, RoundedCornerShape(10.dp))
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .clickable { iconKey = key },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = vector,
-                                    contentDescription = key,
-                                    tint = if (selected) colors.textPrimary else colors.textSecondary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier.padding(top = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(28.dp),
-                        color = selectedColor,
-                        modifier = Modifier.size(92.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            CategoryIcon(
-                                categoryId = 0L,
-                                iconKey = iconKey,
-                                tint = CategoryColors.TileIconDark,
-                                modifier = Modifier.size(44.dp),
-                            )
-                        }
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.ctaCream,
-                        modifier = Modifier
-                            .size(26.dp)
-                            .align(Alignment.TopEnd),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = null,
-                                tint = colors.onCtaCream,
-                                modifier = Modifier.size(13.dp),
-                            )
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it.take(24)
-                        duplicate = false
-                    },
-                    label = { Text("Category name") },
-                    singleLine = true,
-                    isError = duplicate,
-                    supportingText = if (duplicate) {
-                        { Text("That category already exists", color = colors.spend) }
-                    } else {
-                        { Text("The icon appears as you type", color = colors.textTertiary) }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        colorOptions.forEachIndexed { index, (_, colorVal) ->
-                            val selected = index == selectedColorIndex
-                            Box(
-                                modifier = Modifier
-                                    .size(if (selected) 36.dp else 28.dp)
-                                    .then(
-                                        if (selected) {
-                                            Modifier.border(2.5.dp, colors.textPrimary, CircleShape)
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .padding(if (selected) 4.dp else 0.dp)
-                                    .background(colorVal, CircleShape)
-                                    .clickable { selectedColorIndex = index },
-                            )
-                        }
-                    }
-                    Text(
-                        text = selectedColorName,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textSecondary,
-                    )
-                }
-
-                Button(
-                    onClick = {
-                        val combinedIconKey = "$iconKey:${selectedColorName.lowercase()}"
-                        viewModel.addUserCategory(name, type, combinedIconKey) { newId ->
-                            if (newId == null) {
-                                duplicate = true
-                            } else {
-                                onCreated(newId, type)
-                            }
-                        }
-                    },
-                    enabled = name.isNotBlank(),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.ctaCream,
-                        contentColor = colors.onCtaCream,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                ) {
-                    Text("Add category", fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
     }
 }

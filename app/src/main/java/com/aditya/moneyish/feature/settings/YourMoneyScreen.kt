@@ -23,8 +23,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Category
@@ -65,6 +65,8 @@ import com.aditya.moneyish.core.design.components.CategoryIcon
 import com.aditya.moneyish.core.design.components.glassScreenBackground
 import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
 import com.aditya.moneyish.core.money.Money
+import com.aditya.moneyish.core.money.TransactionType
+import com.aditya.moneyish.feature.home.NewCategorySheet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,6 +82,7 @@ fun YourMoneyScreen(
     var showAccountsSheet by remember { mutableStateOf(false) }
     var showGoalsSheet by remember { mutableStateOf(false) }
     var showCategorySheet by remember { mutableStateOf(false) }
+    var showNewCategorySheet by remember { mutableStateOf(false) }
     var showRecurringSheet by remember { mutableStateOf(false) }
     var showSavingPotsSheet by remember { mutableStateOf(false) }
     var showBudgetSheet by remember { mutableStateOf(false) }
@@ -764,18 +767,50 @@ fun YourMoneyScreen(
                     .padding(horizontal = 20.dp, vertical = 12.dp)
                     .navigationBarsPadding(),
             ) {
-                Text(
-                    text = "Categories (${state.categories.size})",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textPrimary,
-                    modifier = Modifier.padding(bottom = 16.dp),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Categories (${state.categories.size})",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.textPrimary,
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.ctaCream.copy(alpha = 0.16f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { showNewCategorySheet = true },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "New category",
+                                tint = colors.ctaCream,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "New",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.ctaCream,
+                            )
+                        }
+                    }
+                }
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.height(380.dp),
                 ) {
                     items(state.categories) { cat ->
-                        val tileBg = CategoryColors.tileColor(cat.id, cat.icon)
+                        val tileBg = CategoryColors.tileColor(cat.id, cat.icon, cat.name)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -816,6 +851,16 @@ fun YourMoneyScreen(
                 }
             }
         }
+    }
+
+    if (showNewCategorySheet) {
+        NewCategorySheet(
+            initialType = TransactionType.EXPENSE,
+            existingCategories = state.categories,
+            onCreateCategory = viewModel::addUserCategory,
+            onDismiss = { showNewCategorySheet = false },
+            onCreated = { _, _ -> showNewCategorySheet = false },
+        )
     }
 }
 

@@ -24,7 +24,7 @@ class AutoBackupManager(
     companion object {
         const val TAG = "AutoBackupManager"
         const val BACKUP_DIR = "auto_backups"
-        const val MAX_RETENTION = 7 // Keep rolling last 7 days of backups
+        const val MAX_RETENTION = 3 // Keep rolling last 3 backup files
         const val FILE_PREFIX = "moneyish_autobackup_"
         const val FILE_EXTENSION = ".mbak"
     }
@@ -86,6 +86,8 @@ class AutoBackupManager(
     fun listSnapshots(): List<AutoBackupSnapshot> {
         val dir = backupDir
         if (!dir.exists()) return emptyList()
+
+        pruneSnapshots()
 
         return dir.listFiles { file -> file.isFile && file.name.startsWith(FILE_PREFIX) }
             ?.mapNotNull { file ->
