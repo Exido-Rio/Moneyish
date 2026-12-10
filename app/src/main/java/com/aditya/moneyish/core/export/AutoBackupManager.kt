@@ -102,7 +102,9 @@ class AutoBackupManager(
                 val parts = nameWithoutExt.split("_")
                 val timestamp = parts.getOrNull(0)?.toLongOrNull() ?: file.lastModified()
                 val txCount = parts.getOrNull(1)?.toIntOrNull() ?: 0
-                val sample = runCatching { file.inputStream().use { it.readNBytes(20) } }.getOrNull()
+                val sample = runCatching {
+                    file.inputStream().use { it.readNBytes(BackupCrypto.MIN_ENCRYPTED_BYTES) }
+                }.getOrNull()
                 val isEncrypted = sample != null && BackupCrypto.isEncrypted(sample)
                 AutoBackupSnapshot(
                     file = file,

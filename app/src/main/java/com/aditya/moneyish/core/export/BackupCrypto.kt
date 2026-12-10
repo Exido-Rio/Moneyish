@@ -7,12 +7,10 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 
 /**
  * Handles AES-256-GCM authenticated encryption/decryption for local backups.
- * On Android, utilizes the hardware-backed AndroidKeyStore.
- * Provides a secure fallback for local JVM unit test environments.
+ * Uses the hardware-backed AndroidKeyStore and fails closed on Android if Keystore is unavailable.
  */
 object BackupCrypto {
 
@@ -21,7 +19,15 @@ object BackupCrypto {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val GCM_IV_BYTES = 12
     private const val GCM_TAG_BITS = 128
+    private const val GCM_TAG_BYTES = GCM_TAG_BITS / 8
     val MAGIC_HEADER = "MBAK".toByteArray(Charsets.US_ASCII)
+    val MIN_ENCRYPTED_BYTES = MAGIC_HEADER.size + GCM_IV_BYTES + GCM_TAG_BYTES
+
+    /**
+     * Optional override used strictly by JVM unit tests where AndroidKeyStore is unavailable.
+     */
+    @Volatile
+    internal var testKeyProvider: (() -> SecretKey)? = null
 
     /**
      * Encrypts the plaintext bytes with AES-256-GCM.
@@ -54,38 +60,30 @@ object BackupCrypto {
     }
 
     fun isEncrypted(payload: ByteArray): Boolean {
-        if (payload.size < MAGIC_HEADER.size + GCM_IV_BYTES + 16) return false
+        if (payload.size < MIN_ENCRYPTED_BYTES) return false
         for (i in MAGIC_HEADER.indices) {
             if (payload[i] != MAGIC_HEADER[i]) return false
         }
         return true
     }
 
-    private var fallbackKey: SecretKey? = null
-
     private fun getOrCreateSecretKey(): SecretKey {
-        return try {
-            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            (keyStore.getKey(KEY_ALIAS, null) as? SecretKey) ?: run {
-                val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-                generator.init(
-                    KeyGenParameterSpec.Builder(
-                        KEY_ALIAS,
-                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                    )
-                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                        .setKeySize(256)
-                        .build(),
+        testKeyProvider?.let { return it.invoke() }
+
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        return (keyStore.getKey(KEY_ALIAS, null) as? SecretKey) ?: run {
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+            generator.init(
+                KeyGenParameterSpec.Builder(
+                    KEY_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
                 )
-                generator.generateKey()
-            }
-        } catch (_: Throwable) {
-            // JVM Unit Test Fallback (AndroidKeyStore provider not available on local host JVM)
-            fallbackKey ?: run {
-                val testKey = ByteArray(32) { (it * 7 + 13).toByte() }
-                SecretKeySpec(testKey, "AES").also { fallbackKey = it }
-            }
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build(),
+            )
+            generator.generateKey()
         }
     }
 }

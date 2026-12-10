@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.aditya.moneyish.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.Calendar
 
 /**
@@ -24,12 +27,16 @@ class WidgetMidnightReceiver : BroadcastReceiver() {
             return
         }
 
-        try {
-            WidgetUpdater.updateAll(context)
-        } catch (e: Exception) {
-            Log.e("WidgetMidnightReceiver", "Failed to update widgets at midnight", e)
-        } finally {
-            WidgetMidnightScheduler.scheduleMidnightAlarm(context)
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                WidgetUpdater.updateAllAndWait(context)
+            } catch (e: Exception) {
+                Log.e("WidgetMidnightReceiver", "Failed to update widgets at midnight", e)
+            } finally {
+                WidgetMidnightScheduler.scheduleMidnightAlarm(context)
+                pendingResult.finish()
+            }
         }
     }
 }

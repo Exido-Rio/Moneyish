@@ -47,7 +47,7 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
                             val currency = settingsRepository.observeHomeCurrency().first()
                             val monthKey = Periods.currentMonthKey()
                             recurringBillRepository.markPaid(bill, monthKey, currency)
-                            WidgetUpdater.updateAll(context)
+                            WidgetUpdater.updateAllAndWait(context)
                             if (BuildConfig.DEBUG) {
                                 Log.i("NotificationAction", "Marked bill '${bill.title}' as paid from notification")
                             }
@@ -68,7 +68,7 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
                         try {
                             transactionRepository.delete(transactionId)
                             NotificationCaptureLogger.markDeleted(transactionId)
-                            WidgetUpdater.updateAll(context)
+                            WidgetUpdater.updateAllAndWait(context)
                             if (BuildConfig.DEBUG) {
                                 Log.i("NotificationAction", "Undid auto-captured transaction #$transactionId")
                             }
@@ -88,7 +88,7 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
                             transactionRepository.clearCaptureFlag(transactionId)
-                            WidgetUpdater.updateAll(context)
+                            WidgetUpdater.updateAllAndWait(context)
                             if (BuildConfig.DEBUG) {
                                 Log.i("NotificationAction", "Cleared capture flag on #$transactionId (Keep Both)")
                             }

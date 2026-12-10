@@ -28,7 +28,7 @@ class GoalQuickAddReceiver : BroadcastReceiver(), KoinComponent {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
                         goalRepository.addMoneyToGoal(goalId, amountMinor)
-                        WidgetUpdater.updateAll(context)
+                        WidgetUpdater.updateAllAndWait(context)
                     } catch (e: Exception) {
                         android.util.Log.e("GoalQuickAddReceiver", "Failed to quick add to goal", e)
                     } finally {

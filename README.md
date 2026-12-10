@@ -182,8 +182,9 @@ Confirm the printed `Signer #1 certificate SHA-256 digest` matches the hash abov
   If you move phones or uninstall, export a JSON backup first.
 - `android:allowBackup="false"` with `backup_rules.xml` and `data_extraction_rules.xml` ensures
   the OS never uploads app data to cloud backups.
-- `QUERY_ALL_PACKAGES` is declared solely so Settings → Auto-Capture → *Read payments from* can
-  list your installed payment/banking apps on-device; package lists never leave the device.
+- A `<queries>` (`ACTION_MAIN` / `CATEGORY_LAUNCHER`) declaration is used instead of
+  `QUERY_ALL_PACKAGES` so Settings → Auto-Capture → *Read payments from* can list your launchable
+  payment/banking apps on-device; package lists never leave the device.
 - Verbose diagnostic logs are gated behind `BuildConfig.DEBUG` so release builds do not write
   notification text or parsed merchant notes to `logcat`.
 

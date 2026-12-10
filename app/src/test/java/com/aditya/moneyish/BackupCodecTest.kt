@@ -12,13 +12,30 @@ import com.aditya.moneyish.feature.insights.CategoryCap
 import com.aditya.moneyish.feature.insights.FinancialHabit
 import com.aditya.moneyish.feature.insights.QuitTracker
 import com.aditya.moneyish.feature.insights.SavingsGoal
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 
 class BackupCodecTest {
+
+    private lateinit var ephemeralTestKey: SecretKey
+
+    @Before
+    fun setUpTestKey() {
+        ephemeralTestKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        BackupCrypto.testKeyProvider = { ephemeralTestKey }
+    }
+
+    @After
+    fun tearDownTestKey() {
+        BackupCrypto.testKeyProvider = null
+    }
 
     private val backup = BackupDto(
         schemaVersion = BackupDto.SCHEMA_VERSION,
@@ -210,6 +227,31 @@ class BackupCodecTest {
         assertFalse(BackupCrypto.isEncrypted(plainBytes))
         val output = BackupCrypto.decrypt(plainBytes)
         assertEquals("{\"test\":123}", output.toString(Charsets.UTF_8))
+    }
+
+    @Test
+    fun `backup crypto fails closed when no keystore or test key provider is available`() {
+        val plainBytes = "{\"test\":123}".toByteArray(Charsets.UTF_8)
+        val encryptedBytes = BackupCrypto.encrypt(plainBytes)
+
+        BackupCrypto.testKeyProvider = null
+        assertThrows(Exception::class.java) { BackupCrypto.encrypt(plainBytes) }
+        assertThrows(Exception::class.java) { BackupCrypto.decrypt(encryptedBytes) }
+    }
+
+    @Test
+    fun `backup crypto requires minimum encrypted header size for snapshot detection`() {
+        assertEquals(32, BackupCrypto.MIN_ENCRYPTED_BYTES)
+
+        val emptyEncrypted = BackupCrypto.encrypt(ByteArray(0))
+        assertEquals(BackupCrypto.MIN_ENCRYPTED_BYTES, emptyEncrypted.size)
+        assertTrue(BackupCrypto.isEncrypted(emptyEncrypted))
+
+        val payloadEncrypted = BackupCrypto.encrypt("{\"ok\":true}".toByteArray(Charsets.UTF_8))
+        // A 20-byte prefix (old snapshot probe size) is insufficient for AES-GCM IV + tag
+        assertFalse(BackupCrypto.isEncrypted(payloadEncrypted.copyOf(20)))
+        assertFalse(BackupCrypto.isEncrypted(payloadEncrypted.copyOf(BackupCrypto.MIN_ENCRYPTED_BYTES - 1)))
+        assertTrue(BackupCrypto.isEncrypted(payloadEncrypted.copyOf(BackupCrypto.MIN_ENCRYPTED_BYTES)))
     }
 
     @Test

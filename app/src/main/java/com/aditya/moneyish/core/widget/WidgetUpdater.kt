@@ -2,6 +2,7 @@ package com.aditya.moneyish.core.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -48,41 +49,67 @@ object WidgetUpdater : KoinComponent {
 
     fun updateAll(context: Context) {
         val appWidgetManager = AppWidgetManager.getInstance(context) ?: return
-        val safeSpendComponent = ComponentName(context, SafeSpendWidgetProvider::class.java)
-        val monthOverviewComponent = ComponentName(context, MonthOverviewWidgetProvider::class.java)
-        val quitStreakComponent = ComponentName(context, QuitStreakWidgetProvider::class.java)
-        val goalHeroComponent = ComponentName(context, GoalHeroWidgetProvider::class.java)
-        val goalCompactComponent = ComponentName(context, GoalCompactWidgetProvider::class.java)
-        val billCapComponent = ComponentName(context, BillCapWidgetProvider::class.java)
-        val focusListComponent = ComponentName(context, FocusListWidgetProvider::class.java)
-
-        val safeSpendIds = appWidgetManager.getAppWidgetIds(safeSpendComponent)
-        val monthOverviewIds = appWidgetManager.getAppWidgetIds(monthOverviewComponent)
-        val quitStreakIds = appWidgetManager.getAppWidgetIds(quitStreakComponent)
-        val goalHeroIds = appWidgetManager.getAppWidgetIds(goalHeroComponent)
-        val goalCompactIds = appWidgetManager.getAppWidgetIds(goalCompactComponent)
-        val billCapIds = appWidgetManager.getAppWidgetIds(billCapComponent)
-        val focusListIds = appWidgetManager.getAppWidgetIds(focusListComponent)
-
-        if (safeSpendIds.isNotEmpty() || monthOverviewIds.isNotEmpty() ||
-            quitStreakIds.isNotEmpty() ||
-            goalHeroIds.isNotEmpty() || goalCompactIds.isNotEmpty() ||
-            billCapIds.isNotEmpty() || focusListIds.isNotEmpty()
-        ) {
+        val ids = collectWidgetIds(context, appWidgetManager)
+        if (ids.hasAny()) {
             CoroutineScope(Dispatchers.IO).launch {
-                updateWidgets(
-                    context = context,
-                    appWidgetManager = appWidgetManager,
-                    safeSpendIds = safeSpendIds,
-                    monthOverviewIds = monthOverviewIds,
-                    quitStreakIds = quitStreakIds,
-                    goalHeroIds = goalHeroIds,
-                    goalCompactIds = goalCompactIds,
-                    billCapIds = billCapIds,
-                    focusListIds = focusListIds,
-                )
+                updateCollectedWidgets(context, appWidgetManager, ids)
             }
         }
+    }
+
+    suspend fun updateAllAndWait(context: Context) {
+        val appWidgetManager = AppWidgetManager.getInstance(context) ?: return
+        val ids = collectWidgetIds(context, appWidgetManager)
+        if (ids.hasAny()) {
+            updateCollectedWidgets(context, appWidgetManager, ids)
+        }
+    }
+
+    private data class CollectedWidgetIds(
+        val safeSpendIds: IntArray,
+        val monthOverviewIds: IntArray,
+        val quitStreakIds: IntArray,
+        val goalHeroIds: IntArray,
+        val goalCompactIds: IntArray,
+        val billCapIds: IntArray,
+        val focusListIds: IntArray,
+    ) {
+        fun hasAny(): Boolean =
+            safeSpendIds.isNotEmpty() || monthOverviewIds.isNotEmpty() ||
+                quitStreakIds.isNotEmpty() || goalHeroIds.isNotEmpty() ||
+                goalCompactIds.isNotEmpty() || billCapIds.isNotEmpty() ||
+                focusListIds.isNotEmpty()
+    }
+
+    private fun collectWidgetIds(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+    ): CollectedWidgetIds = CollectedWidgetIds(
+        safeSpendIds = appWidgetManager.getAppWidgetIds(ComponentName(context, SafeSpendWidgetProvider::class.java)),
+        monthOverviewIds = appWidgetManager.getAppWidgetIds(ComponentName(context, MonthOverviewWidgetProvider::class.java)),
+        quitStreakIds = appWidgetManager.getAppWidgetIds(ComponentName(context, QuitStreakWidgetProvider::class.java)),
+        goalHeroIds = appWidgetManager.getAppWidgetIds(ComponentName(context, GoalHeroWidgetProvider::class.java)),
+        goalCompactIds = appWidgetManager.getAppWidgetIds(ComponentName(context, GoalCompactWidgetProvider::class.java)),
+        billCapIds = appWidgetManager.getAppWidgetIds(ComponentName(context, BillCapWidgetProvider::class.java)),
+        focusListIds = appWidgetManager.getAppWidgetIds(ComponentName(context, FocusListWidgetProvider::class.java)),
+    )
+
+    private suspend fun updateCollectedWidgets(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        ids: CollectedWidgetIds,
+    ) {
+        updateWidgets(
+            context = context,
+            appWidgetManager = appWidgetManager,
+            safeSpendIds = ids.safeSpendIds,
+            monthOverviewIds = ids.monthOverviewIds,
+            quitStreakIds = ids.quitStreakIds,
+            goalHeroIds = ids.goalHeroIds,
+            goalCompactIds = ids.goalCompactIds,
+            billCapIds = ids.billCapIds,
+            focusListIds = ids.focusListIds,
+        )
     }
 
     suspend fun updateWidgets(
@@ -873,5 +900,20 @@ object WidgetUpdater : KoinComponent {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
+}
+
+internal inline fun AppWidgetProvider.launchWidgetUpdate(
+    crossinline block: suspend () -> Unit,
+) {
+    val pendingResult = goAsync()
+    CoroutineScope(Dispatchers.IO).launch {
+        try {
+            block()
+        } catch (e: Exception) {
+            android.util.Log.e("WidgetUpdater", "Widget broadcast update failed", e)
+        } finally {
+            pendingResult.finish()
+        }
     }
 }

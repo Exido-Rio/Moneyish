@@ -3,9 +3,6 @@ package com.aditya.moneyish.core.widget
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 class FocusListWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(
@@ -13,7 +10,7 @@ class FocusListWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        CoroutineScope(Dispatchers.IO).launch {
+        launchWidgetUpdate {
             WidgetUpdater.updateWidgets(
                 context = context,
                 appWidgetManager = appWidgetManager,
