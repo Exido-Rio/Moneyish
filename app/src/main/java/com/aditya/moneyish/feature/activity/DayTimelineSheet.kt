@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,12 +41,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aditya.moneyish.core.database.TransactionWithCategory
 import com.aditya.moneyish.core.design.components.CategoryColors
+import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.LiquidGlassSheetSurface
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.core.money.TransactionType
 import kotlinx.coroutines.launch
@@ -56,12 +60,12 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
-private val SheetBackground = Color(0xFF0F0E13)
-private val CloseBtnBg = Color(0xFF262530)
-private val PillBadgeBg = Color(0xFF22212B)
-private val TimelineTrackColor = Color(0xFF282735)
-private val TextMuted = Color(0xFF9E9EA8)
-private val TextSubMuted = Color(0xFF8E8D99)
+private val SheetBackground: Color @Composable get() = MoneyishTheme.colors.surface
+private val CloseBtnBg: Color @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val PillBadgeBg: Color @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val TimelineTrackColor: Color @Composable get() = MoneyishTheme.colors.surfaceHigh
+private val TextMuted: Color @Composable get() = MoneyishTheme.colors.textSecondary
+private val TextSubMuted: Color @Composable get() = MoneyishTheme.colors.textTertiary
 
 /**
  * Detailed Day Spending Timeline Modal Bottom Sheet matching reference image:
@@ -119,21 +123,25 @@ fun DayTimelineSheet(
         }
     }
 
+    val sheetColors = MoneyishTheme.colors
+    val isDarkSheet = sheetColors.background.luminance() < 0.5f
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = SheetBackground,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .background(Color(0xFF4A4955), CircleShape),
-            )
-        },
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        scrimColor = Color.Black.copy(alpha = if (isDarkSheet) 0.62f else 0.38f),
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         modifier = modifier,
     ) {
+        val colors = MoneyishTheme.colors
+        LiquidGlassSheetSurface(
+            solidBackground = SheetBackground,
+            solidBorderColor = colors.surfaceHigh,
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -152,7 +160,7 @@ fun DayTimelineSheet(
                     text = formattedDateTitle,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = colors.textPrimary,
                     modifier = Modifier.weight(1f),
                 )
 
@@ -165,7 +173,7 @@ fun DayTimelineSheet(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Close",
-                        tint = Color.White,
+                        tint = colors.textPrimary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -192,7 +200,7 @@ fun DayTimelineSheet(
                         text = "${Money.formatMinorWhole(currentDay.totalMinor, currency)} out",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
+                        color = colors.textPrimary,
                     )
                 }
 
@@ -215,7 +223,7 @@ fun DayTimelineSheet(
                         Icon(
                             imageVector = Icons.Rounded.ChevronLeft,
                             contentDescription = "Previous Day",
-                            tint = if (hasPrevious) Color.White else Color(0xFF4A4955),
+                            tint = if (hasPrevious) colors.textPrimary else colors.textTertiary.copy(alpha = 0.35f),
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -234,7 +242,7 @@ fun DayTimelineSheet(
                         Icon(
                             imageVector = Icons.Rounded.ChevronRight,
                             contentDescription = "Next Day",
-                            tint = if (hasNext) Color.White else Color(0xFF4A4955),
+                            tint = if (hasNext) colors.textPrimary else colors.textTertiary.copy(alpha = 0.35f),
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -293,6 +301,7 @@ fun DayTimelineSheet(
                         title = titleText,
                         categoryName = item.category.name,
                         accountSource = accountSource,
+                        captureFlag = item.transaction.captureFlag,
                         amountMinor = item.transaction.amountMinor,
                         currencyCode = item.transaction.currencyCode,
                         isExpense = item.transaction.type == TransactionType.EXPENSE.name,
@@ -306,7 +315,8 @@ fun DayTimelineSheet(
             }
         }
     }
-}
+        }
+    }
 }
 
 @Composable
@@ -316,6 +326,7 @@ private fun TimelineRowItem(
     title: String,
     categoryName: String,
     accountSource: String,
+    captureFlag: String?,
     amountMinor: Long,
     currencyCode: String,
     isExpense: Boolean,
@@ -383,6 +394,13 @@ private fun TimelineRowItem(
         Spacer(Modifier.width(12.dp))
 
         // Right Column: Title + Subtitle
+        val colors = MoneyishTheme.colors
+        val flagLabel = when (captureFlag) {
+            "DUPLICATE" -> "Duplicate?"
+            "SELF_TRANSFER" -> "Self-transfer?"
+            "NEEDS_CATEGORY" -> "Needs category"
+            else -> null
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -392,14 +410,14 @@ private fun TimelineRowItem(
                 text = title,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White,
+                color = colors.textPrimary,
                 maxLines = 1,
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "$categoryName · $accountSource",
+                text = listOfNotNull("$categoryName · $accountSource", flagLabel).joinToString(" · "),
                 fontSize = 12.sp,
-                color = TextSubMuted,
+                color = if (flagLabel != null) Color(0xFFF5A524) else TextSubMuted,
             )
         }
 
@@ -409,7 +427,7 @@ private fun TimelineRowItem(
             text = amountPrefix,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            color = if (isExpense) Color.White else Color(0xFF34D399),
+            color = if (isExpense) colors.textPrimary else Color(0xFF34D399),
             textAlign = TextAlign.End,
             modifier = Modifier.padding(start = 8.dp),
         )

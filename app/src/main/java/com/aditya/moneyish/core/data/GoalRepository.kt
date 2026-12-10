@@ -1,17 +1,21 @@
 package com.aditya.moneyish.core.data
 
+import android.content.Context
 import com.aditya.moneyish.core.database.AppSettingEntity
 import com.aditya.moneyish.core.database.PinnedItemDao
 import com.aditya.moneyish.core.database.PinnedItemEntity
+import com.aditya.moneyish.core.database.SettingKeys
 import com.aditya.moneyish.core.database.SettingsDao
+import com.aditya.moneyish.core.widget.WidgetUpdater
 import com.aditya.moneyish.feature.insights.CategoryCap
 import com.aditya.moneyish.feature.insights.FinancialHabit
 import com.aditya.moneyish.feature.insights.InsightsTabType
 import com.aditya.moneyish.feature.insights.QuitTracker
 import com.aditya.moneyish.feature.insights.SavingsGoal
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
@@ -22,43 +26,64 @@ private val jsonFormat = Json { ignoreUnknownKeys = true; prettyPrint = false }
 class GoalRepository(
     private val settingsDao: SettingsDao,
     private val pinnedItemDao: PinnedItemDao? = null,
+    private val appContext: Context? = null,
 ) {
 
+    private val mutationMutex = Mutex()
+
     private companion object {
-        const val KEY_GOALS = "insights_savings_goals_json"
-        const val KEY_CAPS = "insights_category_caps_json"
-        const val KEY_QUIT = "insights_quit_trackers_json"
-        const val KEY_HABITS = "insights_financial_habits_json"
-        const val KEY_PINNED_TAB = "insights_active_pinned_tab"
-        const val KEY_NOTE_PINNED = "insights_note_pinned_state"
+        const val KEY_GOALS = SettingKeys.KEY_GOALS
+        const val KEY_CAPS = SettingKeys.KEY_CAPS
+        const val KEY_QUIT = SettingKeys.KEY_QUIT
+        const val KEY_HABITS = SettingKeys.KEY_HABITS
+        const val KEY_PINNED_TAB = SettingKeys.KEY_PINNED_TAB
+        const val KEY_NOTE_PINNED = SettingKeys.KEY_NOTE_PINNED
+        const val KEY_BOARD_ORDER = SettingKeys.KEY_BOARD_ORDER
         const val MAX_PINNED_ITEMS = 3
     }
 
-    // 1. Savings Goals
-    fun observeGoals(): Flow<List<SavingsGoal>> =
-        settingsDao.observeValue(KEY_GOALS).map { raw ->
-            if (raw.isNullOrBlank()) {
-                emptyList()
-            } else {
-                runCatching { jsonFormat.decodeFromString<List<SavingsGoal>>(raw) }
-                    .getOrDefault(emptyList())
-            }
-        }
-
-    suspend fun saveGoals(goals: List<SavingsGoal>) {
-        val serialized = jsonFormat.encodeToString(goals)
-        settingsDao.put(AppSettingEntity(KEY_GOALS, serialized))
-        syncPinnedItems()
+    private inline fun <reified T> decodeList(raw: String?): List<T> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching { jsonFormat.decodeFromString<List<T>>(raw) }.getOrDefault(emptyList())
     }
 
-    suspend fun addMoneyToGoal(goalId: String, amountMinor: Long) {
-        val current = observeGoals().first()
+    private suspend fun readGoalsLocked(): List<SavingsGoal> =
+        decodeList(settingsDao.value(KEY_GOALS))
+
+    private suspend fun readCapsLocked(): List<CategoryCap> =
+        decodeList(settingsDao.value(KEY_CAPS))
+
+    private suspend fun readQuitTrackersLocked(): List<QuitTracker> =
+        decodeList(settingsDao.value(KEY_QUIT))
+
+    private suspend fun readHabitsLocked(): List<FinancialHabit> =
+        decodeList(settingsDao.value(KEY_HABITS))
+
+    private suspend fun readBoardOrderLocked(): List<String> =
+        decodeList(settingsDao.value(KEY_BOARD_ORDER))
+
+    // 1. Savings Goals
+    fun observeGoals(): Flow<List<SavingsGoal>> =
+        settingsDao.observeValue(KEY_GOALS).map { raw -> decodeList(raw) }
+
+    suspend fun saveGoals(goals: List<SavingsGoal>) = mutationMutex.withLock {
+        saveGoalsLocked(goals)
+    }
+
+    private suspend fun saveGoalsLocked(goals: List<SavingsGoal>) {
+        val serialized = jsonFormat.encodeToString(goals)
+        settingsDao.put(AppSettingEntity(KEY_GOALS, serialized))
+        syncPinnedItemsLocked()
+    }
+
+    suspend fun addMoneyToGoal(goalId: String, amountMinor: Long) = mutationMutex.withLock {
+        val current = readGoalsLocked()
         val updated = current.map {
             if (it.id == goalId) {
-                it.copy(savedAmountMinor = (it.savedAmountMinor + amountMinor).coerceAtMost(it.targetAmountMinor))
+                it.copy(savedAmountMinor = (it.savedAmountMinor + amountMinor).coerceIn(0L, it.targetAmountMinor))
             } else it
         }
-        saveGoals(updated)
+        saveGoalsLocked(updated)
     }
 
     suspend fun createGoal(
@@ -67,76 +92,88 @@ class GoalRepository(
         monthlyPaceMinor: Long,
         targetDate: String,
         savedMinor: Long = 0L,
-    ) {
-        val current = observeGoals().first()
-        val shouldPin = true
+        pinToBoard: Boolean? = null,
+    ): SavingsGoal = mutationMutex.withLock {
+        val current = readGoalsLocked()
+        val canPin = countTotalPinnedLocked() < MAX_PINNED_ITEMS
+        val shouldPin = if (pinToBoard != null) (pinToBoard && canPin) else canPin
         val newGoal = SavingsGoal(
             id = UUID.randomUUID().toString(),
             name = name,
             targetAmountMinor = targetMinor,
-            savedAmountMinor = savedMinor,
+            savedAmountMinor = savedMinor.coerceIn(0L, targetMinor.coerceAtLeast(0L)),
             monthlyPaceMinor = monthlyPaceMinor,
             targetDateMonthYear = targetDate,
             isPinned = shouldPin,
         )
-        saveGoals(current + newGoal)
+        saveGoalsLocked(current + newGoal)
+        newGoal
     }
 
-    suspend fun togglePinGoal(goalId: String) {
-        val current = observeGoals().first()
-        val target = current.firstOrNull { it.id == goalId } ?: return
+    suspend fun togglePinGoal(goalId: String) = mutationMutex.withLock {
+        val current = readGoalsLocked()
+        if (current.none { it.id == goalId }) return@withLock
         val updated = current.map {
             if (it.id == goalId) it.copy(isPinned = !it.isPinned) else it
         }
-        saveGoals(updated)
+        saveGoalsLocked(updated)
     }
 
-    suspend fun deleteGoal(goalId: String) {
-        val current = observeGoals().first()
-        saveGoals(current.filter { it.id != goalId })
+    suspend fun deleteGoal(goalId: String) = mutationMutex.withLock {
+        val current = readGoalsLocked()
+        saveGoalsLocked(current.filter { it.id != goalId })
         pinnedItemDao?.delete("GOAL", goalId)
     }
 
-    suspend fun reorderGoals(fromIndex: Int, toIndex: Int) {
-        val current = observeGoals().first().toMutableList()
+    suspend fun reorderGoals(fromIndex: Int, toIndex: Int) = mutationMutex.withLock {
+        val current = readGoalsLocked().toMutableList()
         if (fromIndex in current.indices && toIndex in current.indices) {
             val item = current.removeAt(fromIndex)
             current.add(toIndex, item)
-            saveGoals(current)
+            saveGoalsLocked(current)
         }
     }
 
-    suspend fun reorderGoals(fromId: String, toId: String) {
-        val current = observeGoals().first().toMutableList()
+    suspend fun reorderGoals(fromId: String, toId: String) = mutationMutex.withLock {
+        reorderGoalsLocked(fromId, toId)
+    }
+
+    private suspend fun reorderGoalsLocked(fromId: String, toId: String) {
+        val current = readGoalsLocked().toMutableList()
         val fromIdx = current.indexOfFirst { it.id == fromId }
         val toIdx = current.indexOfFirst { it.id == toId }
         if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
             val item = current.removeAt(fromIdx)
             current.add(toIdx, item)
-            saveGoals(current)
+            saveGoalsLocked(current)
         }
     }
 
     // 2. Category Caps (Limits)
     fun observeCaps(): Flow<List<CategoryCap>> =
-        settingsDao.observeValue(KEY_CAPS).map { raw ->
-            if (raw.isNullOrBlank()) {
-                emptyList()
-            } else {
-                runCatching { jsonFormat.decodeFromString<List<CategoryCap>>(raw) }
-                    .getOrDefault(emptyList())
-            }
-        }
+        settingsDao.observeValue(KEY_CAPS).map { raw -> decodeList(raw) }
 
-    suspend fun saveCaps(caps: List<CategoryCap>) {
-        val serialized = jsonFormat.encodeToString(caps)
-        settingsDao.put(AppSettingEntity(KEY_CAPS, serialized))
-        syncPinnedItems()
+    suspend fun saveCaps(caps: List<CategoryCap>) = mutationMutex.withLock {
+        saveCapsLocked(caps)
     }
 
-    suspend fun addCap(categoryId: Long, categoryName: String, limitMinor: Long) {
-        val current = observeCaps().first().filter { it.categoryId != categoryId }
-        val shouldPin = true
+    private suspend fun saveCapsLocked(caps: List<CategoryCap>) {
+        val serialized = jsonFormat.encodeToString(caps)
+        settingsDao.put(AppSettingEntity(KEY_CAPS, serialized))
+        syncPinnedItemsLocked()
+    }
+
+    suspend fun addCap(
+        categoryId: Long,
+        categoryName: String,
+        limitMinor: Long,
+        pinToBoard: Boolean? = null,
+    ): CategoryCap = mutationMutex.withLock {
+        val existingList = readCapsLocked()
+        val current = existingList.filter { it.categoryId != categoryId }
+        val replacedWasPinned = existingList.any { it.categoryId == categoryId && it.isPinned }
+        val canPin = replacedWasPinned || countTotalPinnedLocked() < MAX_PINNED_ITEMS
+        val shouldPin = if (pinToBoard != null) (pinToBoard && canPin) else canPin
         val newCap = CategoryCap(
             id = UUID.randomUUID().toString(),
             categoryId = categoryId,
@@ -145,64 +182,72 @@ class GoalRepository(
             spentMinor = 0L,
             isPinned = shouldPin,
         )
-        saveCaps(current + newCap)
+        saveCapsLocked(current + newCap)
+        newCap
     }
 
-    suspend fun togglePinCap(capId: String) {
-        val current = observeCaps().first()
-        val target = current.firstOrNull { it.id == capId } ?: return
+    suspend fun togglePinCap(capId: String) = mutationMutex.withLock {
+        val current = readCapsLocked()
+        if (current.none { it.id == capId }) return@withLock
         val updated = current.map {
             if (it.id == capId) it.copy(isPinned = !it.isPinned) else it
         }
-        saveCaps(updated)
+        saveCapsLocked(updated)
     }
 
-    suspend fun deleteCap(capId: String) {
-        val current = observeCaps().first()
-        saveCaps(current.filter { it.id != capId })
+    suspend fun deleteCap(capId: String) = mutationMutex.withLock {
+        val current = readCapsLocked()
+        saveCapsLocked(current.filter { it.id != capId })
         pinnedItemDao?.delete("CAP", capId)
     }
 
-    suspend fun reorderCaps(fromIndex: Int, toIndex: Int) {
-        val current = observeCaps().first().toMutableList()
+    suspend fun reorderCaps(fromIndex: Int, toIndex: Int) = mutationMutex.withLock {
+        val current = readCapsLocked().toMutableList()
         if (fromIndex in current.indices && toIndex in current.indices) {
             val item = current.removeAt(fromIndex)
             current.add(toIndex, item)
-            saveCaps(current)
+            saveCapsLocked(current)
         }
     }
 
-    suspend fun reorderCaps(fromId: String, toId: String) {
-        val current = observeCaps().first().toMutableList()
+    suspend fun reorderCaps(fromId: String, toId: String) = mutationMutex.withLock {
+        reorderCapsLocked(fromId, toId)
+    }
+
+    private suspend fun reorderCapsLocked(fromId: String, toId: String) {
+        val current = readCapsLocked().toMutableList()
         val fromIdx = current.indexOfFirst { it.id == fromId }
         val toIdx = current.indexOfFirst { it.id == toId }
         if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
             val item = current.removeAt(fromIdx)
             current.add(toIdx, item)
-            saveCaps(current)
+            saveCapsLocked(current)
         }
     }
 
     // 3. Habit Trackers (Quit)
     fun observeQuitTrackers(): Flow<List<QuitTracker>> =
-        settingsDao.observeValue(KEY_QUIT).map { raw ->
-            if (raw.isNullOrBlank()) {
-                emptyList()
-            } else {
-                runCatching { jsonFormat.decodeFromString<List<QuitTracker>>(raw) }
-                    .getOrDefault(emptyList())
-            }
-        }
+        settingsDao.observeValue(KEY_QUIT).map { raw -> decodeList(raw) }
 
-    suspend fun saveQuitTrackers(trackers: List<QuitTracker>) {
-        val serialized = jsonFormat.encodeToString(trackers)
-        settingsDao.put(AppSettingEntity(KEY_QUIT, serialized))
-        syncPinnedItems()
+    suspend fun saveQuitTrackers(trackers: List<QuitTracker>) = mutationMutex.withLock {
+        saveQuitTrackersLocked(trackers)
     }
 
-    suspend fun addQuitTracker(title: String, startDateMillis: Long, dailyCostMinor: Long) {
-        val current = observeQuitTrackers().first()
-        val shouldPin = true
+    private suspend fun saveQuitTrackersLocked(trackers: List<QuitTracker>) {
+        val serialized = jsonFormat.encodeToString(trackers)
+        settingsDao.put(AppSettingEntity(KEY_QUIT, serialized))
+        syncPinnedItemsLocked()
+    }
+
+    suspend fun addQuitTracker(
+        title: String,
+        startDateMillis: Long,
+        dailyCostMinor: Long,
+        pinToBoard: Boolean? = null,
+    ): QuitTracker = mutationMutex.withLock {
+        val current = readQuitTrackersLocked()
+        val canPin = countTotalPinnedLocked() < MAX_PINNED_ITEMS
+        val shouldPin = if (pinToBoard != null) (pinToBoard && canPin) else canPin
         val newTracker = QuitTracker(
             id = UUID.randomUUID().toString(),
             title = title,
@@ -210,84 +255,87 @@ class GoalRepository(
             dailyCostMinor = dailyCostMinor,
             isPinned = shouldPin,
         )
-        saveQuitTrackers(current + newTracker)
+        saveQuitTrackersLocked(current + newTracker)
+        newTracker
     }
 
-    suspend fun resetQuitTracker(trackerId: String) {
-        val current = observeQuitTrackers().first()
+    suspend fun resetQuitTracker(trackerId: String) = mutationMutex.withLock {
+        val current = readQuitTrackersLocked()
         val updated = current.map {
             if (it.id == trackerId) it.copy(startDateMillis = System.currentTimeMillis()) else it
         }
-        saveQuitTrackers(updated)
+        saveQuitTrackersLocked(updated)
     }
 
-    suspend fun togglePinQuit(trackerId: String) {
-        val current = observeQuitTrackers().first()
-        val target = current.firstOrNull { it.id == trackerId } ?: return
+    suspend fun togglePinQuit(trackerId: String) = mutationMutex.withLock {
+        val current = readQuitTrackersLocked()
+        if (current.none { it.id == trackerId }) return@withLock
         val updated = current.map {
             if (it.id == trackerId) it.copy(isPinned = !it.isPinned) else it
         }
-        saveQuitTrackers(updated)
+        saveQuitTrackersLocked(updated)
     }
 
-    suspend fun deleteQuitTracker(trackerId: String) {
-        val current = observeQuitTrackers().first()
-        saveQuitTrackers(current.filter { it.id != trackerId })
+    suspend fun deleteQuitTracker(trackerId: String) = mutationMutex.withLock {
+        val current = readQuitTrackersLocked()
+        saveQuitTrackersLocked(current.filter { it.id != trackerId })
         pinnedItemDao?.delete("QUIT", trackerId)
     }
 
-    suspend fun reorderQuitTrackers(fromIndex: Int, toIndex: Int) {
-        val current = observeQuitTrackers().first().toMutableList()
+    suspend fun reorderQuitTrackers(fromIndex: Int, toIndex: Int) = mutationMutex.withLock {
+        val current = readQuitTrackersLocked().toMutableList()
         if (fromIndex in current.indices && toIndex in current.indices) {
             val item = current.removeAt(fromIndex)
             current.add(toIndex, item)
-            saveQuitTrackers(current)
+            saveQuitTrackersLocked(current)
         }
     }
 
-    suspend fun reorderQuitTrackers(fromId: String, toId: String) {
-        val current = observeQuitTrackers().first().toMutableList()
+    suspend fun reorderQuitTrackers(fromId: String, toId: String) = mutationMutex.withLock {
+        reorderQuitTrackersLocked(fromId, toId)
+    }
+
+    private suspend fun reorderQuitTrackersLocked(fromId: String, toId: String) {
+        val current = readQuitTrackersLocked().toMutableList()
         val fromIdx = current.indexOfFirst { it.id == fromId }
         val toIdx = current.indexOfFirst { it.id == toId }
         if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
             val item = current.removeAt(fromIdx)
             current.add(toIdx, item)
-            saveQuitTrackers(current)
+            saveQuitTrackersLocked(current)
         }
     }
 
     // 4. Financial Habits (Money Pills)
     fun observeHabits(): Flow<List<FinancialHabit>> =
-        settingsDao.observeValue(KEY_HABITS).map { raw ->
-            if (raw.isNullOrBlank()) {
-                emptyList()
-            } else {
-                runCatching { jsonFormat.decodeFromString<List<FinancialHabit>>(raw) }
-                    .getOrDefault(emptyList())
-            }
-        }
+        settingsDao.observeValue(KEY_HABITS).map { raw -> decodeList(raw) }
 
-    suspend fun saveHabits(habits: List<FinancialHabit>) {
-        val serialized = jsonFormat.encodeToString(habits)
-        settingsDao.put(AppSettingEntity(KEY_HABITS, serialized))
-        syncPinnedItems()
+    suspend fun saveHabits(habits: List<FinancialHabit>) = mutationMutex.withLock {
+        saveHabitsLocked(habits)
     }
 
-    suspend fun addHabit(title: String, targetPillAmountMinor: Long) {
-        val current = observeHabits().first()
+    private suspend fun saveHabitsLocked(habits: List<FinancialHabit>) {
+        val serialized = jsonFormat.encodeToString(habits)
+        settingsDao.put(AppSettingEntity(KEY_HABITS, serialized))
+        syncPinnedItemsLocked()
+    }
+
+    suspend fun addHabit(title: String, targetPillAmountMinor: Long) = mutationMutex.withLock {
+        val current = readHabitsLocked()
+        val shouldPin = countTotalPinnedLocked() < MAX_PINNED_ITEMS
         val newHabit = FinancialHabit(
             id = UUID.randomUUID().toString(),
             title = title,
             targetPillAmountMinor = targetPillAmountMinor,
             lastCompletedDateEpochDay = -1L,
             streakDays = 0,
-            isPinned = false,
+            isPinned = shouldPin,
         )
-        saveHabits(current + newHabit)
+        saveHabitsLocked(current + newHabit)
     }
 
-    suspend fun toggleHabitToday(habitId: String) {
-        val current = observeHabits().first()
+    suspend fun toggleHabitToday(habitId: String) = mutationMutex.withLock {
+        val current = readHabitsLocked()
         val todayEpochDay = LocalDate.now().toEpochDay()
         val updated = current.map { habit ->
             if (habit.id == habitId) {
@@ -308,65 +356,69 @@ class GoalRepository(
                 }
             } else habit
         }
-        saveHabits(updated)
+        saveHabitsLocked(updated)
     }
 
-    suspend fun togglePinHabit(habitId: String) {
-        val current = observeHabits().first()
-        val target = current.firstOrNull { it.id == habitId } ?: return
+    suspend fun togglePinHabit(habitId: String) = mutationMutex.withLock {
+        val current = readHabitsLocked()
+        if (current.none { it.id == habitId }) return@withLock
         val updated = current.map {
             if (it.id == habitId) it.copy(isPinned = !it.isPinned) else it
         }
-        saveHabits(updated)
+        saveHabitsLocked(updated)
     }
 
-    suspend fun deleteHabit(habitId: String) {
-        val current = observeHabits().first()
-        saveHabits(current.filter { it.id != habitId })
+    suspend fun deleteHabit(habitId: String) = mutationMutex.withLock {
+        val current = readHabitsLocked()
+        saveHabitsLocked(current.filter { it.id != habitId })
         pinnedItemDao?.delete("HABIT", habitId)
     }
 
-    suspend fun reorderHabits(fromIndex: Int, toIndex: Int) {
-        val current = observeHabits().first().toMutableList()
+    suspend fun reorderHabits(fromIndex: Int, toIndex: Int) = mutationMutex.withLock {
+        val current = readHabitsLocked().toMutableList()
         if (fromIndex in current.indices && toIndex in current.indices) {
             val item = current.removeAt(fromIndex)
             current.add(toIndex, item)
-            saveHabits(current)
+            saveHabitsLocked(current)
         }
     }
 
-    suspend fun reorderHabits(fromId: String, toId: String) {
-        val current = observeHabits().first().toMutableList()
+    suspend fun reorderHabits(fromId: String, toId: String) = mutationMutex.withLock {
+        reorderHabitsLocked(fromId, toId)
+    }
+
+    private suspend fun reorderHabitsLocked(fromId: String, toId: String) {
+        val current = readHabitsLocked().toMutableList()
         val fromIdx = current.indexOfFirst { it.id == fromId }
         val toIdx = current.indexOfFirst { it.id == toId }
         if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
             val item = current.removeAt(fromIdx)
             current.add(toIdx, item)
-            saveHabits(current)
+            saveHabitsLocked(current)
         }
     }
 
-    suspend fun setPin(type: String, id: String, isPinned: Boolean) {
+    suspend fun setPin(type: String, id: String, isPinned: Boolean) = mutationMutex.withLock {
         when (type) {
             "GOAL" -> {
-                val current = observeGoals().first()
+                val current = readGoalsLocked()
                 val updated = current.map { if (it.id == id) it.copy(isPinned = isPinned) else it }
-                saveGoals(updated)
+                saveGoalsLocked(updated)
             }
             "CAP" -> {
-                val current = observeCaps().first()
+                val current = readCapsLocked()
                 val updated = current.map { if (it.id == id) it.copy(isPinned = isPinned) else it }
-                saveCaps(updated)
+                saveCapsLocked(updated)
             }
             "QUIT" -> {
-                val current = observeQuitTrackers().first()
+                val current = readQuitTrackersLocked()
                 val updated = current.map { if (it.id == id) it.copy(isPinned = isPinned) else it }
-                saveQuitTrackers(updated)
+                saveQuitTrackersLocked(updated)
             }
             "HABIT" -> {
-                val current = observeHabits().first()
+                val current = readHabitsLocked()
                 val updated = current.map { if (it.id == id) it.copy(isPinned = isPinned) else it }
-                saveHabits(updated)
+                saveHabitsLocked(updated)
             }
         }
     }
@@ -376,92 +428,137 @@ class GoalRepository(
         unpinId: String,
         pinType: String,
         pinId: String,
-    ) {
+    ) = mutationMutex.withLock {
         // 1. Explicitly unpin the replaced item
         when (unpinType) {
             "GOAL" -> {
-                val current = observeGoals().first()
-                val updated = current.map { if (it.id == unpinId) it.copy(isPinned = false) else it }
-                val serialized = jsonFormat.encodeToString(updated)
-                settingsDao.put(AppSettingEntity(KEY_GOALS, serialized))
+                val updated = readGoalsLocked().map { if (it.id == unpinId) it.copy(isPinned = false) else it }
+                settingsDao.put(AppSettingEntity(KEY_GOALS, jsonFormat.encodeToString(updated)))
             }
             "CAP" -> {
-                val current = observeCaps().first()
-                val updated = current.map { if (it.id == unpinId) it.copy(isPinned = false) else it }
-                val serialized = jsonFormat.encodeToString(updated)
-                settingsDao.put(AppSettingEntity(KEY_CAPS, serialized))
+                val updated = readCapsLocked().map { if (it.id == unpinId) it.copy(isPinned = false) else it }
+                settingsDao.put(AppSettingEntity(KEY_CAPS, jsonFormat.encodeToString(updated)))
             }
             "QUIT" -> {
-                val current = observeQuitTrackers().first()
-                val updated = current.map { if (it.id == unpinId) it.copy(isPinned = false) else it }
-                val serialized = jsonFormat.encodeToString(updated)
-                settingsDao.put(AppSettingEntity(KEY_QUIT, serialized))
+                val updated = readQuitTrackersLocked().map { if (it.id == unpinId) it.copy(isPinned = false) else it }
+                settingsDao.put(AppSettingEntity(KEY_QUIT, jsonFormat.encodeToString(updated)))
             }
             "HABIT" -> {
-                val current = observeHabits().first()
-                val updated = current.map { if (it.id == unpinId) it.copy(isPinned = false) else it }
-                val serialized = jsonFormat.encodeToString(updated)
-                settingsDao.put(AppSettingEntity(KEY_HABITS, serialized))
+                val updated = readHabitsLocked().map { if (it.id == unpinId) it.copy(isPinned = false) else it }
+                settingsDao.put(AppSettingEntity(KEY_HABITS, jsonFormat.encodeToString(updated)))
             }
         }
 
         // 2. Explicitly pin the incoming item
         when (pinType) {
             "GOAL" -> {
-                val current = observeGoals().first()
-                val updated = current.map { if (it.id == pinId) it.copy(isPinned = true) else it }
-                val serialized = jsonFormat.encodeToString(updated)
-                settingsDao.put(AppSettingEntity(KEY_GOALS, serialized))
+                val updated = readGoalsLocked().map { if (it.id == pinId) it.copy(isPinned = true) else it }
+                settingsDao.put(AppSettingEntity(KEY_GOALS, jsonFormat.encodeToString(updated)))
             }
             "CAP" -> {
-                val current = observeCaps().first()
-                val updated = current.map { if (it.id == pinId) it.copy(isPinned = true) else it }
-                val serialized = jsonFormat.encodeToString(updated)
-                settingsDao.put(AppSettingEntity(KEY_CAPS, serialized))
+                val updated = readCapsLocked().map { if (it.id == pinId) it.copy(isPinned = true) else it }
+                settingsDao.put(AppSettingEntity(KEY_CAPS, jsonFormat.encodeToString(updated)))
             }
             "QUIT" -> {
-                val current = observeQuitTrackers().first()
-                val updated = current.map { if (it.id == pinId) it.copy(isPinned = true) else it }
-                val serialized = jsonFormat.encodeToString(updated)
-                settingsDao.put(AppSettingEntity(KEY_QUIT, serialized))
+                val updated = readQuitTrackersLocked().map { if (it.id == pinId) it.copy(isPinned = true) else it }
+                settingsDao.put(AppSettingEntity(KEY_QUIT, jsonFormat.encodeToString(updated)))
             }
             "HABIT" -> {
-                val current = observeHabits().first()
-                val updated = current.map { if (it.id == pinId) it.copy(isPinned = true) else it }
-                val serialized = jsonFormat.encodeToString(updated)
-                settingsDao.put(AppSettingEntity(KEY_HABITS, serialized))
+                val updated = readHabitsLocked().map { if (it.id == pinId) it.copy(isPinned = true) else it }
+                settingsDao.put(AppSettingEntity(KEY_HABITS, jsonFormat.encodeToString(updated)))
             }
         }
 
-        // 3. Atomically sync all pinned items
-        syncPinnedItems()
+        // 3. Preserve slot position in board order, then atomically sync all pinned items
+        val oldKey = "$unpinType:$unpinId"
+        val newKey = "$pinType:$pinId"
+        val currentOrder = readBoardOrderLocked()
+        if (oldKey in currentOrder) {
+            val replaced = currentOrder.map { if (it == oldKey) newKey else it }.distinct()
+            settingsDao.put(AppSettingEntity(KEY_BOARD_ORDER, jsonFormat.encodeToString(replaced)))
+        }
+        syncPinnedItemsLocked()
     }
 
-    // 5. Pinned Item Synchronization
-    private suspend fun countTotalPinned(): Int {
-        val g = observeGoals().first().count { it.isPinned }
-        val c = observeCaps().first().count { it.isPinned }
-        val q = observeQuitTrackers().first().count { it.isPinned }
-        val h = observeHabits().first().count { it.isPinned }
+    // 5. Pinned Item Synchronization & Cross-Type Board Ordering
+    fun observeBoardOrder(): Flow<List<String>> =
+        settingsDao.observeValue(KEY_BOARD_ORDER).map { raw -> decodeList(raw) }
+
+    suspend fun reorderBoardItems(
+        fromType: String,
+        fromId: String,
+        toType: String,
+        toId: String,
+    ) = mutationMutex.withLock {
+        val fromKey = "$fromType:$fromId"
+        val toKey = "$toType:$toId"
+        if (fromKey == toKey) return@withLock
+
+        val ordered = computeNormalizedBoardOrderLocked().toMutableList()
+        val fromIdx = ordered.indexOf(fromKey)
+        val toIdx = ordered.indexOf(toKey)
+        if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
+            val moved = ordered.removeAt(fromIdx)
+            ordered.add(toIdx, moved)
+            settingsDao.put(AppSettingEntity(KEY_BOARD_ORDER, jsonFormat.encodeToString(ordered)))
+        }
+
+        if (fromType == toType) {
+            when (fromType) {
+                "GOAL" -> reorderGoalsLocked(fromId, toId)
+                "CAP" -> reorderCapsLocked(fromId, toId)
+                "QUIT" -> reorderQuitTrackersLocked(fromId, toId)
+                "HABIT" -> reorderHabitsLocked(fromId, toId)
+            }
+        } else {
+            syncPinnedItemsLocked()
+        }
+    }
+
+    private suspend fun computeNormalizedBoardOrderLocked(): List<String> {
+        val activeKeys = buildList {
+            readGoalsLocked().filter { it.isPinned }.forEach { add("GOAL:${it.id}") }
+            readCapsLocked().filter { it.isPinned }.forEach { add("CAP:${it.id}") }
+            readQuitTrackersLocked().filter { it.isPinned }.forEach { add("QUIT:${it.id}") }
+            readHabitsLocked().filter { it.isPinned }.forEach { add("HABIT:${it.id}") }
+        }
+        val activeSet = activeKeys.toHashSet()
+        val saved = readBoardOrderLocked()
+        val kept = saved.filter { it in activeSet }.distinct()
+        val keptSet = kept.toHashSet()
+        val appended = activeKeys.filter { it !in keptSet }
+        return kept + appended
+    }
+
+    private suspend fun countTotalPinnedLocked(): Int {
+        val g = readGoalsLocked().count { it.isPinned }
+        val c = readCapsLocked().count { it.isPinned }
+        val q = readQuitTrackersLocked().count { it.isPinned }
+        val h = readHabitsLocked().count { it.isPinned }
         return g + c + q + h
     }
 
-    private suspend fun syncPinnedItems() {
-        val dao = pinnedItemDao ?: return
-        dao.clearAll()
-        var pos = 0
-        observeGoals().first().filter { it.isPinned }.forEach {
-            dao.upsert(PinnedItemEntity("GOAL", it.id, pos++))
+    private suspend fun syncPinnedItemsLocked() {
+        val normalized = computeNormalizedBoardOrderLocked()
+        val saved = readBoardOrderLocked()
+        if (normalized != saved) {
+            settingsDao.put(AppSettingEntity(KEY_BOARD_ORDER, jsonFormat.encodeToString(normalized)))
         }
-        observeCaps().first().filter { it.isPinned }.forEach {
-            dao.upsert(PinnedItemEntity("CAP", it.id, pos++))
+
+        val dao = pinnedItemDao
+        if (dao != null) {
+            dao.clearAll()
+            normalized.forEachIndexed { pos, key ->
+                val sep = key.indexOf(':')
+                if (sep > 0) {
+                    val type = key.substring(0, sep)
+                    val id = key.substring(sep + 1)
+                    dao.upsert(PinnedItemEntity(type, id, pos))
+                }
+            }
         }
-        observeQuitTrackers().first().filter { it.isPinned }.forEach {
-            dao.upsert(PinnedItemEntity("QUIT", it.id, pos++))
-        }
-        observeHabits().first().filter { it.isPinned }.forEach {
-            dao.upsert(PinnedItemEntity("HABIT", it.id, pos++))
-        }
+
+        appContext?.let { WidgetUpdater.updateAll(it) }
     }
 
     // 6. Pinned Tab & Note State (Insights backward compat)

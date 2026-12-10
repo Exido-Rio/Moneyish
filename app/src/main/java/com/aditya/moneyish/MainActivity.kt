@@ -2,17 +2,25 @@ package com.aditya.moneyish
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.app.UiModeManager
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,25 +62,52 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.aditya.moneyish.core.data.SettingsRepository
+import com.aditya.moneyish.core.design.LiquidGlassConfig
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.MotionTokens
+import com.aditya.moneyish.core.design.components.LiquidAuroraBackdrop
+import com.aditya.moneyish.core.design.components.NAV_PAGE_COUNT
+import com.aditya.moneyish.core.design.components.NAV_PAGE_HOME
+import com.aditya.moneyish.core.design.components.ProvideAuroraBackdrop
+import com.aditya.moneyish.core.design.components.consumePointerPasses
+import com.aditya.moneyish.core.design.components.liquidBackdropSource
+import com.aditya.moneyish.core.design.components.rememberLiquidBackdropSourceState
 import com.aditya.moneyish.core.design.splash.BrandSplash
 import com.aditya.moneyish.core.design.splash.BrandSplashState
 import com.aditya.moneyish.core.design.splash.SplashColors
 import com.aditya.moneyish.core.design.splash.SplashTiming
 import com.aditya.moneyish.core.navigation.MoneyishNavHost
+import com.aditya.moneyish.core.notifications.NotificationActionReceiver
 import com.aditya.moneyish.core.widget.WidgetUpdater
 import com.aditya.moneyish.feature.home.HomeViewModel
+import com.aditya.moneyish.feature.onboarding.OnboardingScreen
+import com.aditya.moneyish.feature.onboarding.OnboardingViewModel
 import org.koin.android.ext.android.inject
 import org.koin.androidx.compose.koinViewModel
 
 class MainActivity : ComponentActivity() {
 
     private val settingsRepository: SettingsRepository by inject()
+    private var pendingEditTransactionId by mutableStateOf<Long?>(null)
+
+    private fun extractEditTransactionId(intent: Intent?): Long? {
+        val id = intent?.getLongExtra(NotificationActionReceiver.EXTRA_EDIT_TRANSACTION_ID, -1L) ?: -1L
+        return id.takeIf { it > 0L }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractEditTransactionId(intent)?.let { id ->
+            pendingEditTransactionId = id
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 1. System splash screen install before super.onCreate()
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        pendingEditTransactionId = extractEditTransactionId(intent)
 
         // Dismiss system splash immediately when first Compose frame renders
         splashScreen.setKeepOnScreenCondition { false }
@@ -80,8 +115,50 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            MoneyishTheme {
-                val context = LocalContext.current
+            val context = LocalContext.current
+            val uiPrefs = remember { context.getSharedPreferences("moneyish_ui", Context.MODE_PRIVATE) }
+            val initialThemeMode = remember { uiPrefs.getString("theme_mode", "DARK") ?: "DARK" }
+
+            val themeMode by settingsRepository.observeThemeMode().collectAsStateWithLifecycle(initialValue = initialThemeMode)
+            val liquidGlassConfig by settingsRepository.observeLiquidGlassConfig()
+                .collectAsStateWithLifecycle(initialValue = com.aditya.moneyish.core.design.LiquidGlassConfig())
+
+            LaunchedEffect(themeMode) {
+                uiPrefs.edit().putString("theme_mode", themeMode).apply()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val uiModeManager = context.getSystemService(UiModeManager::class.java)
+                    val nightMode = when (themeMode.uppercase()) {
+                        "LIGHT" -> UiModeManager.MODE_NIGHT_NO
+                        "SYSTEM" -> UiModeManager.MODE_NIGHT_AUTO
+                        else -> UiModeManager.MODE_NIGHT_YES
+                    }
+                    uiModeManager?.setApplicationNightMode(nightMode)
+                }
+            }
+
+            MoneyishTheme(
+                themeMode = themeMode,
+                isLiquidGlassEnabled = liquidGlassConfig.enabled,
+                liquidGlassConfig = liquidGlassConfig,
+            ) {
+                val systemInDark = androidx.compose.foundation.isSystemInDarkTheme()
+                val isDark = when (themeMode.uppercase()) {
+                    "LIGHT" -> false
+                    "SYSTEM" -> systemInDark
+                    else -> true
+                }
+
+                val view = androidx.compose.ui.platform.LocalView.current
+                if (!view.isInEditMode) {
+                    androidx.compose.runtime.SideEffect {
+                        val window = (view.context as Activity).window
+                        androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                            isAppearanceLightStatusBars = !isDark
+                            isAppearanceLightNavigationBars = !isDark
+                        }
+                    }
+                }
+
                 val securityPrefs = remember { context.getSharedPreferences("moneyish_security", Context.MODE_PRIVATE) }
                 val initialAppLock = remember { securityPrefs.getBoolean("app_lock_enabled", false) }
                 val initialTimeoutSeconds = remember { securityPrefs.getInt("app_lock_timeout_seconds", 0) }
@@ -190,42 +267,98 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Collect Home data readiness from Room in parallel
+                // Collect Home data readiness and onboarding resolution from Room in parallel
                 val homeViewModel: HomeViewModel = koinViewModel()
                 val isDataReady by homeViewModel.isDataReady.collectAsStateWithLifecycle()
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(SplashColors.Background),
-                ) {
-                    // Main navigation host initializes underneath so Home data and UI are warm
-                    val initialPage = intent?.getIntExtra("target_page", 2) ?: 2
-                    MoneyishNavHost(
-                        navController = rememberNavController(),
-                        initialPage = if (initialPage in 0..4) initialPage else 2,
-                    )
+                val onboardingViewModel: OnboardingViewModel = koinViewModel()
+                val onboardingState by onboardingViewModel.uiState.collectAsStateWithLifecycle()
+                val initialOnboardingCompleted = remember { uiPrefs.getBoolean("onboarding_completed", false) }
 
-                    // In-app animated logo splash overlay (cold start only, when app lock is off)
-                    AnimatedVisibility(
-                        visible = showSplash && !appLockEnabled,
-                        enter = EnterTransition.None,
-                        exit = fadeOut(animationSpec = tween(SplashTiming.CROSSFADE_DURATION_MS)),
-                    ) {
-                        BrandSplash(
-                            isDataReady = isDataReady,
-                            onSplashComplete = {
-                                BrandSplashState.hasShownSplash = true
-                                showSplash = false
-                            },
-                        )
+                LaunchedEffect(onboardingState.resolved, onboardingState.completed) {
+                    if (onboardingState.resolved) {
+                        uiPrefs.edit().putBoolean("onboarding_completed", onboardingState.completed).apply()
                     }
+                }
 
-                    // App Lock Security Gate Overlay:
-                    // Instant opaque display (no fadeIn transparency window), smooth fadeOut upon unlock
-                    AnimatedVisibility(
-                        visible = appLockEnabled && !isSessionUnlocked,
-                        enter = EnterTransition.None,
+                val showOnboarding = if (!onboardingState.resolved) {
+                    !initialOnboardingCompleted
+                } else {
+                    !onboardingState.completed
+                }
+
+                val auroraBackdropState = rememberLiquidBackdropSourceState()
+                ProvideAuroraBackdrop(auroraBackdropState) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MoneyishTheme.colors.background),
+                    ) {
+                        // Ambient fluid aurora lighting recorded into a shared GPU backdrop layer
+                        LiquidAuroraBackdrop(
+                            modifier = Modifier.then(
+                                if (liquidGlassConfig.enabled) {
+                                    Modifier.liquidBackdropSource(auroraBackdropState)
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        )
+
+                        // Main navigation host or first-run onboarding initializes underneath splash
+                        val navController = rememberNavController()
+                        val initialPage = intent?.getIntExtra("target_page", NAV_PAGE_HOME) ?: NAV_PAGE_HOME
+                        AnimatedContent(
+                            targetState = showOnboarding,
+                            transitionSpec = {
+                                fadeIn(tween(MotionTokens.DurationBase)) togetherWith
+                                    fadeOut(tween(MotionTokens.DurationShort))
+                            },
+                            label = "onboarding_gate",
+                        ) { isOnboarding ->
+                            if (isOnboarding) {
+                                OnboardingScreen(
+                                    onFinished = {},
+                                    viewModel = onboardingViewModel,
+                                )
+                            } else {
+                                MoneyishNavHost(
+                                    navController = navController,
+                                    initialPage = if (initialPage in 0 until NAV_PAGE_COUNT) initialPage else NAV_PAGE_HOME,
+                                    pendingEditTransactionId = if (isSessionUnlocked) pendingEditTransactionId else null,
+                                    onConsumePendingEditTransaction = { pendingEditTransactionId = null },
+                                )
+                            }
+                        }
+
+                        // In-app animated logo splash overlay (cold start only, when app lock is off)
+                        AnimatedVisibility(
+                            visible = showSplash && !appLockEnabled,
+                            enter = EnterTransition.None,
+                            exit = fadeOut(animationSpec = tween(SplashTiming.CROSSFADE_DURATION_MS)) +
+                                scaleOut(
+                                    targetScale = 1.035f,
+                                    animationSpec = tween(
+                                        durationMillis = SplashTiming.CROSSFADE_DURATION_MS,
+                                        easing = FastOutSlowInEasing,
+                                    ),
+                                ),
+                        ) {
+                            BrandSplash(
+                                isDataReady = isDataReady && onboardingState.resolved,
+                                isDark = isDark,
+                                onSplashComplete = {
+                                    BrandSplashState.hasShownSplash = true
+                                    showSplash = false
+                                },
+                            )
+                        }
+
+                        // App Lock Security Gate Overlay:
+                        // Instant opaque display (no fadeIn transparency window), smooth fadeOut upon unlock
+                        AnimatedVisibility(
+                            visible = appLockEnabled && !isSessionUnlocked,
+                            enter = EnterTransition.None,
                         exit = fadeOut(animationSpec = tween(200)),
                     ) {
                         AppLockGateScreen(onUnlock = launchUnlock)
@@ -233,6 +366,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
     }
 
     override fun onResume() {
@@ -249,7 +383,8 @@ private fun AppLockGateScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(SplashColors.Background),
+            .background(colors.background)
+            .consumePointerPasses(),
         contentAlignment = Alignment.Center,
     ) {
         Column(

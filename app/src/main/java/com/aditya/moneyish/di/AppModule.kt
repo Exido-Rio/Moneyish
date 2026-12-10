@@ -22,8 +22,8 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 /**
- * Phase 1 wiring: encrypted database (SQLCipher, passphrase wrapped by
- * Android Keystore), DAOs, repositories, backup, view models.
+ * Koin dependency graph: encrypted database (SQLCipher, passphrase wrapped by
+ * Android Keystore), DAOs, repositories, backup, and view models.
  */
 val appModule = module {
 
@@ -61,14 +61,16 @@ val appModule = module {
     single { CategoryRepository(get()) }
     single { BudgetRepository(get()) }
     single { SettingsRepository(get()) }
-    single { com.aditya.moneyish.core.data.GoalRepository(get(), get()) }
+    single { com.aditya.moneyish.core.data.GoalRepository(get(), get(), androidContext()) }
     single { com.aditya.moneyish.core.data.RecurringBillRepository(get(), get()) }
     single { BackupManager(get()) }
+    single { com.aditya.moneyish.core.export.AutoBackupManager(androidContext(), get(), get()) }
 
     viewModel { HomeViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { AddEditViewModel(get(), get(), get(), get()) }
     viewModel { com.aditya.moneyish.feature.activity.ActivityViewModel(get(), get(), get()) }
-    viewModel { com.aditya.moneyish.feature.insights.InsightsViewModel(get(), get(), get(), get()) }
+    viewModel { com.aditya.moneyish.feature.insights.InsightsViewModel(get(), get(), get(), get(), androidContext()) }
     viewModel { com.aditya.moneyish.feature.moneyflow.MoneyFlowViewModel(get(), get(), get()) }
-    viewModel { com.aditya.moneyish.feature.settings.SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { com.aditya.moneyish.feature.settings.SettingsViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { com.aditya.moneyish.feature.onboarding.OnboardingViewModel(get(), get(), get(), get(), get()) }
 }

@@ -76,7 +76,7 @@ fun SafeSpendHeroCard(
             },
         shape = RoundedCornerShape(20.dp),
         color = colors.surface,
-        border = BorderStroke(1.dp, Color(0xFF23222D)),
+        border = BorderStroke(1.dp, colors.surfaceHigh),
     ) {
         Column(
             modifier = Modifier
@@ -113,7 +113,7 @@ fun SafeSpendHeroCard(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = colors.surfaceHigh,
-                    border = BorderStroke(0.5.dp, Color(0xFF2A2A34)),
+                    border = BorderStroke(0.5.dp, colors.surfaceHigh),
                 ) {
                     Text(
                         text = daysLeftText,

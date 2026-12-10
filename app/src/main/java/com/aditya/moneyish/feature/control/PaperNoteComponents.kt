@@ -1,24 +1,21 @@
 package com.aditya.moneyish.feature.control
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,16 +23,11 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,138 +35,67 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.aditya.moneyish.R
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aditya.moneyish.core.design.MoneyType
+import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.components.liquidGlass
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.feature.insights.CategoryCap
 import com.aditya.moneyish.feature.insights.FinancialHabit
 import com.aditya.moneyish.feature.insights.QuitTracker
 import com.aditya.moneyish.feature.insights.SavingsGoal
-import kotlinx.coroutines.launch
-import kotlin.random.Random
 
-// Authentic high-contrast dark ink tokens for pastel paper notes (crisp legibility >= 4.5:1)
-val InkPrimary = Color(0xFF100F17)
-val InkSecondary = Color(0xFF1F1D27)
-val InkMuted = Color(0xFF262330)
-val StampCrimson = Color(0xFFC92A2A)
+val InkPrimary = Color(0xFF161320)
+val InkSecondary = Color(0xFF7E7C8B)
+val InkMuted = Color(0xFFA19EAA)
 
 /**
- * Custom Torn / Perforated shape with jagged bottom edge:
- * Seeded by note ID so the teeth are 100% stable across recompositions.
+ * Apple-style Dark Bento Card Base for Focus/Control screen:
+ * - Smooth 24dp rounded corners with subtle dark border
+ * - Vertical colored left spine tab with index badge + rotated label
+ * - Crisp white titles, muted secondary text, vibrant accent metrics
+ * - Tactile pin button & arrange controls
  */
-class TornPaperShape(
-    private val seed: Int,
-    private val cornerRadius: Float = 28f,
-    private val toothWidth: Float = 20f,
-    private val toothDepth: Float = 10f,
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density,
-    ): Outline {
-        val path = Path().apply {
-            val w = size.width
-            val h = size.height
-            val rng = Random(seed)
-
-            // Top-left corner
-            moveTo(0f, cornerRadius)
-            quadraticTo(0f, 0f, cornerRadius, 0f)
-
-            // Top edge to top-right
-            lineTo(w - cornerRadius, 0f)
-            quadraticTo(w, 0f, w, cornerRadius)
-
-            // Right edge down to torn bottom
-            val bottomStart = h - toothDepth - 4f
-            lineTo(w, bottomStart)
-
-            // Jagged bottom edge (from right to left)
-            var curX = w
-            while (curX > 0f) {
-                val step = (toothWidth * (0.85f + rng.nextFloat() * 0.35f)).coerceAtLeast(10f)
-                val nextX = (curX - step).coerceAtLeast(0f)
-                val midX = (curX + nextX) / 2f
-                val jaggedY = h - (rng.nextFloat() * toothDepth)
-                lineTo(midX, jaggedY)
-                lineTo(nextX, bottomStart)
-                curX = nextX
-            }
-
-            // Left edge up to top-left
-            lineTo(0f, cornerRadius)
-            close()
-        }
-        return Outline.Generic(path)
-    }
-}
-
-/**
- * Procedural paper grain texture drawn via noise pattern on Canvas.
- */
-fun DrawScope.drawPaperGrain(seed: Int, alpha: Float = 0.045f) {
-    val rng = Random(seed)
-    val dotCount = (size.width * size.height / 380f).toInt().coerceIn(120, 600)
-    for (i in 0 until dotCount) {
-        val x = rng.nextFloat() * size.width
-        val y = rng.nextFloat() * size.height
-        val radius = 0.6f + rng.nextFloat() * 1.0f
-        val shade = if (rng.nextBoolean()) Color.Black.copy(alpha = alpha) else Color.White.copy(alpha = alpha * 1.5f)
-        drawCircle(color = shade, radius = radius, center = Offset(x, y))
-    }
-}
-
-/**
- * Base Paper Note Container:
- * - Torn jagged bottom edge
- * - Translucent tape strip at the top
- * - Folded corner when pinned
- * - Subtle ±1° paper tilt (off with reduce-motion)
- * - Vertical ticket left stub with type name and index
- * - Tap anywhere on body to invoke [onClick] (expand detail)
- */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PaperNoteCard(
     noteId: String,
     typeName: String,
     indexLabel: String,
-    baseColor: Color,
+    cardBackground: Color,
+    cardBorder: Color,
+    accentColor: Color,
+    spineTextColor: Color,
+    badgeBackground: Color,
     isPinned: Boolean,
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    minHeight: Dp = 110.dp,
     noteName: String = "",
     onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     isArrangeMode: Boolean = false,
     canMoveUp: Boolean = false,
     canMoveDown: Boolean = false,
@@ -182,217 +103,112 @@ fun PaperNoteCard(
     onMoveDown: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    val colors = MoneyishTheme.colors
-    val seed = remember(noteId) { noteId.hashCode() }
-    val tiltAngle = remember(seed) { ((seed % 3) - 1) * 0.75f }
+    val isDark = cardBackground.luminance() < 0.5f
+    val isGlass = LocalLiquidGlassEnabled.current
+    val baseColor = if (isGlass) Color.Transparent else if (isDark) Color(0xFF141418) else cardBackground
+    val strokeColor = if (isDark) Color(0xFF26262C) else Color(0xFFE2E2EA)
 
-    // Tab pastel mixed 10% toward dark surface for calm organic feel
-    val paperColor = remember(baseColor) {
-        baseColor.copy(alpha = 0.88f)
-    }
-
-    Box(
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = baseColor,
+        border = if (isGlass) null else BorderStroke(0.75.dp, strokeColor),
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                rotationZ = tiltAngle
-            }
-            .shadow(
-                elevation = 8.dp,
-                shape = TornPaperShape(seed),
-                spotColor = Color.Black.copy(alpha = 0.55f),
-            )
-            .clip(TornPaperShape(seed))
-            .background(paperColor)
-            .clickable(onClick = onClick)
-            .drawBehind {
-                drawPaperGrain(seed)
-
-                // Left ticket perforation dotted line
-                val perfX = 36.dp.toPx()
-                drawLine(
-                    color = InkMuted.copy(alpha = 0.40f),
-                    start = Offset(perfX, 8f),
-                    end = Offset(perfX, size.height - 14f),
-                    strokeWidth = 1.2f,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f),
-                )
-
-                // Top-right folded corner flap if pinned (matching Image 2)
-                if (isPinned) {
-                    val foldSize = 24.dp.toPx()
-                    val shadowPath = Path().apply {
-                        moveTo(size.width - foldSize - 2f, 0f)
-                        lineTo(size.width, foldSize + 2f)
-                        lineTo(size.width - foldSize, foldSize + 2f)
-                        close()
-                    }
-                    drawPath(
-                        path = shadowPath,
-                        color = Color.Black.copy(alpha = 0.16f),
-                    )
-                    val foldPath = Path().apply {
-                        moveTo(size.width - foldSize, 0f)
-                        lineTo(size.width, foldSize)
-                        lineTo(size.width - foldSize, foldSize)
-                        close()
-                    }
-                    drawPath(
-                        path = foldPath,
-                        color = Color.White.copy(alpha = 0.45f),
-                    )
-                    drawLine(
-                        color = InkSecondary.copy(alpha = 0.22f),
-                        start = Offset(size.width - foldSize, 0f),
-                        end = Offset(size.width, foldSize),
-                        strokeWidth = 1.0f,
-                    )
-                }
-            },
+            .heightIn(min = minHeight)
+            .liquidGlass(RoundedCornerShape(24.dp), borderWidth = 0.75.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
     ) {
-        // Translucent tape strip at top
         Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = (-2).dp)
-                .size(width = 46.dp, height = 10.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(Color.White.copy(alpha = 0.28f)),
-        )
-
-        Row(
-            modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp),
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = if (isDark) 0.16f else 0.08f),
+                            accentColor.copy(alpha = if (isDark) 0.02f else 0.01f),
+                        ),
+                    ),
+                ),
         ) {
-            // Left vertical ticket stub
-            Column(
+            Row(
                 modifier = Modifier
-                    .width(36.dp)
-                    .padding(vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween,
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = InkPrimary.copy(alpha = 0.12f),
-                    modifier = Modifier.size(18.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = indexLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = InkPrimary,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                // Vertical rotated type name (unbounded single-line box prevents letters wrapping below)
+                // Left Spine (Capsule with index + rotated category label)
                 Box(
                     modifier = Modifier
-                        .height(55.dp)
-                        .width(34.dp),
+                        .width(36.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(badgeBackground)
+                        .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = typeName.uppercase(),
-                        maxLines = 1,
-                        softWrap = false,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            letterSpacing = 1.2.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = InkSecondary,
-                        modifier = Modifier
-                            .wrapContentSize(unbounded = true)
-                            .graphicsLayer {
-                                rotationZ = -90f
-                            },
-                    )
-                }
-            }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Text(
+                            text = indexLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = accentColor,
+                        )
 
-            // Main Note Body
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-            ) {
-                // Top control bar: Arrange buttons or Pin / Overflow
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    if (isArrangeMode) {
-                        IconButton(
-                            onClick = onMoveUp,
-                            enabled = canMoveUp,
-                            modifier = Modifier.size(28.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowUp,
-                                contentDescription = "Move Up",
-                                tint = if (canMoveUp) InkPrimary else InkMuted.copy(alpha = 0.3f),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        IconButton(
-                            onClick = onMoveDown,
-                            enabled = canMoveDown,
-                            modifier = Modifier.size(28.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "Move Down",
-                                tint = if (canMoveDown) InkPrimary else InkMuted.copy(alpha = 0.3f),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    } else {
-                        // Unpin action: 44x44dp touch target with accessibility label "Unpin <name>"
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onTogglePin),
+                                .height(56.dp)
+                                .width(32.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Box(
+                            Text(
+                                text = typeName.uppercase(),
+                                maxLines = 1,
+                                softWrap = false,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 9.5.sp,
+                                    letterSpacing = 1.2.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = spineTextColor,
                                 modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(InkPrimary.copy(alpha = 0.08f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PushPin,
-                                    contentDescription = if (noteName.isNotBlank()) "Unpin $noteName" else "Unpin note",
-                                    tint = InkPrimary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
+                                    .wrapContentSize(unbounded = true)
+                                    .graphicsLayer {
+                                        rotationZ = -90f
+                                    },
+                            )
                         }
                     }
                 }
 
-                content()
+                Spacer(Modifier.width(12.dp))
+
+                // Main Content Area
+                Box(
+                    modifier = Modifier.weight(1f),
+                ) {
+                    content()
+                }
             }
         }
     }
 }
 
 /**
- * 1. Goal Paper Note (Lavender paper):
- * - Target & Saved amounts
- * - Circular Progress Ring
- * - Monthly Pace & Target Date
- * - "Add Money" Action Button
- * - "DONE" Rubber Stamp when 100% complete
+ * 1. Goal Bento Card:
+ * - Title + Amount (bold white "₹1,000 of ₹12,000")
+ * - Target Monthly Pace ("≈ ₹1,833/mo · Target May 2027")
+ * - Quick Add Chips ("+₹100", "+₹500", "+₹1k")
+ * - Circular Progress Ring ("8%")
+ * - Top-right circular pushpin button
  */
 @Composable
 fun GoalPaperCard(
@@ -403,6 +219,7 @@ fun GoalPaperCard(
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     isArrangeMode: Boolean = false,
     canMoveUp: Boolean = false,
     canMoveDown: Boolean = false,
@@ -410,19 +227,35 @@ fun GoalPaperCard(
     onMoveDown: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val colors = MoneyishTheme.colors
     val isComplete = goal.savedAmountMinor >= goal.targetAmountMinor && goal.targetAmountMinor > 0
+
+    val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+
+    // Goals palette matching theme
+    val cardBackground = if (isDark) Color(0xFF161320) else colors.surface
+    val cardBorder = if (isDark) Color(0xFF28233A) else colors.surfaceHigh
+    val accentColor = if (isDark) Color(0xFFB79CFF) else colors.accent
+    val spineTextColor = accentColor
+    val badgeBackground = if (isDark) Color(0xFF28233C) else colors.accent.copy(alpha = 0.15f)
+    val pinBg = accentColor.copy(alpha = 0.20f)
 
     PaperNoteCard(
         noteId = goal.id,
         typeName = "Goals",
         indexLabel = indexLabel,
-        baseColor = colors.tabGoals,
+        cardBackground = cardBackground,
+        cardBorder = cardBorder,
+        accentColor = accentColor,
+        spineTextColor = spineTextColor,
+        badgeBackground = badgeBackground,
         isPinned = goal.isPinned,
         onTogglePin = onTogglePin,
         onDelete = onDelete,
+        minHeight = 140.dp,
         noteName = goal.name,
         onClick = onClick,
+        onLongClick = onLongClick,
         isArrangeMode = isArrangeMode,
         canMoveUp = canMoveUp,
         canMoveDown = canMoveDown,
@@ -430,117 +263,206 @@ fun GoalPaperCard(
         onMoveDown = onMoveDown,
         modifier = modifier,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Row 1: Title on left, Pin button (28dp inside 40dp touch target) on right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     text = goal.name,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = InkPrimary,
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = "${Money.formatMinorWhole(goal.savedAmountMinor, currency)} of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
-                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = InkSecondary,
+                    color = if (isDark) Color(0xFFF2F2F4) else colors.textPrimary,
+                    fontSize = 18.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                if (goal.monthlyPaceMinor > 0L) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "≈ ${Money.formatMinorWhole(goal.monthlyPaceMinor, currency)}/mo · Target ${goal.targetDateMonthYear}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InkMuted,
-                    )
-                }
-            }
 
-            // Circular Progress Ring or DONE Stamp
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .padding(2.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (isComplete) {
-                    // Crimson "DONE" Rubber Stamp
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onTogglePin),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
                     Box(
                         modifier = Modifier
-                            .graphicsLayer { rotationZ = -14f }
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(StampCrimson.copy(alpha = 0.12f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                            .drawBehind {
-                                drawRect(
-                                    color = StampCrimson,
-                                    style = Stroke(width = 2.dp.toPx()),
-                                )
-                            },
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(pinBg),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = "DONE",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.Black,
-                                fontSize = 12.sp,
-                                letterSpacing = 1.sp,
+                        Icon(
+                            imageVector = ImageVector.vectorResource(
+                                if (goal.isPinned) R.drawable.ic_pin_filled else R.drawable.ic_pin_outline,
                             ),
-                            color = StampCrimson,
+                            contentDescription = if (goal.isPinned) "Unpin ${goal.name}" else "Pin ${goal.name}",
+                            tint = accentColor,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
-                } else {
-                    // Progress ring
-                    val progressFraction = (goal.progressPercent / 100f).coerceIn(0f, 1f)
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        // Track
-                        drawCircle(
-                            color = InkPrimary.copy(alpha = 0.12f),
-                            style = Stroke(width = 4.dp.toPx()),
-                        )
-                        // Progress arc
-                        drawArc(
-                            color = InkPrimary,
-                            startAngle = -90f,
-                            sweepAngle = progressFraction * 360f,
-                            useCenter = false,
-                            style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
-                        )
-                    }
-                    Text(
-                        text = "${goal.progressPercent}%",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = InkPrimary,
-                    )
                 }
             }
-        }
 
-        Spacer(Modifier.height(10.dp))
+            // Row 2: Amounts & chips on left, 48dp Circular Ring on right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    // Amount row: "₹19,100 of ₹55,000"
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = Money.formatMinorWhole(goal.savedAmountMinor, currency),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Medium,
+                            color = if (isDark) Color(0xFFF2F2F4) else colors.textPrimary,
+                            fontSize = 14.sp,
+                        )
+                        Text(
+                            text = " of ${Money.formatMinorWhole(goal.targetAmountMinor, currency)}",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            color = if (isDark) Color(0xFF8A8A93) else colors.textSecondary,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
 
-        // Quick "Add money" buttons
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            listOf(100_00L to "+₹100", 500_00L to "+₹500", 1000_00L to "+₹1k").forEach { (amount, label) ->
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = InkPrimary.copy(alpha = 0.09f),
-                    modifier = Modifier.clickable { onAddMoney(amount) },
+                    // Pace & Target Date
+                    val livePace = goal.liveMonthlyPaceMinor()
+                    if (goal.isGoalReached) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = "Goal reached · 100%",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = accentColor,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else if (livePace > 0L || goal.targetDateMonthYear.isNotBlank()) {
+                        Spacer(Modifier.height(3.dp))
+                        val paceText = if (livePace > 0L) "≈ ${Money.formatMinorWhole(livePace, currency)}/mo" else ""
+                        val targetText = if (goal.targetDateMonthYear.isNotBlank()) "Target ${goal.targetDateMonthYear}" else ""
+                        val sep = if (paceText.isNotBlank() && targetText.isNotBlank()) " · " else ""
+                        Text(
+                            text = "$paceText$sep$targetText",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = if (isDark) Color(0xFF8A8A93) else colors.textSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Quick add chips (30dp tall pill inside >=40dp tap area)
+                    val quickAddChips = remember(currency) {
+                        val sym = Money.currencySymbol(currency)
+                        val kLabel = if (Money.defaultFractionDigits(currency) == 0) {
+                            "+${Money.formatMinorWhole(1000_00L, currency)}"
+                        } else {
+                            "+${sym}1k"
+                        }
+                        listOf(
+                            100_00L to "+${Money.formatMinorWhole(100_00L, currency)}",
+                            500_00L to "+${Money.formatMinorWhole(500_00L, currency)}",
+                            1000_00L to kLabel,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        quickAddChips.forEach { (amount, label) ->
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = 40.dp)
+                                    .clickable { onAddMoney(amount) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = accentColor.copy(alpha = 0.16f),
+                                    modifier = Modifier.height(30.dp),
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                fontFeatureSettings = "tnum",
+                                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                            ),
+                                            color = accentColor,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.width(8.dp))
+
+                // 48dp Circular Progress Ring (5dp stroke, #2A2A31 track, round caps)
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .semantics {
+                            contentDescription = "${goal.progressPercent}% saved toward ${goal.name}"
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = InkPrimary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
+                    if (isComplete) {
+                        Surface(
+                            shape = CircleShape,
+                            color = accentColor.copy(alpha = 0.2f),
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Goal completed",
+                                    tint = accentColor,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        val progressFraction = (goal.progressPercent / 100f).coerceIn(0f, 1f)
+                        Canvas(modifier = Modifier.fillMaxSize().padding(2.5.dp)) {
+                            drawCircle(
+                                color = if (isDark) Color(0xFF2A2A31) else colors.surfaceHigh,
+                                style = Stroke(width = 5.dp.toPx()),
+                            )
+                            drawArc(
+                                color = accentColor,
+                                startAngle = -90f,
+                                sweepAngle = progressFraction * 360f,
+                                useCenter = false,
+                                style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
+                            )
+                        }
+                        Text(
+                            text = "${goal.progressPercent}%",
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                            color = if (isDark) Color(0xFFF2F2F4) else colors.textPrimary,
+                        )
+                    }
                 }
             }
         }
@@ -548,10 +470,10 @@ fun GoalPaperCard(
 }
 
 /**
- * 2. Cap Paper Note (Pastel Sand paper):
- * - Category spending cap
- * - Horizontal Limit Meter
- * - Over-limit warning status
+ * 2. Cap Bento Card:
+ * - Title + Pin button top-right
+ * - "₹1,750 spent of ₹2,000 limit  ₹250 left"
+ * - Horizontal Limit Progress Bar (amber fill)
  */
 @Composable
 fun CapPaperCard(
@@ -561,6 +483,7 @@ fun CapPaperCard(
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     isArrangeMode: Boolean = false,
     canMoveUp: Boolean = false,
     canMoveDown: Boolean = false,
@@ -568,21 +491,39 @@ fun CapPaperCard(
     onMoveDown: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val colors = MoneyishTheme.colors
     val isOver = cap.spentMinor > cap.limitMinor
-    val fraction = if (cap.limitMinor > 0) (cap.spentMinor.toFloat() / cap.limitMinor.toFloat()).coerceIn(0f, 1f) else 0f
+    val overMinor = (cap.spentMinor - cap.limitMinor).coerceAtLeast(0L)
+    val fraction = if (isOver) 1f else if (cap.limitMinor > 0) (cap.spentMinor.toFloat() / cap.limitMinor.toFloat()).coerceIn(0f, 1f) else 0f
     val remaining = maxOf(0L, cap.limitMinor - cap.spentMinor)
+    val destructiveRed = Color(0xFFE5484D)
+
+    val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+
+    // Caps palette matching theme
+    val cardBackground = if (isDark) Color(0xFF1E1710) else colors.surface
+    val cardBorder = if (isDark) Color(0xFF332415) else colors.surfaceHigh
+    val accentColor = if (isDark) Color(0xFFF5A524) else Color(0xFFD97706)
+    val spineTextColor = accentColor
+    val badgeBackground = if (isDark) Color(0xFF342514) else Color(0xFFF59E0B).copy(alpha = 0.15f)
+    val pinBg = accentColor.copy(alpha = 0.20f)
 
     PaperNoteCard(
         noteId = cap.id,
         typeName = "Caps",
         indexLabel = indexLabel,
-        baseColor = colors.tabCaps,
+        cardBackground = cardBackground,
+        cardBorder = cardBorder,
+        accentColor = accentColor,
+        spineTextColor = spineTextColor,
+        badgeBackground = badgeBackground,
         isPinned = cap.isPinned,
         onTogglePin = onTogglePin,
         onDelete = onDelete,
+        minHeight = 110.dp,
         noteName = "${cap.categoryName} Cap",
         onClick = onClick,
+        onLongClick = onLongClick,
         isArrangeMode = isArrangeMode,
         canMoveUp = canMoveUp,
         canMoveDown = canMoveDown,
@@ -591,48 +532,111 @@ fun CapPaperCard(
         modifier = modifier,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            // Row 1: Title on left, Pin button on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "${cap.categoryName} Cap",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = InkPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isDark) Color(0xFFF2F2F4) else colors.textPrimary,
+                    fontSize = 18.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = if (isOver) "OVER LIMIT" else "${Money.formatMinorWhole(remaining, currency)} left",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isOver) StampCrimson else InkSecondary,
-                )
+
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onTogglePin),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(pinBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(
+                                if (cap.isPinned) R.drawable.ic_pin_filled else R.drawable.ic_pin_outline,
+                            ),
+                            contentDescription = if (cap.isPinned) "Unpin ${cap.categoryName} Cap" else "Pin ${cap.categoryName} Cap",
+                            tint = accentColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(4.dp))
-            Text(
-                text = "${Money.formatMinorWhole(cap.spentMinor, currency)} spent of ${Money.formatMinorWhole(cap.limitMinor, currency)} limit",
-                style = MaterialTheme.typography.bodySmall,
-                color = InkSecondary,
-            )
 
-            Spacer(Modifier.height(8.dp))
+            // Row 2: "₹1,750 spent of ₹2,000 limit" on left, "₹250 left" (or "₹X over") on right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f, fill = false),
+                ) {
+                    Text(
+                        text = Money.formatMinorWhole(cap.spentMinor, currency),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Medium,
+                        color = if (isDark) Color(0xFFF2F2F4) else colors.textPrimary,
+                        fontSize = 14.sp,
+                    )
+                    Text(
+                        text = " spent of ${Money.formatMinorWhole(cap.limitMinor, currency)} limit",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = if (isDark) Color(0xFF8A8A93) else colors.textSecondary,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (isOver) {
+                        "${Money.formatMinorWhole(overMinor, currency)} over"
+                    } else {
+                        "${Money.formatMinorWhole(remaining, currency)} left"
+                    },
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Medium,
+                    color = if (isOver) destructiveRed else accentColor,
+                    fontSize = 13.5.sp,
+                )
+            }
 
-            // Horizontal Limit Meter
+            Spacer(Modifier.height(12.dp))
+
+            // Horizontal Limit Meter (8dp tall, 4dp radius, #2A2A31 track)
+            val pctSpent = if (cap.limitMinor > 0) ((cap.spentMinor * 100) / cap.limitMinor).toInt() else 0
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(8.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(InkPrimary.copy(alpha = 0.12f)),
+                    .background(if (isDark) Color(0xFF2A2A31) else colors.surfaceHigh)
+                    .semantics {
+                        contentDescription = "${cap.categoryName} Cap $pctSpent% spent"
+                    },
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(fraction)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(4.dp))
-                        .background(if (isOver) StampCrimson else InkPrimary),
+                        .background(if (isOver) destructiveRed else accentColor),
                 )
             }
         }
@@ -640,10 +644,11 @@ fun CapPaperCard(
 }
 
 /**
- * 3. Quit Paper Note (Pastel Mint paper):
- * - Habit to quit (e.g. cigarettes, takeout)
- * - Bold Ink Streak Stamp ("N DAYS CLEAN")
- * - Money saved tracker & reset streak action
+ * 3. Quit Streak Bento Card:
+ * - Title + Pin button top-right
+ * - "₹15 saved so far" + "≈ ₹15/day cost avoided"
+ * - "↻ Reset streak" action button
+ * - Rounded Square Badge ("1" / "day clean") on right
  */
 @Composable
 fun QuitPaperCard(
@@ -654,6 +659,7 @@ fun QuitPaperCard(
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     isArrangeMode: Boolean = false,
     canMoveUp: Boolean = false,
     canMoveDown: Boolean = false,
@@ -662,17 +668,32 @@ fun QuitPaperCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+
+    // Quit palette matching theme
+    val cardBackground = if (isDark) Color(0xFF0F1B17) else colors.surface
+    val cardBorder = if (isDark) Color(0xFF193229) else colors.surfaceHigh
+    val accentColor = if (isDark) Color(0xFF2ED8A3) else Color(0xFF059669)
+    val spineTextColor = accentColor
+    val badgeBackground = if (isDark) Color(0xFF173329) else Color(0xFF10B981).copy(alpha = 0.15f)
+    val pinBg = accentColor.copy(alpha = 0.20f)
 
     PaperNoteCard(
         noteId = tracker.id,
         typeName = "Quit",
         indexLabel = indexLabel,
-        baseColor = colors.tabQuit,
+        cardBackground = cardBackground,
+        cardBorder = cardBorder,
+        accentColor = accentColor,
+        spineTextColor = spineTextColor,
+        badgeBackground = badgeBackground,
         isPinned = tracker.isPinned,
         onTogglePin = onTogglePin,
         onDelete = onDelete,
+        minHeight = 124.dp,
         noteName = tracker.title,
         onClick = onClick,
+        onLongClick = onLongClick,
         isArrangeMode = isArrangeMode,
         canMoveUp = canMoveUp,
         canMoveDown = canMoveDown,
@@ -680,95 +701,157 @@ fun QuitPaperCard(
         onMoveDown = onMoveDown,
         modifier = modifier,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Row 1: Title on left, Pin button on right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     text = tracker.title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = InkPrimary,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "${Money.formatMinorWhole(tracker.savedAmountMinor, currency)} saved so far",
-                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = InkSecondary,
+                    color = if (isDark) Color(0xFFF2F2F4) else colors.textPrimary,
+                    fontSize = 18.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = "≈ ${Money.formatMinorWhole(tracker.dailyCostMinor, currency)}/day cost avoided",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = InkMuted,
-                )
-            }
 
-            // Bold Ink Streak Stamp
-            Box(
-                modifier = Modifier
-                    .graphicsLayer { rotationZ = -6f }
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(InkPrimary.copy(alpha = 0.10f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "${tracker.daysClean}",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Black,
-                            fontSize = 20.sp,
-                        ),
-                        color = InkPrimary,
-                    )
-                    Text(
-                        text = if (tracker.daysClean == 1) "day clean" else "days clean",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.6.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = InkSecondary,
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onTogglePin),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(pinBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(
+                                if (tracker.isPinned) R.drawable.ic_pin_filled else R.drawable.ic_pin_outline,
+                            ),
+                            contentDescription = if (tracker.isPinned) "Unpin ${tracker.title}" else "Pin ${tracker.title}",
+                            tint = accentColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
-        }
 
-        Spacer(Modifier.height(8.dp))
-
-        // Reset streak button
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = InkPrimary.copy(alpha = 0.08f),
-            modifier = Modifier.clickable(onClick = onResetStreak),
-        ) {
+            // Row 2: Left saved & reset streak + Right day clean tile
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.RestartAlt,
-                    contentDescription = null,
-                    tint = InkSecondary,
-                    modifier = Modifier.size(13.dp),
-                )
-                Text(
-                    text = "Reset streak",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                    fontWeight = FontWeight.Medium,
-                    color = InkSecondary,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${Money.formatMinorWhole(tracker.savedAmountMinor, currency)} saved so far",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Medium,
+                        color = if (isDark) Color(0xFFF2F2F4) else colors.textPrimary,
+                        fontSize = 14.sp,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "≈ ${Money.formatMinorWhole(tracker.dailyCostMinor, currency)}/day cost avoided",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = if (isDark) Color(0xFF8A8A93) else colors.textSecondary,
+                        fontSize = 12.sp,
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+
+                    // Reset streak pill button: 36dp tall pill, >=40dp touch target
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onResetStreak),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = accentColor.copy(alpha = 0.16f),
+                            modifier = Modifier.height(36.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "Reset streak",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                    ),
+                                    color = accentColor,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.width(10.dp))
+
+                // Bordered "days clean" tile (72x50dp, mint 14% fill, radius 14dp)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = accentColor.copy(alpha = 0.14f),
+                    border = BorderStroke(0.75.dp, if (isDark) Color(0xFF1C3B31) else accentColor.copy(alpha = 0.25f)),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 72.dp)
+                        .height(50.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = "${tracker.daysClean}",
+                            style = TextStyle(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 24.sp,
+                                fontFeatureSettings = "tnum",
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                            color = accentColor,
+                        )
+                        Text(
+                            text = if (tracker.daysClean == 1) "day clean" else "days clean",
+                            style = TextStyle(
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                            color = if (isDark) Color(0xFF8A8A93) else Color(0xFF047857),
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 /**
- * 4. Habit Paper Note (Parchment paper):
- * - Financial daily habit with Money Pills!
- * - One-tap money pill completion for today
- * - Streak badge
+ * 4. Habit Bento Card (Matching dark gold theme):
  */
 @Composable
 fun HabitPaperCard(
@@ -779,6 +862,7 @@ fun HabitPaperCard(
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     isArrangeMode: Boolean = false,
     canMoveUp: Boolean = false,
     canMoveDown: Boolean = false,
@@ -786,19 +870,33 @@ fun HabitPaperCard(
     onMoveDown: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val parchmentColor = Color(0xFFEFE6CD)
     val isDoneToday = habit.isCompletedToday()
+
+    val colors = MoneyishTheme.colors
+    val isDark = colors.background.luminance() < 0.5f
+
+    val cardBackground = if (isDark) Color(0xFF1B1912) else colors.surface
+    val cardBorder = if (isDark) Color(0xFF302B1E) else colors.surfaceHigh
+    val accentColor = if (isDark) Color(0xFFD4B982) else Color(0xFFD97706)
+    val spineTextColor = accentColor
+    val badgeBackground = if (isDark) Color(0xFF332B18) else Color(0xFFF59E0B).copy(alpha = 0.15f)
+    val pinBg = accentColor.copy(alpha = 0.20f)
 
     PaperNoteCard(
         noteId = habit.id,
         typeName = "Habits",
         indexLabel = indexLabel,
-        baseColor = parchmentColor,
+        cardBackground = cardBackground,
+        cardBorder = cardBorder,
+        accentColor = accentColor,
+        spineTextColor = spineTextColor,
+        badgeBackground = badgeBackground,
         isPinned = habit.isPinned,
         onTogglePin = onTogglePin,
         onDelete = onDelete,
         noteName = habit.title,
         onClick = onClick,
+        onLongClick = onLongClick,
         isArrangeMode = isArrangeMode,
         canMoveUp = canMoveUp,
         canMoveDown = canMoveDown,
@@ -809,58 +907,112 @@ fun HabitPaperCard(
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = habit.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = InkPrimary,
+                    color = colors.textPrimary,
+                    fontSize = 18.sp,
+                    modifier = Modifier.weight(1f),
                 )
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = InkPrimary.copy(alpha = 0.12f),
-                ) {
-                    Text(
-                        text = "🔥 ${habit.streakDays}d streak",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = InkPrimary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
+
+                if (isArrangeMode) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = "Move Up",
+                                tint = if (canMoveUp) accentColor else Color(0xFF50462D),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Move Down",
+                                tint = if (canMoveDown) accentColor else Color(0xFF50462D),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onTogglePin),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(pinBg),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(
+                                    if (habit.isPinned) R.drawable.ic_pin_filled else R.drawable.ic_pin_outline,
+                                ),
+                                contentDescription = "Pin habit",
+                                tint = accentColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
             }
 
             Spacer(Modifier.height(8.dp))
 
-            // Money Pill Selector: Click to mark as done today
-            val pillText = if (habit.targetPillAmountMinor > 0L) {
-                if (isDoneToday) "✓ Saved ${Money.formatMinorCompact(habit.targetPillAmountMinor, currency)} today"
-                else "+ Save ${Money.formatMinorCompact(habit.targetPillAmountMinor, currency)} today"
-            } else {
-                if (isDoneToday) "✓ Zero Spend logged today"
-                else "Mark Zero Spend today"
-            }
-
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = if (isDoneToday) InkPrimary else InkPrimary.copy(alpha = 0.10f),
-                border = BorderStroke(1.dp, InkPrimary.copy(alpha = 0.25f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onToggleToday),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isDark) Color(0xFF282319) else colors.surfaceHigh,
+                ) {
+                    Text(
+                        text = "🔥 ${habit.streakDays}d streak",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+
+                val pillText = if (habit.targetPillAmountMinor > 0L) {
+                    if (isDoneToday) "✓ Saved ${Money.formatMinorCompact(habit.targetPillAmountMinor, currency)}"
+                    else "+ Save ${Money.formatMinorCompact(habit.targetPillAmountMinor, currency)}"
+                } else {
+                    if (isDoneToday) "✓ Zero Spend logged"
+                    else "Mark Zero Spend"
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isDoneToday) accentColor else if (isDark) Color(0xFF282319) else colors.surfaceHigh,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isDoneToday) accentColor else if (isDark) Color(0xFF3D3425) else colors.surfaceHigh,
+                    ),
+                    modifier = Modifier.clickable(onClick = onToggleToday),
                 ) {
                     Text(
                         text = pillText,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (isDoneToday) Color.White else InkPrimary,
+                        color = if (isDoneToday) {
+                            if (isDark) Color(0xFF1A1811) else Color.White
+                        } else {
+                            colors.textPrimary
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
             }

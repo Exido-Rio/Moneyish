@@ -66,4 +66,29 @@ class MoneyTest {
         // 1000 JPY at 0.55 INR per JPY = 550 INR = 55000 paise
         assertEquals(55000L, Money.convertMinor(1000L, "JPY", "0.55", "INR"))
     }
+
+    @Test
+    fun `currencySymbol resolves known currencies`() {
+        assertEquals("₹", Money.currencySymbol("INR"))
+        assertTrue(Money.currencySymbol("USD").contains("$"))
+        assertEquals("€", Money.currencySymbol("EUR"))
+        assertTrue(Money.currencySymbol("JPY").contains("¥"))
+    }
+
+    @Test
+    fun `formatMinorWhole formats zero and whole amounts across currencies`() {
+        assertEquals("₹0", Money.formatMinorWhole(0L, "INR"))
+        assertEquals("₹100", Money.formatMinorWhole(100_00L, "INR"))
+        assertTrue(Money.formatMinorWhole(100_00L, "USD").contains("$") && Money.formatMinorWhole(100_00L, "USD").contains("100"))
+        assertTrue(Money.formatMinorWhole(500_00L, "EUR").startsWith("€") && Money.formatMinorWhole(500_00L, "EUR").contains("500"))
+    }
+
+    @Test
+    fun `sanitizeAmountInput respects decimal scale and rejects extra dots`() {
+        assertEquals("1250.50", Money.sanitizeAmountInput("1250.50", "INR"))
+        assertEquals("500", Money.sanitizeAmountInput("5a0b0", "INR"))
+        assertNull(Money.sanitizeAmountInput("12.345", "INR"))
+        assertNull(Money.sanitizeAmountInput("12.3.4", "INR"))
+        assertEquals("1500", Money.sanitizeAmountInput("1500.", "JPY"))
+    }
 }

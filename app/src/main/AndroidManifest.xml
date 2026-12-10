@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- No INTERNET permission, by design: Moneyish is 100% offline. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesCondition" />
+
+    <!-- Allows Settings -> Auto-Capture to list launchable apps on-device without QUERY_ALL_PACKAGES. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
         android:name=".MoneyishApp"
@@ -43,17 +49,26 @@
         <!-- Bill Reminders Alarm Receiver -->
         <receiver
             android:name=".core.notifications.BillReminderReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
 
-        <!-- Widget 1: Safe Spend & Left (2x1 / 2x2) -->
+        <!-- Auto Backup Alarm Receiver -->
+        <receiver
+            android:name=".core.export.AutoBackupReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Widget 1: Left to Spend (2x2) -->
         <receiver
             android:name=".core.widget.SafeSpendWidgetProvider"
             android:exported="true"
-            android:label="Safe Spend &amp; Left">
+            android:label="Left to spend (2x2)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -62,11 +77,11 @@
                 android:resource="@xml/widget_safe_spend_info" />
         </receiver>
 
-        <!-- Widget 2: Month Overview & Next Bill (4x2) -->
+        <!-- Widget 2: Remaining & Next Bill (4x2) -->
         <receiver
             android:name=".core.widget.MonthOverviewWidgetProvider"
             android:exported="true"
-            android:label="Month Overview &amp; Next Bill">
+            android:label="Remaining &amp; Next bill (4x2)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -75,24 +90,11 @@
                 android:resource="@xml/widget_month_overview_info" />
         </receiver>
 
-        <!-- Widget 3: Focus Daily Momentum (3-in-1 Combined) -->
-        <receiver
-            android:name=".core.widget.FocusCombinedWidgetProvider"
-            android:exported="true"
-            android:label="Focus · Daily Momentum (3-in-1)">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_focus_combined_info" />
-        </receiver>
-
-        <!-- Widget 4: Duolingo-style Quit Streak Flame (2x2) -->
+        <!-- Widget 4: Clean Streak (2x2) -->
         <receiver
             android:name=".core.widget.QuitStreakWidgetProvider"
             android:exported="true"
-            android:label="Focus · Clean Streak Flame">
+            android:label="Clean streak (2x2)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -100,6 +102,95 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_quit_streak_info" />
         </receiver>
+
+        <!-- Redesigned Widget 1: Goal Hero (4x2) -->
+        <receiver
+            android:name=".core.widget.GoalHeroWidgetProvider"
+            android:exported="true"
+            android:label="Goal · Radial Ring (4x2)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_goal_hero_info" />
+        </receiver>
+
+        <!-- Redesigned Widget 2: Goal Compact (2x2) -->
+        <receiver
+            android:name=".core.widget.GoalCompactWidgetProvider"
+            android:exported="true"
+            android:label="Goal · Compact (2x2)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_goal_compact_info" />
+        </receiver>
+
+        <!-- Redesigned Widget 3: Bill Cap (2x2) -->
+        <receiver
+            android:name=".core.widget.BillCapWidgetProvider"
+            android:exported="true"
+            android:label="Bill Cap · Spend Meter (2x2)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_bill_cap_info" />
+        </receiver>
+
+        <!-- Redesigned Widget 4: Focus List (4x2) -->
+        <receiver
+            android:name=".core.widget.FocusListWidgetProvider"
+            android:exported="true"
+            android:label="Focus · Goals &amp; Caps List (4x2)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_focus_list_info" />
+        </receiver>
+
+        <!-- Goal Quick Add Broadcast Receiver -->
+        <receiver
+            android:name=".core.widget.GoalQuickAddReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.aditya.moneyish.ACTION_GOAL_QUICK_ADD" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Midnight Alarm Receiver for Widget Streaks & Day Counts -->
+        <receiver
+            android:name=".core.widget.WidgetMidnightReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Widget Configuration Activities -->
+        <activity
+            android:name=".core.widget.GoalWidgetConfigureActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Moneyish">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".core.widget.CapWidgetConfigureActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Moneyish">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
 
         <!-- Notification Action Receiver (Paid / Undo directly from notification) -->
         <receiver

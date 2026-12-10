@@ -26,8 +26,8 @@ import com.aditya.moneyish.core.design.MotionTokens
 
 /**
  * Circular budget gauge (Canvas, no bitmaps — stays smooth at 60/120fps).
- * Fraction = spent / budget. Color follows the over-budget rules from the
- * Phase 5 spec: under 80% income (mint), 80–100% travel (gold),
+ * Fraction = spent / budget. Color follows the over-budget thresholds:
+ * under 80% income (mint), 80–100% travel (gold),
  * over 100% spend (coral). Progress animates with a gentle spring.
  *
  * A soft "breathing" halo expands from inside to out behind the ring

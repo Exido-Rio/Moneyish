@@ -75,4 +75,32 @@ val DarkMoneyishColors = MoneyishColors(
     gaugeRimTrack = Color(0x22808088),
 )
 
+val LightMoneyishColors = MoneyishColors(
+    background = Color(0xFFF2F2F7),
+    surface = Color(0xFFFFFFFF),
+    surfaceHigh = Color(0xFFE5E5EA),
+    ctaCream = Color(0xFF10B981),
+    onCtaCream = Color(0xFFFFFFFF),
+    spend = Color(0xFFEF4444),
+    income = Color(0xFF10B981),
+    accent = Color(0xFF7C3AED),
+    travel = Color(0xFFD97706),
+    glowPurple = Color(0xFFF3E8FF),
+    tabGoals = Color(0xFF7C3AED),
+    tabCaps = Color(0xFFB45309),
+    tabQuit = Color(0xFF047857),
+    textPrimary = Color(0xFF1C1C1E),
+    textSecondary = Color(0xFF636366),
+    textTertiary = Color(0xFF8E8E93),
+    travelBanner = Color(0xFFFEF3C7),
+    travelPill = Color(0xFFFDE68A),
+    gaugeRimLavender = Color(0xFF8B5CF6),
+    gaugeRimTeal = Color(0xFF14B8A6),
+    gaugeRimOrchid = Color(0xFFD946EF),
+    gaugeRimSky = Color(0xFF38BDF8),
+    gaugeRimSand = Color(0xFFFBBF24),
+    gaugeRimOther = Color(0xFF9CA3AF),
+    gaugeRimTrack = Color(0xFFE5E7EB),
+)
+
 val LocalMoneyishColors = staticCompositionLocalOf { DarkMoneyishColors }

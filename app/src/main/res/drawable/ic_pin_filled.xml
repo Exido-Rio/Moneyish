@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pinned state. Tint it with the card accent colour at runtime. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M9.84,1.8H14.16A1.68,1.68 0 0 1 15.84,3.48V8.52H17.52A1.08,1.08 0 0 1 17.52,10.68H14.16V14.4A1.2,1.2 0 0 1 12.96,15.6H12.78V21.42A0.78,0.78 0 0 1 11.22,21.42V15.6H11.04A1.2,1.2 0 0 1 9.84,14.4V10.68H6.48A1.08,1.08 0 0 1 6.48,8.52H8.16V3.48A1.68,1.68 0 0 1 9.84,1.8Z" />
+</vector>
+

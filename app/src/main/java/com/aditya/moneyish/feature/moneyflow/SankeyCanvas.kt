@@ -19,13 +19,19 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aditya.moneyish.core.design.FEATURE_TABULAR_FIGURES
+import com.aditya.moneyish.core.design.MoneyishTheme
 import java.util.Locale
 
 private data class RenderNode(
@@ -123,6 +129,7 @@ fun SankeyCanvas(
     onNodeSelected: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MoneyishTheme.colors
     val textMeasurer = rememberTextMeasurer()
 
     // Smooth entrance sweep animation
@@ -163,17 +170,17 @@ fun SankeyCanvas(
         val h = size.height
         val t = animProgress.value
 
-        val topPadding = 18.dp.toPx()
-        val bottomPadding = 18.dp.toPx()
+        val topPadding = 16.dp.toPx()
+        val bottomPadding = 16.dp.toPx()
         val availableHeight = (h - topPadding - bottomPadding).coerceAtLeast(100f)
 
-        val barWidth = 6.dp.toPx()
-        val barCorner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+        val barWidth = 8.5.dp.toPx()
+        val barCorner = CornerRadius(4.25.dp.toPx(), 4.25.dp.toPx())
 
         // Column X coordinates
-        val col0X = 0f
-        val col1X = w * 0.35f
-        val col2X = w * 0.62f
+        val col0X = 12.dp.toPx()
+        val col1X = w * 0.365f
+        val col2X = w * 0.645f
 
         // Partition nodes by column
         val col0Nodes = state.nodes.filter { it.column == 0 }
@@ -184,15 +191,14 @@ fun SankeyCanvas(
         renderedNodes.clear()
 
         // 1. Calculate Column 1 Node Positions (Category Groups)
-        // Uses fair proportional allocation with guaranteed minimum node height
         val col1Total = col1Nodes.sumOf { it.amount.toDouble() }.toFloat().coerceAtLeast(1f)
-        val col1Gap = 10.dp.toPx()
+        val col1Gap = 12.dp.toPx()
         val col1TotalGaps = (col1Nodes.size - 1).coerceAtLeast(0) * col1Gap
-        val col1UsableH = (availableHeight - col1TotalGaps).coerceAtLeast(col1Nodes.size * 10f)
+        val col1UsableH = (availableHeight - col1TotalGaps).coerceAtLeast(col1Nodes.size * 12f)
 
-        val minBarH1 = 14.dp.toPx()
+        val minBarH1 = 20.dp.toPx()
         val hasHeadroom1 = col1UsableH >= (col1Nodes.size * minBarH1)
-        val baseH1 = if (hasHeadroom1) minBarH1 else (col1UsableH / col1Nodes.size).coerceAtLeast(6.dp.toPx())
+        val baseH1 = if (hasHeadroom1) minBarH1 else (col1UsableH / col1Nodes.size).coerceAtLeast(8.dp.toPx())
         val remH1 = (col1UsableH - (col1Nodes.size * baseH1)).coerceAtLeast(0f)
 
         var currY1 = topPadding
@@ -211,15 +217,14 @@ fun SankeyCanvas(
         }
 
         // 2. Calculate Column 2 Node Positions (Individual Destinations)
-        // Uses fair proportional allocation with guaranteed minimum node height
         val col2Total = col2Nodes.sumOf { it.amount.toDouble() }.toFloat().coerceAtLeast(1f)
-        val col2Gap = 6.dp.toPx()
+        val col2Gap = 10.dp.toPx()
         val col2TotalGaps = (col2Nodes.size - 1).coerceAtLeast(0) * col2Gap
-        val col2UsableH = (availableHeight - col2TotalGaps).coerceAtLeast(col2Nodes.size * 8f)
+        val col2UsableH = (availableHeight - col2TotalGaps).coerceAtLeast(col2Nodes.size * 10f)
 
-        val minBarH2 = 10.dp.toPx()
+        val minBarH2 = 14.dp.toPx()
         val hasHeadroom2 = col2UsableH >= (col2Nodes.size * minBarH2)
-        val baseH2 = if (hasHeadroom2) minBarH2 else (col2UsableH / col2Nodes.size).coerceAtLeast(4.dp.toPx())
+        val baseH2 = if (hasHeadroom2) minBarH2 else (col2UsableH / col2Nodes.size).coerceAtLeast(6.dp.toPx())
         val remH2 = (col2UsableH - (col2Nodes.size * baseH2)).coerceAtLeast(0f)
 
         var currY2 = topPadding
@@ -237,23 +242,33 @@ fun SankeyCanvas(
             currY2 += nodeH + col2Gap
         }
 
-        // 3. Calculate Column 0 Node Position (Inflow Source on left)
+        // 3. Calculate Column 0 Node Position (Left Emerald Inflow Bar) & register for rendering
         if (col0Nodes.isNotEmpty() && col1Nodes.isNotEmpty()) {
             val firstCol1 = col1Nodes.firstOrNull()?.let { nodeMap[it.id] }
             val lastCol1 = col1Nodes.lastOrNull()?.let { nodeMap[it.id] }
-            val col0Top = firstCol1?.y ?: topPadding
-            val col0Bottom = (lastCol1?.y ?: topPadding) + (lastCol1?.height ?: 20f)
+            val fullTop = firstCol1?.y ?: topPadding
+            val fullBottom = (lastCol1?.y ?: topPadding) + (lastCol1?.height ?: 20f)
+            val inset = ((fullBottom - fullTop) * 0.04f).coerceAtMost(12.dp.toPx())
+            val col0Top = fullTop + inset
+            val col0Bottom = fullBottom - inset
+            val srcNode = col0Nodes.first()
             val renderNode = RenderNode(
-                node = col0Nodes.first(),
+                node = srcNode,
                 x = col0X,
                 y = col0Top,
-                width = 2.dp.toPx(),
-                height = (col0Bottom - col0Top).coerceAtLeast(20f),
+                width = barWidth,
+                height = (col0Bottom - col0Top).coerceAtLeast(24f),
             )
-            nodeMap[col0Nodes.first().id] = renderNode
+            nodeMap[srcNode.id] = renderNode
+            renderedNodes.add(renderNode)
         }
 
         // 4. Draw Flow Bands (Cubic Bezier Ribbons)
+        val sourceTotals = state.links.groupBy { it.sourceId }
+            .mapValues { (_, group) -> group.sumOf { it.value.toDouble() }.toFloat() }
+        val targetTotals = state.links.groupBy { it.targetId }
+            .mapValues { (_, group) -> group.sumOf { it.value.toDouble() }.toFloat() }
+
         val sourceOffsets = mutableMapOf<String, Float>()
         val targetOffsets = mutableMapOf<String, Float>()
 
@@ -265,8 +280,10 @@ fun SankeyCanvas(
                 val srcOffset = sourceOffsets.getOrDefault(link.sourceId, 0f)
                 val dstOffset = targetOffsets.getOrDefault(link.targetId, 0f)
 
-                val srcThick = if (src.node.amount > 0f) (link.value / src.node.amount) * src.height else 0f
-                val dstThick = if (dst.node.amount > 0f) (link.value / dst.node.amount) * dst.height else 0f
+                val srcDenom = (sourceTotals[link.sourceId] ?: src.node.amount).coerceAtLeast(1f)
+                val dstDenom = (targetTotals[link.targetId] ?: dst.node.amount).coerceAtLeast(1f)
+                val srcThick = (link.value / srcDenom) * src.height
+                val dstThick = (link.value / dstDenom) * dst.height
 
                 val y1Top = src.y + srcOffset
                 val y1Bottom = y1Top + srcThick
@@ -277,7 +294,7 @@ fun SankeyCanvas(
                 sourceOffsets[link.sourceId] = srcOffset + srcThick
                 targetOffsets[link.targetId] = dstOffset + dstThick
 
-                val startX = if (src.node.column == 0) col0X else (src.x + src.width)
+                val startX = src.x + src.width
                 val rawEndX = dst.x
                 val endX = startX + (rawEndX - startX) * t
                 val controlX = (startX + endX) / 2f
@@ -288,9 +305,9 @@ fun SankeyCanvas(
                     state.selectedNodeId == link.targetId
 
                 val ribbonAlpha = if (state.selectedNodeId == null) {
-                    0.30f
+                    0.38f
                 } else if (isLinkedToSelected) {
-                    0.65f
+                    0.68f
                 } else {
                     0.06f
                 }
@@ -343,11 +360,12 @@ fun SankeyCanvas(
         }
 
         // 6. Draw Typography Labels with Collision Avoidance
-        val totalDenominator = if (state.totalIncome > 0f) state.totalIncome else col1Total
+        val totalDenominator = if (col1Total > 0f) col1Total else state.totalIncome
 
-        // Measure Column 1 Labels (Categories)
+        // Measure Column 1 Labels (Categories — right-aligned flush against Col 1 bars)
         val col1Placements = mutableListOf<LabelPlacement>()
         val col1RenderNodes = renderedNodes.filter { it.node.column == 1 }
+        val col1MaxLabelWidth = (col1X - (col0X + barWidth) - 12.dp.toPx()).toInt().coerceAtLeast(48)
         col1RenderNodes.forEach { r ->
             val isDimmed = state.selectedNodeId != null && state.selectedNodeId != r.node.id
             val textAlpha = if (isDimmed) 0.35f else 1.0f
@@ -358,32 +376,36 @@ fun SankeyCanvas(
                 formatValue(r.node.amount, state.currencySymbol)
             }
 
-            val shortLabel = if (r.node.label.length > 15) r.node.label.take(13) + "…" else r.node.label
             val textLayout = textMeasurer.measure(
                 text = buildAnnotatedString {
                     withStyle(
                         SpanStyle(
-                            color = Color(0xFFEDEDF2).copy(alpha = textAlpha),
-                            fontSize = 10.5.sp,
+                            color = colors.textPrimary.copy(alpha = textAlpha),
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
                     ) {
-                        append(shortLabel)
+                        append(r.node.label)
                     }
                     append("\n")
                     withStyle(
                         SpanStyle(
-                            color = Color(0xFF9E9EA8).copy(alpha = textAlpha),
-                            fontSize = 9.5.sp,
+                            color = colors.textSecondary.copy(alpha = textAlpha),
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Normal,
+                            fontFeatureSettings = FEATURE_TABULAR_FIGURES,
                         ),
                     ) {
                         append(valStr)
                     }
                 },
+                style = TextStyle(textAlign = TextAlign.End),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                constraints = Constraints(maxWidth = col1MaxLabelWidth),
             )
 
-            val labelX = r.x - 7.dp.toPx() - textLayout.size.width
+            val labelX = r.x - 8.dp.toPx() - textLayout.size.width
             col1Placements.add(
                 LabelPlacement(
                     node = r.node,
@@ -400,7 +422,7 @@ fun SankeyCanvas(
             placements = col1Placements,
             topBound = topPadding,
             bottomBound = h - bottomPadding,
-            minSeparationPx = 4.dp.toPx(),
+            minSeparationPx = 6.dp.toPx(),
         )
 
         col1Placements.forEach { p ->
@@ -420,32 +442,37 @@ fun SankeyCanvas(
                 formatValue(r.node.amount, state.currencySymbol)
             }
 
-            val shortLabel = if (r.node.label.length > 16) r.node.label.take(14) + "…" else r.node.label
+            val labelX = r.x + r.width + 8.dp.toPx()
+            val col2MaxLabelWidth = (w - labelX - 6.dp.toPx()).toInt().coerceAtLeast(48)
             val textLayout = textMeasurer.measure(
                 text = buildAnnotatedString {
                     withStyle(
                         SpanStyle(
-                            color = Color(0xFFEDEDF2).copy(alpha = textAlpha),
-                            fontSize = 9.5.sp,
+                            color = colors.textPrimary.copy(alpha = textAlpha),
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                         ),
                     ) {
-                        append(shortLabel)
+                        append(r.node.label)
                     }
-                    append(" ")
+                    append("  ")
                     withStyle(
                         SpanStyle(
-                            color = Color(0xFF9E9EA8).copy(alpha = textAlpha),
-                            fontSize = 9.sp,
+                            color = colors.textSecondary.copy(alpha = textAlpha),
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Normal,
+                            fontFeatureSettings = FEATURE_TABULAR_FIGURES,
                         ),
                     ) {
                         append(valStr)
                     }
                 },
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                constraints = Constraints(maxWidth = col2MaxLabelWidth),
             )
 
-            val labelX = r.x + r.width + 7.dp.toPx()
             col2Placements.add(
                 LabelPlacement(
                     node = r.node,
@@ -472,11 +499,12 @@ fun SankeyCanvas(
 }
 
 private fun formatValue(amount: Float, symbol: String): String {
+    val inLocale = Locale("en", "IN")
     return if (amount >= 1000f) {
-        String.format(Locale.US, "%s%,.0f", symbol, amount)
+        String.format(inLocale, "%s%,.0f", symbol, amount)
     } else if (amount % 1f == 0f) {
-        String.format(Locale.US, "%s%.0f", symbol, amount)
+        String.format(inLocale, "%s%.0f", symbol, amount)
     } else {
-        String.format(Locale.US, "%s%.1f", symbol, amount)
+        String.format(inLocale, "%s%.1f", symbol, amount)
     }
 }

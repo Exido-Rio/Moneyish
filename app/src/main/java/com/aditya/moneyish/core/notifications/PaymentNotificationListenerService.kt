@@ -4,6 +4,7 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import com.aditya.moneyish.BuildConfig
 import com.aditya.moneyish.core.data.CategoryRepository
 import com.aditya.moneyish.core.data.SettingsRepository
 import com.aditya.moneyish.core.data.TransactionRepository
@@ -31,42 +32,53 @@ class PaymentNotificationListenerService : NotificationListenerService() {
     private val settingsRepository: SettingsRepository by inject()
     private val categoryRepository: CategoryRepository by inject()
 
-    // 60-second in-memory window for duplicate & self-transfer detection
-    private data class RecentCapture(
-        val amountMinor: Long,
-        val type: TransactionType,
+    // In-memory map of Android sbn.key -> saved transaction ID (within 5 min)
+    // so live notification updates (e.g. "Paying..." -> "Paid") enrich in-place.
+    private data class KeyedNotification(
+        val transactionId: Long,
         val timestamp: Long,
-        val note: String,
     )
 
-    private val recentCaptures = mutableListOf<RecentCapture>()
+    private val recentNotificationKeys = mutableMapOf<String, KeyedNotification>()
     private val lock = Any()
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
         if (sbn == null) return
 
+        val notification = sbn.notification ?: return
+        // Skip Android group summaries and ongoing foreground/progress notifications
+        if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+        if ((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0) return
+
+        val extras = notification.extras ?: return
         val packageName = sbn.packageName ?: "unknown"
         val userHandleStr = sbn.user?.toString() ?: "User{0}"
         val isPrivateSpace = !userHandleStr.contains("{0}") && !userHandleStr.contains("UserHandle(0)")
 
-        val notification = sbn.notification ?: return
-        val extras = notification.extras ?: return
-
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-            ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
-            ?: ""
+        val extraText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+            ?.mapNotNull { it?.toString()?.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?: emptyList()
 
-        Log.i("MoneyishCapture", "== Notification Received ==")
-        Log.i("MoneyishCapture", "Package: $packageName | User: $userHandleStr (PrivateSpace=$isPrivateSpace)")
-        Log.i("MoneyishCapture", "Title: '$title' | Text: '$text'")
+        val displayBody = bigText.ifBlank { extraText }.ifBlank { lines.joinToString(" | ") }
+
+        if (BuildConfig.DEBUG) {
+            Log.i("MoneyishCapture", "== Notification Received ==")
+            Log.i("MoneyishCapture", "Package: $packageName | User: $userHandleStr (PrivateSpace=$isPrivateSpace)")
+            Log.i("MoneyishCapture", "Title: '$title' | Body: '$displayBody'")
+        }
 
         serviceScope.launch {
             try {
                 val autoCaptureEnabled = settingsRepository.observeAutoCaptureEnabled().first()
                 if (!autoCaptureEnabled) {
-                    Log.d("MoneyishCapture", "Auto-capture is toggled OFF in Settings. Skipping.")
+                    if (BuildConfig.DEBUG) {
+                        Log.d("MoneyishCapture", "Auto-capture is toggled OFF in Settings. Skipping.")
+                    }
                     if (PaymentNotificationParser.isPaymentApp(packageName)) {
                         NotificationCaptureLogger.log(
                             CapturedNotificationEvent(
@@ -74,7 +86,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                                 userHandle = userHandleStr,
                                 isPrivateSpace = isPrivateSpace,
                                 title = title,
-                                text = text,
+                                text = displayBody,
                                 status = CaptureStatus.DISABLED,
                                 details = "Auto-capture is toggled off in Settings",
                             ),
@@ -85,7 +97,9 @@ class PaymentNotificationListenerService : NotificationListenerService() {
 
                 val allowedPackages = settingsRepository.observeCapturedPackages().first()
                 if (!allowedPackages.contains(packageName)) {
-                    Log.d("MoneyishCapture", "Package '$packageName' is not enabled in 'Read payments from'. Skipping.")
+                    if (BuildConfig.DEBUG) {
+                        Log.d("MoneyishCapture", "Package '$packageName' is not enabled in 'Read payments from'. Skipping.")
+                    }
                     if (PaymentNotificationParser.isPaymentApp(packageName) ||
                         packageName.contains("messaging", ignoreCase = true)
                     ) {
@@ -95,7 +109,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                                 userHandle = userHandleStr,
                                 isPrivateSpace = isPrivateSpace,
                                 title = title,
-                                text = text,
+                                text = displayBody,
                                 status = CaptureStatus.DISABLED,
                                 details = "App not enabled in 'Read payments from' settings",
                             ),
@@ -104,81 +118,114 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                     return@launch
                 }
 
-                val parsed = PaymentNotificationParser.parse(
+                val homeCurrency = settingsRepository.observeHomeCurrency().first()
+                val outcome = PaymentNotificationParser.parseWithDiagnostics(
                     packageName = packageName,
                     title = title,
-                    text = text,
+                    text = extraText,
+                    bigText = bigText,
+                    lines = lines,
                     notificationTime = sbn.postTime,
+                    defaultCurrency = homeCurrency,
                 )
 
-                if (parsed == null) {
-                    Log.d("MoneyishCapture", "Notification did not match payment pattern: '$title' / '$text'")
-                    if (PaymentNotificationParser.isPaymentApp(packageName) ||
-                        text.contains("debited", true) ||
-                        text.contains("paid", true) ||
-                        text.contains("spent", true) ||
-                        text.contains("sent", true) ||
-                        text.contains("received", true) ||
-                        text.contains("credited", true)
-                    ) {
-                        NotificationCaptureLogger.log(
-                            CapturedNotificationEvent(
-                                packageName = packageName,
-                                userHandle = userHandleStr,
-                                isPrivateSpace = isPrivateSpace,
-                                title = title,
-                                text = text,
-                                status = CaptureStatus.NOT_MATCHED,
-                                details = "Could not parse amount or merchant",
-                            ),
+                val parsed = when (outcome) {
+                    is ParseOutcome.Success -> outcome.parsed
+                    is ParseOutcome.Rejected -> {
+                        if (BuildConfig.DEBUG) {
+                            Log.d("MoneyishCapture", "Rejected (${outcome.reason}): '$title' / '$displayBody'")
+                        }
+                        if (PaymentNotificationParser.isPaymentApp(packageName) ||
+                            displayBody.contains("debited", true) ||
+                            displayBody.contains("paid", true) ||
+                            displayBody.contains("spent", true) ||
+                            displayBody.contains("sent", true) ||
+                            displayBody.contains("received", true) ||
+                            displayBody.contains("credited", true)
+                        ) {
+                            NotificationCaptureLogger.log(
+                                CapturedNotificationEvent(
+                                    packageName = packageName,
+                                    userHandle = userHandleStr,
+                                    isPrivateSpace = isPrivateSpace,
+                                    title = title,
+                                    text = displayBody,
+                                    status = CaptureStatus.NOT_MATCHED,
+                                    details = "Skipped: ${outcome.detail}",
+                                ),
+                            )
+                        }
+                        return@launch
+                    }
+                }
+
+                val now = System.currentTimeMillis()
+                val txTime = sbn.postTime.takeIf { it > 0 } ?: now
+                val sbnKey = sbn.key
+
+                // 1. Deterministic re-post / same-UTR update check (never drops a distinct payment)
+                val existingKeyedId = synchronized(lock) {
+                    val cutoff = now - 300_000L
+                    recentNotificationKeys.entries.removeAll { it.value.timestamp < cutoff }
+                    sbnKey?.let { recentNotificationKeys[it]?.transactionId }
+                }
+                val existingSameEvent = when {
+                    existingKeyedId != null -> transactionRepository.byId(existingKeyedId)
+                    parsed.utrRef != null -> transactionRepository.findByUtrRef(parsed.utrRef)
+                    else -> transactionRepository.findByExternalRef(parsed.externalRef)
+                }
+
+                if (existingSameEvent != null && existingSameEvent.amountMinor == parsed.amountMinor) {
+                    val currentNote = existingSameEvent.note?.trim().orEmpty()
+                    val shouldUpdateNote = parsed.note != "Payment" && parsed.note != "Received" &&
+                        (currentNote.isEmpty() || currentNote == "Payment" || currentNote == "Received")
+                    val nextNote = if (shouldUpdateNote) parsed.note else currentNote.ifBlank { parsed.note }
+                    val needsUtr = existingSameEvent.utrRef == null && parsed.utrRef != null
+                    if (shouldUpdateNote || needsUtr) {
+                        transactionRepository.updateCapturedDetails(
+                            id = existingSameEvent.id,
+                            note = nextNote,
+                            utrRef = parsed.utrRef,
+                            externalRef = parsed.externalRef,
                         )
+                        WidgetUpdater.updateAll(applicationContext)
+                    }
+                    if (BuildConfig.DEBUG) {
+                        Log.i("MoneyishCapture", "Updated existing capture #${existingSameEvent.id} in-place (same sbn.key / UTR)")
                     }
                     return@launch
                 }
 
-                val homeCurrency = settingsRepository.observeHomeCurrency().first()
-                val now = System.currentTimeMillis()
-
-                // Check 60-second window for duplicates and self-transfers
-                var isPossibleDuplicate = false
-                var isPossibleSelfTransfer = false
-                synchronized(lock) {
-                    val cutoff = now - 60_000
-                    recentCaptures.removeAll { it.timestamp < cutoff }
-                    val match = recentCaptures.firstOrNull { it.amountMinor == parsed.amountMinor }
-                    if (match != null) {
-                        if (match.type == parsed.type) {
-                            isPossibleDuplicate = true
-                        } else {
-                            isPossibleSelfTransfer = true
-                        }
-                    }
-                    recentCaptures.add(
-                        RecentCapture(
-                            amountMinor = parsed.amountMinor,
-                            type = parsed.type,
-                            timestamp = now,
-                            note = parsed.note,
-                        ),
-                    )
+                // 2. Persistent DB check for cross-app duplicate / self-transfer without matching UTR
+                val windowMatches = transactionRepository.findRecentCapturedMatches(
+                    startMillis = txTime - 180_000L,
+                    endMillis = txTime + 180_000L,
+                    amountMinor = parsed.amountMinor,
+                )
+                val sameDirectionMatch = windowMatches.firstOrNull { it.type == parsed.type.name }
+                val oppositeDirectionMatch = windowMatches.firstOrNull {
+                    it.type != parsed.type.name && kotlin.math.abs(it.timestamp - txTime) <= 120_000L
                 }
 
-                // Tag note for user review if duplicate / transfer suspected
-                val finalNote = when {
-                    isPossibleDuplicate -> "[Possible duplicate] ${parsed.note}"
-                    isPossibleSelfTransfer -> "[Possible transfer] ${parsed.note}"
-                    else -> parsed.note
-                }
-
-                // Smart Category Inference: Past history -> Keyword inference -> Miscellaneous
+                // 3. Smart Category Inference: History -> Custom User Categories -> Word-Boundary Keywords -> Misc
+                val allCategories = categoryRepository.observeAll().first()
                 val categoryId = if (parsed.type == TransactionType.INCOME) {
                     100L // Income
                 } else {
                     val recentNotes = transactionRepository.observeRecentNotes().first()
-                    val match = recentNotes.firstOrNull { it.note.equals(parsed.note, ignoreCase = true) }
-                    match?.categoryId
-                        ?: CategoryInferer.infer(parsed.note, "$title $text")
-                        ?: 8L // 8 = Miscellaneous
+                    CategoryInferer.infer(
+                        note = parsed.note,
+                        rawText = "$title $displayBody",
+                        categories = allCategories,
+                        recentNotes = recentNotes,
+                    ) ?: 8L // 8 = Miscellaneous
+                }
+
+                val captureFlag = when {
+                    oppositeDirectionMatch != null -> "SELF_TRANSFER"
+                    sameDirectionMatch != null -> "DUPLICATE"
+                    parsed.type == TransactionType.EXPENSE && categoryId == 8L && parsed.note == "Payment" -> "NEEDS_CATEGORY"
+                    else -> null
                 }
 
                 val newId = transactionRepository.save(
@@ -186,38 +233,45 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                         id = 0,
                         type = parsed.type.name,
                         amountMinor = parsed.amountMinor,
-                        currencyCode = homeCurrency,
+                        currencyCode = parsed.currencyCode,
                         categoryId = categoryId,
-                        note = finalNote,
-                        timestamp = sbn.postTime.takeIf { it > 0 } ?: now,
+                        note = parsed.note,
+                        timestamp = txTime,
                         createdAt = now,
                         updatedAt = now,
                         source = "CAPTURE",
                         externalRef = parsed.externalRef,
+                        captureFlag = captureFlag,
+                        utrRef = parsed.utrRef,
                     ),
                 )
 
-                val formattedAmount = Money.formatDecimal(parsed.amountMinor, homeCurrency)
-                val status = if (isPossibleDuplicate || isPossibleSelfTransfer) {
-                    CaptureStatus.POSSIBLE_DUPLICATE
-                } else {
-                    CaptureStatus.CAPTURED
+                if (sbnKey != null) {
+                    synchronized(lock) {
+                        recentNotificationKeys[sbnKey] = KeyedNotification(newId, now)
+                    }
                 }
 
-                val details = when {
-                    isPossibleDuplicate -> "Possible duplicate ($formattedAmount) logged for review"
-                    isPossibleSelfTransfer -> "Possible self-transfer ($formattedAmount) logged for review"
-                    else -> "${parsed.type.name}: $finalNote · $formattedAmount"
+                val formattedAmount = Money.formatDecimal(parsed.amountMinor, parsed.currencyCode)
+                val isFlagged = captureFlag == "DUPLICATE" || captureFlag == "SELF_TRANSFER"
+                val status = if (isFlagged) CaptureStatus.POSSIBLE_DUPLICATE else CaptureStatus.CAPTURED
+
+                val details = when (captureFlag) {
+                    "DUPLICATE" -> "Possible duplicate ($formattedAmount · ${parsed.note}) tagged for review"
+                    "SELF_TRANSFER" -> "Possible self-transfer ($formattedAmount · ${parsed.note}) tagged for review"
+                    else -> "${parsed.type.name}: ${parsed.note} · $formattedAmount"
                 }
 
-                Log.i("MoneyishCapture", "SUCCESS: Auto-captured $finalNote (ID: $newId)")
+                if (BuildConfig.DEBUG) {
+                    Log.i("MoneyishCapture", "SUCCESS: Auto-captured ${parsed.note} (ID: $newId, flag=$captureFlag)")
+                }
                 NotificationCaptureLogger.log(
                     CapturedNotificationEvent(
                         packageName = packageName,
                         userHandle = userHandleStr,
                         isPrivateSpace = isPrivateSpace,
                         title = title,
-                        text = text,
+                        text = displayBody,
                         status = status,
                         details = details,
                         transactionId = newId,
@@ -228,18 +282,17 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                 val categoryName = if (parsed.type == TransactionType.INCOME) {
                     "Income"
                 } else {
-                    val allCategories = categoryRepository.observeAll().first()
                     allCategories.firstOrNull { it.id == categoryId }?.name ?: "Miscellaneous"
                 }
                 MoneyishNotifier.notifyPaymentCaptured(
                     context = applicationContext,
                     transactionId = newId,
                     amountMinor = parsed.amountMinor,
-                    currencyCode = homeCurrency,
+                    currencyCode = parsed.currencyCode,
                     type = parsed.type,
-                    note = finalNote,
+                    note = parsed.note,
                     categoryName = categoryName,
-                    isDuplicate = isPossibleDuplicate || isPossibleSelfTransfer,
+                    captureFlag = captureFlag,
                 )
             } catch (e: Exception) {
                 Log.e("MoneyishCapture", "Error processing notification", e)
@@ -249,7 +302,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                         userHandle = userHandleStr,
                         isPrivateSpace = isPrivateSpace,
                         title = title,
-                        text = text,
+                        text = displayBody,
                         status = CaptureStatus.ERROR,
                         details = "Error: ${e.localizedMessage}",
                     ),

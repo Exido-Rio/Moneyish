@@ -39,76 +39,64 @@ data class MoneyFlowState(
 )
 
 object SampleMoneyFlow {
-    val Teal = Color(0xFF20B2AA)       // Housing
-    val WarmAmber = Color(0xFFE69D45)  // Savings & Investments
-    val Blue = Color(0xFF38BDF8)       // Transportation
-    val Purple = Color(0xFFA855F7)     // Food & Dining
-    val Coral = Color(0xFFF43F5E)      // Entertainment
-    val Mint = Color(0xFF34D399)       // Income source
+    val Teal = Color(0xFF14B8A6)       // Housing / Wifi
+    val Amber = Color(0xFFF59E0B)      // Bill / Rent
+    val Blue = Color(0xFF38BDF8)       // Food / Commudle
+    val Lavender = Color(0xFFA78BFA)   // Miscellaneous / Transfer
+    val Purple = Color(0xFFA855F7)     // Merchant
+    val Grey = Color(0xFF7E7C8B)       // Other
+    val Mint = Color(0xFF10B981)       // Income source
 
     /**
-     * Sample dataset matching the reference design in sanky.md.
-     * Total Income = 2,168.00
+     * Sample dataset matching the reference design in media_1795335292060_43c2c80a.jpg.
+     * Total Spent = ₹7,338 across 5 categories and top destinations.
      */
     fun createSample(currencySymbol: String = "₹"): MoneyFlowState {
         val nodes = listOf(
             // Column 0: Inflow Source
-            FlowNode("src_income", "Income", 2168f, column = 0, color = Mint, showLabel = false),
+            FlowNode("src_income", "Income", 7338f, column = 0, color = Mint, showLabel = false),
 
             // Column 1: Category Groups
-            FlowNode("cat_housing", "Housing", 1100f, column = 1, color = Teal),
-            FlowNode("cat_savings", "Savings", 760f, column = 1, color = WarmAmber),
-            FlowNode("cat_transport", "Transportation", 260f, column = 1, color = Blue),
-            FlowNode("cat_food", "Food & Drink", 48f, column = 1, color = Purple),
+            FlowNode("cat_misc", "Miscellaneous", 2810f, column = 1, color = Lavender),
+            FlowNode("cat_bill", "Bill", 1750f, column = 1, color = Amber),
+            FlowNode("cat_housing", "Housing", 927f, column = 1, color = Teal),
+            FlowNode("cat_food", "Food", 669f, column = 1, color = Blue),
+            FlowNode("cat_other", "Other", 1182f, column = 1, color = Grey),
 
-            // Column 2: Individual Expenses
-            FlowNode("exp_rent", "Rent", 900f, column = 2, color = Teal),
-            FlowNode("exp_retire", "Retirement Savings", 350f, column = 2, color = WarmAmber),
-            FlowNode("exp_savings_acc", "Savings Account", 300f, column = 2, color = WarmAmber),
-            FlowNode("exp_car_loan", "Car Loan", 230f, column = 2, color = Blue),
-            FlowNode("exp_invest", "Investments", 110f, column = 2, color = WarmAmber),
-            FlowNode("exp_utilities", "Utilities", 100f, column = 2, color = Teal),
-            FlowNode("exp_internet", "Internet", 50f, column = 2, color = Teal),
-            FlowNode("exp_phone", "Phone Bill", 50f, column = 2, color = Teal),
-            FlowNode("exp_gas", "Gas", 30f, column = 2, color = Blue),
-            FlowNode("exp_dining", "Dining Out", 22.5f, column = 2, color = Purple),
-            FlowNode("exp_coffee", "Coffee Shops", 13.5f, column = 2, color = Purple),
-            FlowNode("exp_lunch", "Lunch", 12f, column = 2, color = Purple),
+            // Column 2: Individual Expenses / Merchants
+            FlowNode("exp_rent", "Rent", 1750f, column = 2, color = Amber),
+            FlowNode("exp_wifi", "Wifi", 701f, column = 2, color = Teal),
+            FlowNode("exp_commudle", "Commudle", 499f, column = 2, color = Blue),
+            FlowNode("exp_transfer", "Transfer", 370f, column = 2, color = Lavender),
+            FlowNode("exp_merchant", "Merchant", 320f, column = 2, color = Purple),
+            FlowNode("exp_other", "Other", 3698f, column = 2, color = Grey),
         )
 
         val links = listOf(
             // Column 0 -> Column 1
-            FlowLink("src_income", "cat_housing", 1100f),
-            FlowLink("src_income", "cat_savings", 760f),
-            FlowLink("src_income", "cat_transport", 260f),
-            FlowLink("src_income", "cat_food", 48f),
+            FlowLink("src_income", "cat_misc", 2810f),
+            FlowLink("src_income", "cat_bill", 1750f),
+            FlowLink("src_income", "cat_housing", 927f),
+            FlowLink("src_income", "cat_food", 669f),
+            FlowLink("src_income", "cat_other", 1182f),
 
-            // Column 1 (Housing) -> Column 2
-            FlowLink("cat_housing", "exp_rent", 900f),
-            FlowLink("cat_housing", "exp_utilities", 100f),
-            FlowLink("cat_housing", "exp_internet", 50f),
-            FlowLink("cat_housing", "exp_phone", 50f),
-
-            // Column 1 (Savings) -> Column 2
-            FlowLink("cat_savings", "exp_retire", 350f),
-            FlowLink("cat_savings", "exp_savings_acc", 300f),
-            FlowLink("cat_savings", "exp_invest", 110f),
-
-            // Column 1 (Transport) -> Column 2
-            FlowLink("cat_transport", "exp_car_loan", 230f),
-            FlowLink("cat_transport", "exp_gas", 30f),
-
-            // Column 1 (Food) -> Column 2
-            FlowLink("cat_food", "exp_dining", 22.5f),
-            FlowLink("cat_food", "exp_coffee", 13.5f),
-            FlowLink("cat_food", "exp_lunch", 12f),
+            // Column 1 -> Column 2
+            FlowLink("cat_bill", "exp_rent", 1750f),
+            FlowLink("cat_housing", "exp_wifi", 701f),
+            FlowLink("cat_food", "exp_commudle", 499f),
+            FlowLink("cat_misc", "exp_transfer", 370f),
+            FlowLink("cat_misc", "exp_merchant", 320f),
+            FlowLink("cat_misc", "exp_other", 2120f),
+            FlowLink("cat_housing", "exp_other", 226f),
+            FlowLink("cat_food", "exp_other", 170f),
+            FlowLink("cat_other", "exp_other", 1182f),
         )
 
         return MoneyFlowState(
             monthTitle = "November 2026",
             currencySymbol = currencySymbol,
-            totalIncome = 2168f,
-            totalExpense = 2168f,
+            totalIncome = 7338f,
+            totalExpense = 7338f,
             nodes = nodes,
             links = links,
             isPercentageMode = false,

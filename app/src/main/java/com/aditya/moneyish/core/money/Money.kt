@@ -23,6 +23,27 @@ object Money {
     fun defaultFractionDigits(currencyCode: String): Int =
         Currency.getInstance(currencyCode).defaultFractionDigits.let { if (it < 0) 2 else it }
 
+    /** Currency symbol for [currencyCode] (e.g. "₹", "$"), falling back to code. */
+    fun currencySymbol(currencyCode: String): String =
+        runCatching { Currency.getInstance(currencyCode).getSymbol(DISPLAY_LOCALE) }
+            .getOrDefault(currencyCode)
+
+    /**
+     * Filters numeric amount input to digits + at most one decimal separator, capped at
+     * [defaultFractionDigits] decimal places. Returns null when the decimal constraints are exceeded.
+     */
+    fun sanitizeAmountInput(raw: String, currencyCode: String): String? {
+        val maxDecimals = defaultFractionDigits(currencyCode)
+        val filtered = raw.filter { it.isDigit() || (maxDecimals > 0 && it == '.') }
+        val dotCount = filtered.count { it == '.' }
+        if (dotCount > 1) return null
+        if (dotCount == 1) {
+            val decimalPart = filtered.substringAfter('.')
+            if (decimalPart.length > maxDecimals) return null
+        }
+        return filtered
+    }
+
     /**
      * Parse user input ("1234.5", "1,234.50") into minor units using the
      * currency's default fraction digits. Returns null if invalid.

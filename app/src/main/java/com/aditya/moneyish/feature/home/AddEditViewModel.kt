@@ -60,6 +60,7 @@ class AddEditViewModel(
     private val _uiState = MutableStateFlow(AddEditUiState())
     val uiState: StateFlow<AddEditUiState> = _uiState
 
+    private val savedCategoryByType = mutableMapOf<TransactionType, Long?>()
     private val customMessages = MutableStateFlow<List<MessageItem>>(emptyList())
 
     private val defaultMessages = listOf(
@@ -116,9 +117,11 @@ class AddEditViewModel(
         if (_uiState.value.note == item.message) {
             _uiState.value = _uiState.value.copy(note = "")
         } else {
+            val nextCategory = item.categoryId ?: _uiState.value.categoryId
+            savedCategoryByType[_uiState.value.type] = nextCategory
             _uiState.value = _uiState.value.copy(
                 note = item.message,
-                categoryId = item.categoryId ?: _uiState.value.categoryId,
+                categoryId = nextCategory,
             )
         }
     }
@@ -152,6 +155,14 @@ class AddEditViewModel(
         .observeMonthTotal(TransactionType.EXPENSE, monthRange.first, monthRange.second)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
+    val monthEverydayExpenseMinor: StateFlow<Long> = transactionRepository
+        .observeBetween(monthRange.first, monthRange.second)
+        .map { txs ->
+            txs.filter { it.type == TransactionType.EXPENSE.name && !it.isOneOff && it.amountMinor > 0L }
+                .sumOf { it.amountMinor }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+
     val monthBudgetMinor: StateFlow<Long?> = budgetRepository
         .observeForMonth(monthKey)
         .map { it?.amountMinor }
@@ -159,6 +170,7 @@ class AddEditViewModel(
 
     /** Load home currency once; prefill for a new transaction. */
     fun startNew(defaultType: TransactionType) {
+        savedCategoryByType.clear()
         viewModelScope.launch {
             val currency = settingsRepository.observeHomeCurrency().first()
             val now = java.time.LocalDateTime.now()
@@ -175,12 +187,15 @@ class AddEditViewModel(
 
     /** Load an existing transaction for editing. Defaults to updating current date and time! */
     fun startEdit(id: Long) {
+        savedCategoryByType.clear()
         viewModelScope.launch {
             val entity = transactionRepository.byId(id) ?: return@launch
+            val txType = TransactionType.valueOf(entity.type)
+            savedCategoryByType[txType] = entity.categoryId
             val now = java.time.LocalDateTime.now()
             _uiState.value = AddEditUiState(
                 editingId = id,
-                type = TransactionType.valueOf(entity.type),
+                type = txType,
                 amountText = formatForEdit(entity.amountMinor, entity.currencyCode),
                 categoryId = entity.categoryId,
                 note = entity.note.orEmpty(),
@@ -194,8 +209,14 @@ class AddEditViewModel(
     }
 
     fun onTypeChange(type: TransactionType) {
-        if (_uiState.value.type != type) {
-            _uiState.value = _uiState.value.copy(type = type)
+        val current = _uiState.value
+        if (current.type != type) {
+            savedCategoryByType[current.type] = current.categoryId
+            val restoredCategoryId = savedCategoryByType[type]
+            _uiState.value = current.copy(
+                type = type,
+                categoryId = restoredCategoryId,
+            )
         }
     }
 
@@ -210,7 +231,48 @@ class AddEditViewModel(
     }
 
     fun onCategoryChange(categoryId: Long) {
+        savedCategoryByType[_uiState.value.type] = categoryId
         _uiState.value = _uiState.value.copy(categoryId = categoryId)
+    }
+
+    /** Selects a category belonging to [categoryType] and aligns the active transaction side. */
+    fun selectCategoryForType(categoryId: Long, categoryType: TransactionType) {
+        val current = _uiState.value
+        if (current.type != categoryType) {
+            savedCategoryByType[current.type] = current.categoryId
+        }
+        savedCategoryByType[categoryType] = categoryId
+        _uiState.value = current.copy(
+            type = categoryType,
+            categoryId = categoryId,
+        )
+    }
+
+    /** Clears entered amount & note for rapid multi-entry while keeping currency & date. */
+    fun resetForNextEntry(defaultType: TransactionType = _uiState.value.type) {
+        val current = _uiState.value
+        savedCategoryByType.clear()
+        _uiState.value = AddEditUiState(
+            type = defaultType,
+            categoryId = null,
+            note = "",
+            amountText = "",
+            originalTimestamp = null,
+            selectedDateTime = current.selectedDateTime,
+            useCurrentDateTime = current.useCurrentDateTime,
+            homeCurrency = current.homeCurrency,
+            isOneOff = false,
+        )
+    }
+
+    /** Reverts a just-saved transaction (for inline Undo) and restores its card state. */
+    fun undoSavedTransaction(savedId: Long, restoredState: AddEditUiState, onRestored: () -> Unit = {}) {
+        viewModelScope.launch {
+            transactionRepository.delete(savedId)
+            savedCategoryByType[restoredState.type] = restoredState.categoryId
+            _uiState.value = restoredState
+            onRestored()
+        }
     }
 
     fun onNoteChange(note: String) {
@@ -276,7 +338,12 @@ class AddEditViewModel(
         val amount = state.amountMinor
         if (amount == null || amount <= 0L) return
         val finalType = overrideType ?: state.type
-        val categoryId = state.categoryId ?: defaultCategoryId(finalType)
+        val resolvedCategoryId = if (overrideType != null && overrideType != state.type) {
+            savedCategoryByType[finalType]
+        } else {
+            state.categoryId
+        }
+        val categoryId = resolvedCategoryId ?: defaultCategoryId(finalType)
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val existing = state.editingId?.let { transactionRepository.byId(it) }
@@ -298,6 +365,10 @@ class AddEditViewModel(
                     categoryId = categoryId,
                     note = state.note.ifBlank { null },
                     timestamp = effectiveTimestamp,
+                    source = existing?.source ?: "MANUAL",
+                    externalRef = existing?.externalRef,
+                    utrRef = existing?.utrRef,
+                    captureFlag = null,
                     createdAt = existing?.createdAt ?: now,
                     updatedAt = now,
                     isOneOff = if (finalType == TransactionType.EXPENSE) state.isOneOff else false,

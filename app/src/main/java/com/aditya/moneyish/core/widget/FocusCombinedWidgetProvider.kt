@@ -13,16 +13,7 @@ class FocusCombinedWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        CoroutineScope(Dispatchers.IO).launch {
-            WidgetUpdater.updateWidgets(
-                context = context,
-                appWidgetManager = appWidgetManager,
-                safeSpendIds = intArrayOf(),
-                monthOverviewIds = intArrayOf(),
-                focusCombinedIds = appWidgetIds,
-                quitStreakIds = intArrayOf(),
-            )
-        }
+        // Deprecated & removed: no-op
     }
 }
 

@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import java.time.YearMonth
 import java.time.ZoneId
-import java.util.Currency
 
 private data class FlowOptions(
     val isPercentage: Boolean = false,
@@ -60,11 +59,7 @@ class MoneyFlowViewModel(
             settingsRepository.observeHomeCurrency(),
             flowOptions,
         ) { transactions, categories, currencyCode, options ->
-            val currencySymbol = try {
-                Currency.getInstance(currencyCode).getSymbol(Money.DISPLAY_LOCALE)
-            } catch (_: Exception) {
-                "₹"
-            }
+            val currencySymbol = Money.currencySymbol(currencyCode)
             val monthTitle = Periods.formatMonthTitle(monthKey)
 
             val expenses = transactions.filter { it.type == TransactionType.EXPENSE.name && it.amountMinor > 0 }
@@ -207,11 +202,11 @@ class MoneyFlowViewModel(
         // Add overflow category node if there were more than maxCatNodes categories
         val overflowCatIdStr = "cat_other_group"
         if (overflowCategoryAmount > 0f) {
-            val otherColor = Color(0xFF64748B)
+            val otherColor = SampleMoneyFlow.Grey
             nodes.add(
                 FlowNode(
                     id = overflowCatIdStr,
-                    label = "Other Categories",
+                    label = "Other",
                     amount = overflowCategoryAmount,
                     column = 1,
                     color = otherColor,
@@ -226,18 +221,33 @@ class MoneyFlowViewModel(
             )
         }
 
-        // Column 2: Top 5 Spends across all expenses + 1 consolidated "+ Other Expenses" node
+        // Column 2: Top 5 Spends across all expenses + 1 consolidated "Other" node
         val sortedTransactions = expenses.sortedByDescending { it.amountMinor }
         val topSpends = sortedTransactions.take(5)
 
         // Track how much of each category has been routed to top spends
         val categoryUsedAmount = mutableMapOf<String, Float>()
+        val usedDestColors = mutableSetOf<Color>()
+        val destPalette = listOf(
+            SampleMoneyFlow.Amber,
+            SampleMoneyFlow.Teal,
+            SampleMoneyFlow.Blue,
+            SampleMoneyFlow.Lavender,
+            SampleMoneyFlow.Purple,
+            Color(0xFFF43F5E),
+            Color(0xFF10B981),
+        )
 
         topSpends.forEachIndexed { index, tx ->
             val cat = catMap[tx.categoryId]
             val catName = cat?.name ?: "Other"
             val catNodeId = categoryNodeMap[tx.categoryId] ?: overflowCatIdStr
-            val catColor = if (cat != null) CategoryColors.tileColor(cat.id, cat.icon, cat.name) else Color(0xFF64748B)
+            val baseCatColor = if (cat != null) CategoryColors.tileColor(cat.id, cat.icon, cat.name) else SampleMoneyFlow.Grey
+            val destColor = if (usedDestColors.add(baseCatColor)) {
+                baseCatColor
+            } else {
+                destPalette.firstOrNull { it !in usedDestColors }?.also { usedDestColors.add(it) } ?: baseCatColor
+            }
 
             val destAmount = (tx.amountMinor / 100.0).toFloat()
             val destLabel = cleanPayeeLabel(tx.note, catName)
@@ -249,7 +259,7 @@ class MoneyFlowViewModel(
                     label = destLabel,
                     amount = destAmount,
                     column = 2,
-                    color = catColor,
+                    color = destColor,
                 ),
             )
 
@@ -288,10 +298,10 @@ class MoneyFlowViewModel(
             nodes.add(
                 FlowNode(
                     id = otherDestId,
-                    label = "+ Other Spends",
+                    label = "Other",
                     amount = totalOtherRemaining,
                     column = 2,
-                    color = Color(0xFF64748B),
+                    color = SampleMoneyFlow.Grey,
                 ),
             )
             otherCategoryRemainders.forEach { (sourceCatId, remAmount) ->
@@ -338,10 +348,13 @@ class MoneyFlowViewModel(
                 cleaned = cleaned.substring(prefix.length).trim()
             }
         }
-        cleaned = cleaned.trimStart('-', ':', '/', ' ', ',').trim()
+        cleaned = cleaned
+            .replace(Regex("\\s+(Amount(\\s+Debited|\\s+Paid|\\s+Sent)?|Debited|Paid)$", RegexOption.IGNORE_CASE), "")
+            .trimStart('-', ':', '/', ' ', ',')
+            .trim()
         if (cleaned.isEmpty()) return fallback
 
-        return if (cleaned.length > 20) cleaned.take(18).trimEnd() + "…" else cleaned
+        return if (cleaned.length > 15) cleaned.take(14).trimEnd() + "…" else cleaned
     }
 
     fun togglePercentageMode() {

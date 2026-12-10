@@ -1,7 +1,6 @@
 package com.aditya.moneyish.core.design.components
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material.icons.rounded.Build
@@ -9,6 +8,7 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.Home
@@ -39,34 +39,165 @@ import androidx.compose.ui.graphics.vector.ImageVector
  */
 object CategoryIcons {
 
-    /** Icon keys offered in the "New category" creator. */
-    val CHOICES: List<Pair<String, ImageVector>> = listOf(
-        "home" to Icons.Rounded.Home,
-        "cafe" to Icons.Rounded.LocalCafe,
-        "food" to Icons.Rounded.Restaurant,
-        "car" to Icons.Rounded.DirectionsCar,
-        "fitness" to Icons.Rounded.FitnessCenter,
-        "bubbles" to Icons.Rounded.BubbleChart,
-        "gift" to Icons.Rounded.Redeem,
-        "flight" to Icons.Rounded.Flight,
-        "heart" to Icons.Rounded.MonitorHeart,
-        "phone" to Icons.Rounded.Smartphone,
-        "bag" to Icons.Rounded.ShoppingBag,
-        "music" to Icons.Rounded.MusicNote,
-        "school" to Icons.Rounded.School,
-        "money" to Icons.Rounded.Paid,
-        "eco" to Icons.Rounded.Eco,
-        "bolt" to Icons.Rounded.Bolt,
-        "tools" to Icons.Rounded.Build,
-        "face" to Icons.Rounded.SentimentSatisfied,
-        "drink" to Icons.Rounded.WineBar,
-        "shield" to Icons.Rounded.Security,
-        "cut" to Icons.Rounded.ContentCut,
-        "dots" to Icons.Rounded.MoreHoriz,
-        "tag" to Icons.Rounded.LocalOffer,
+    data class IconChoice(
+        val key: String,
+        val label: String,
+        val vector: ImageVector,
+        val keywords: List<String>,
     )
 
-    private val BY_KEY: Map<String, ImageVector> = CHOICES.toMap()
+    val ALL_CHOICES: List<IconChoice> = listOf(
+        IconChoice(
+            key = "tag",
+            label = "Tag",
+            vector = Icons.Rounded.LocalOffer,
+            keywords = listOf("tag", "label", "custom", "category", "misc", "other", "general"),
+        ),
+        IconChoice(
+            key = "home",
+            label = "Home",
+            vector = Icons.Rounded.Home,
+            keywords = listOf("home", "house", "rent", "apartment", "flat", "mortgage", "housing", "furniture", "maintenance", "room", "stay"),
+        ),
+        IconChoice(
+            key = "food",
+            label = "Food",
+            vector = Icons.Rounded.Restaurant,
+            keywords = listOf("food", "restaurant", "dining", "lunch", "dinner", "breakfast", "meal", "pizza", "burger", "biryani", "eat", "kitchen", "grocery", "groceries", "swiggy", "zomato", "snack"),
+        ),
+        IconChoice(
+            key = "cafe",
+            label = "Coffee",
+            vector = Icons.Rounded.LocalCafe,
+            keywords = listOf("coffee", "cafe", "tea", "chai", "latte", "espresso", "cappuccino", "starbucks", "bakery", "matcha", "boba", "drink", "beverage"),
+        ),
+        IconChoice(
+            key = "car",
+            label = "Transport",
+            vector = Icons.Rounded.DirectionsCar,
+            keywords = listOf("car", "transport", "cab", "taxi", "uber", "ola", "rapido", "auto", "fuel", "petrol", "diesel", "gas", "metro", "bus", "train", "commute", "parking", "toll", "bike", "ride"),
+        ),
+        IconChoice(
+            key = "bag",
+            label = "Shopping",
+            vector = Icons.Rounded.ShoppingBag,
+            keywords = listOf("bag", "shopping", "shop", "store", "mall", "clothes", "fashion", "shoes", "amazon", "flipkart", "myntra", "groceries", "market", "retail", "purchase", "buy"),
+        ),
+        IconChoice(
+            key = "bolt",
+            label = "Utilities",
+            vector = Icons.Rounded.Bolt,
+            keywords = listOf("bolt", "electric", "electricity", "power", "bill", "bills", "energy", "utility", "utilities", "wifi", "internet", "broadband", "gas", "water", "charge", "subscription"),
+        ),
+        IconChoice(
+            key = "music",
+            label = "Music",
+            vector = Icons.Rounded.MusicNote,
+            keywords = listOf("music", "song", "spotify", "apple", "concert", "audio", "podcast", "guitar", "entertainment", "movie", "netflix", "party", "streaming", "media"),
+        ),
+        IconChoice(
+            key = "money",
+            label = "Money",
+            vector = Icons.Rounded.Paid,
+            keywords = listOf("money", "cash", "salary", "income", "bonus", "pay", "payment", "freelance", "dividend", "profit", "bank", "savings", "invest", "investment", "sip", "mutual", "stock", "tax", "loan", "emi", "refund", "wallet", "finance"),
+        ),
+        IconChoice(
+            key = "love",
+            label = "Wellness",
+            vector = Icons.Rounded.FavoriteBorder,
+            keywords = listOf("love", "family", "partner", "date", "charity", "donate", "donation", "pet", "dog", "cat", "care", "wellness", "selfcare"),
+        ),
+        IconChoice(
+            key = "shield",
+            label = "Insurance",
+            vector = Icons.Rounded.Security,
+            keywords = listOf("shield", "insurance", "security", "protect", "safety", "warranty", "policy", "health insurance", "life", "guard"),
+        ),
+        IconChoice(
+            key = "phone",
+            label = "Tech",
+            vector = Icons.Rounded.Smartphone,
+            keywords = listOf("phone", "mobile", "recharge", "airtel", "jio", "tech", "gadget", "electronics", "laptop", "app", "software", "icloud", "data"),
+        ),
+        IconChoice(
+            key = "flight",
+            label = "Travel",
+            vector = Icons.Rounded.Flight,
+            keywords = listOf("flight", "travel", "trip", "vacation", "holiday", "hotel", "airport", "ticket", "tour", "air", "booking", "visa", "passport"),
+        ),
+        IconChoice(
+            key = "face",
+            label = "Lifestyle",
+            vector = Icons.Rounded.SentimentSatisfied,
+            keywords = listOf("face", "lifestyle", "fun", "mood", "hobby", "friends", "hangout", "social", "kid", "kids", "leisure"),
+        ),
+        IconChoice(
+            key = "dots",
+            label = "Other",
+            vector = Icons.Rounded.MoreHoriz,
+            keywords = listOf("dots", "other", "misc", "miscellaneous", "more", "extra"),
+        ),
+        IconChoice(
+            key = "heart",
+            label = "Health",
+            vector = Icons.Rounded.MonitorHeart,
+            keywords = listOf("heart", "health", "medical", "doctor", "hospital", "clinic", "pharmacy", "medicine", "med", "dental", "therapy", "lab"),
+        ),
+        IconChoice(
+            key = "fitness",
+            label = "Fitness",
+            vector = Icons.Rounded.FitnessCenter,
+            keywords = listOf("fitness", "gym", "workout", "sport", "sports", "run", "running", "yoga", "protein", "trainer", "exercise"),
+        ),
+        IconChoice(
+            key = "bubbles",
+            label = "Personal",
+            vector = Icons.Rounded.BubbleChart,
+            keywords = listOf("bubbles", "skin", "skincare", "beauty", "cosmetics", "spa", "bath", "grooming", "hygiene", "soap"),
+        ),
+        IconChoice(
+            key = "gift",
+            label = "Gifts",
+            vector = Icons.Rounded.Redeem,
+            keywords = listOf("gift", "gifts", "present", "birthday", "wedding", "anniversary", "reward", "celebration", "festival"),
+        ),
+        IconChoice(
+            key = "school",
+            label = "Education",
+            vector = Icons.Rounded.School,
+            keywords = listOf("school", "education", "study", "course", "book", "books", "tuition", "college", "university", "class", "exam", "learning"),
+        ),
+        IconChoice(
+            key = "eco",
+            label = "Nature",
+            vector = Icons.Rounded.Eco,
+            keywords = listOf("eco", "plant", "plants", "garden", "organic", "green", "vegan", "farm", "nature", "recycle"),
+        ),
+        IconChoice(
+            key = "tools",
+            label = "Repairs",
+            vector = Icons.Rounded.Build,
+            keywords = listOf("tools", "repair", "repairs", "fix", "service", "hardware", "plumber", "carpenter", "mechanic", "diy"),
+        ),
+        IconChoice(
+            key = "drink",
+            label = "Drinks",
+            vector = Icons.Rounded.WineBar,
+            keywords = listOf("drink", "drinks", "wine", "bar", "pub", "beer", "cocktail", "nightlife", "club", "juice"),
+        ),
+        IconChoice(
+            key = "cut",
+            label = "Salon",
+            vector = Icons.Rounded.ContentCut,
+            keywords = listOf("cut", "hair", "haircut", "salon", "barber", "grooming", "parlor", "parlour", "craft", "tailor"),
+        ),
+    )
+
+    /** Icon keys offered in the "New category" creator. */
+    val CHOICES: List<Pair<String, ImageVector>> = ALL_CHOICES.map { it.key to it.vector }
+
+    private val BY_KEY: Map<String, ImageVector> = ALL_CHOICES.associate { it.key to it.vector }
+    private val CHOICE_BY_KEY: Map<String, IconChoice> = ALL_CHOICES.associateBy { it.key }
 
     fun forKey(key: String?): ImageVector? {
         if (key == null) return null
@@ -88,7 +219,99 @@ object CategoryIcons {
         100L -> Icons.Rounded.Paid           // Income
         else -> Icons.Rounded.Category       // user-created fallback
     }
+
+    /** Returns the best matching icon key for a category name, or null if no clear match exists. */
+    fun autoPickKey(name: String): String? {
+        val tokens = name.trim().lowercase()
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.length >= 2 }
+        if (tokens.isEmpty()) return null
+
+        var bestKey: String? = null
+        var bestScore = 0
+        for (choice in ALL_CHOICES) {
+            if (choice.key == "tag" || choice.key == "dots") continue
+            val score = scoreChoice(choice, tokens, name.trim().lowercase())
+            if (score > bestScore) {
+                bestScore = score
+                bestKey = choice.key
+            }
+        }
+        return if (bestScore > 0) bestKey else null
+    }
+
+    /** Returns up to [limit] suggested icons for the typed category name. */
+    fun suggestIcons(name: String, limit: Int = 3): List<IconChoice> {
+        val trimmed = name.trim().lowercase()
+        if (trimmed.isEmpty()) return emptyList()
+        val tokens = trimmed.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+
+        val ranked = ALL_CHOICES
+            .filter { it.key != "tag" }
+            .map { choice -> choice to scoreChoice(choice, tokens, trimmed) }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .toMutableList()
+
+        if (ranked.isEmpty()) return emptyList()
+
+        // Pad with contextual companion icons so the suggested row looks rich (up to 3)
+        val companionKeys = when (ranked.first().key) {
+            "cafe" -> listOf("food", "bag", "drink")
+            "food" -> listOf("cafe", "bag", "drink")
+            "drink" -> listOf("cafe", "food", "music")
+            "car" -> listOf("flight", "bolt", "tools")
+            "flight" -> listOf("car", "bag", "money")
+            "money" -> listOf("bag", "shield", "home")
+            "home" -> listOf("bolt", "tools", "bag")
+            "heart", "fitness" -> listOf("love", "food", "shield")
+            else -> listOf("food", "bag", "dots")
+        }
+        for (companion in companionKeys) {
+            if (ranked.size >= limit) break
+            val item = CHOICE_BY_KEY[companion]
+            if (item != null && ranked.none { it.key == item.key }) {
+                ranked.add(item)
+            }
+        }
+        return ranked.take(limit)
+    }
+
+    /** Filters all icon choices by label, key, or keywords. */
+    fun searchIcons(query: String): List<IconChoice> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return ALL_CHOICES
+        return ALL_CHOICES.filter { choice ->
+            choice.label.lowercase().contains(q) ||
+                choice.key.lowercase().contains(q) ||
+                choice.keywords.any { it.contains(q) }
+        }
+    }
+
+    private fun scoreChoice(choice: IconChoice, tokens: List<String>, fullLower: String): Int {
+        var score = 0
+        for (kw in choice.keywords) {
+            if (fullLower == kw) score += 100
+            for (token in tokens) {
+                when {
+                    token == kw -> score += 80
+                    kw.startsWith(token) && token.length >= 3 -> score += 45
+                    token.startsWith(kw) && kw.length >= 3 -> score += 40
+                    kw.contains(token) && token.length >= 3 -> score += 20
+                }
+            }
+        }
+        if (choice.label.lowercase() == fullLower) score += 90
+        return score
+    }
 }
+
+data class CategoryColorOption(
+    val token: String,
+    val label: String,
+    val color: Color,
+)
 
 object CategoryColors {
     val Palette = listOf(
@@ -105,6 +328,23 @@ object CategoryColors {
         Color(0xFF3B82F6), // 10. Royal Blue (Subscriptions)
         Color(0xFFC084FC), // 11. Soft Orchid / Lilac (Miscellaneous)
     )
+
+    val CREATOR_OPTIONS: List<CategoryColorOption> = listOf(
+        CategoryColorOption("indigo", "Indigo", Color(0xFF7B88E8)),
+        CategoryColorOption("purple", "Purple", Color(0xFF9B85DC)),
+        CategoryColorOption("pink", "Pink", Color(0xFFE57BA6)),
+        CategoryColorOption("coral", "Coral", Color(0xFFFC8072)),
+        CategoryColorOption("orange", "Orange", Color(0xFFF39C59)),
+        CategoryColorOption("amber", "Amber", Color(0xFFF0B949)),
+        CategoryColorOption("slate", "Slate", Color(0xFFA1ACB9)),
+        CategoryColorOption("lime", "Lime", Color(0xFFBEE069)),
+        CategoryColorOption("mint", "Mint", Color(0xFF2CE2A4)),
+        CategoryColorOption("teal", "Teal", Color(0xFF34C5B4)),
+        CategoryColorOption("sky", "Sky", Color(0xFF489ED0)),
+        CategoryColorOption("blue", "Blue", Color(0xFF5E86F2)),
+    )
+
+    const val DEFAULT_CREATOR_INDEX = 7 // Lime
 
     fun tileColor(categoryId: Long, iconKey: String? = null, categoryName: String? = null): Color {
         when (categoryId) {
@@ -125,19 +365,16 @@ object CategoryColors {
             iconKey?.lowercase()
         }
 
+        CREATOR_OPTIONS.firstOrNull { it.token == colorToken }?.let { return it.color }
+
         when (colorToken) {
-            "cyan", "sky", "blue" -> return Palette[0]
-            "purple", "violet" -> return Palette[1]
-            "emerald", "mint", "green" -> return Palette[2]
-            "orange" -> return Palette[3]
-            "amber", "yellow" -> return Palette[4]
-            "pink" -> return Palette[5]
-            "indigo" -> return Palette[6]
-            "teal" -> return Palette[7]
-            "rose", "red", "coral" -> return Palette[8]
-            "lime" -> return Palette[9]
+            "cyan" -> return Palette[0]
+            "violet" -> return Palette[1]
+            "emerald", "green" -> return Palette[2]
+            "yellow" -> return Palette[4]
+            "rose", "red" -> return Palette[8]
             "royal", "blue_dark" -> return Palette[10]
-            "slate", "grey", "gray" -> return Palette[11]
+            "grey", "gray" -> return Palette[11]
         }
 
         val seed = if (!categoryName.isNullOrBlank()) {

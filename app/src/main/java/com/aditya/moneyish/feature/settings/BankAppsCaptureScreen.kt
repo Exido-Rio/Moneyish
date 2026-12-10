@@ -65,9 +65,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import com.aditya.moneyish.core.design.components.glassScreenBackground
+import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
@@ -207,7 +209,7 @@ fun BankAppsCaptureScreen(
 
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = colors.background,
+        color = glassScreenBackground(colors.background),
     ) {
         Column(
             modifier = Modifier
@@ -427,6 +429,37 @@ fun BankAppsCaptureScreen(
 
                         Spacer(Modifier.height(8.dp))
 
+                        if (state.capturedPackages.size >= 2) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFFF59E0B).copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.30f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFBBF24),
+                                        modifier = Modifier
+                                            .padding(top = 1.dp)
+                                            .size(16.dp),
+                                    )
+                                    Text(
+                                        text = "Multiple listeners active: if both your UPI app and bank app alert for the same payment, duplicates can occur. Moneyish flags matching amounts within 3 min on Home for 1-tap review.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.textSecondary,
+                                        lineHeight = 16.sp,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                        }
+
                         // Add an app button
                         Surface(
                             modifier = Modifier
@@ -531,7 +564,7 @@ fun BankAppsCaptureScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "For new payments, it automatically infers categories (Food, Transport, Bills, Shopping, Health) or tags Miscellaneous. Rapid duplicates and self-transfers within 60s are flagged for quick review.",
+                            text = "For new payments, it automatically infers categories (Food, Transport, Bills, Shopping, Health) or tags Miscellaneous. Cross-app duplicates and self-transfers within 3 minutes are flagged on Home for 1-tap review.",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textTertiary,
                             lineHeight = 18.sp,
@@ -559,7 +592,7 @@ fun BankAppsCaptureScreen(
         val accounts = listOf("Bank", "Cash", "Credit Card", "Savings")
         ModalBottomSheet(
             onDismissRequest = { showAccountDialog = false },
-            containerColor = colors.surface,
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -886,7 +919,7 @@ private fun AddAppBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surface,
+        containerColor = liquidGlassSheetContainerColor(colors.surface),
     ) {
         Column(
             modifier = Modifier

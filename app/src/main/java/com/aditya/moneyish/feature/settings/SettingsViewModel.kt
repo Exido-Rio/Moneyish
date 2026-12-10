@@ -12,6 +12,8 @@ import com.aditya.moneyish.core.data.SettingsRepository
 import com.aditya.moneyish.core.data.TransactionRepository
 import com.aditya.moneyish.core.database.CategoryEntity
 import com.aditya.moneyish.core.database.RecurringBillEntity
+import com.aditya.moneyish.core.export.AutoBackupManager
+import com.aditya.moneyish.core.export.AutoBackupSnapshot
 import com.aditya.moneyish.core.export.BackupCodec
 import com.aditya.moneyish.core.export.BackupManager
 import com.aditya.moneyish.core.money.Periods
@@ -41,7 +43,6 @@ data class SettingsUiState(
     val capturedPackages: Set<String> = emptySet(),
     val defaultCaptureAccount: String = "Bank",
     val totalTransactions: Int = 0,
-    val earliestTransactionTimestamp: Long? = null,
     val categories: List<CategoryEntity> = emptyList(),
     val recurringBills: List<RecurringBillEntity> = emptyList(),
     val upcomingBill: RecurringBillEntity? = null,
@@ -55,10 +56,14 @@ data class SettingsUiState(
     val goalsCount: Int = 0,
     val activeGoalTitle: String? = null,
     val activeGoalProgress: Int = 0,
-    val capsCount: Int = 0,
     val topCategoryName: String? = null,
     val topCategorySpendMinor: Long = 0L,
+    val todaySpendMinor: Long = 0L,
     val lastBackupTimestamp: Long? = null,
+    val autoBackupEnabled: Boolean = true,
+    val autoBackupSnapshots: List<AutoBackupSnapshot> = emptyList(),
+    val liquidGlassEnabled: Boolean = false,
+    val liquidGlassConfig: com.aditya.moneyish.core.design.LiquidGlassConfig = com.aditya.moneyish.core.design.LiquidGlassConfig(),
 )
 
 class SettingsViewModel(
@@ -69,6 +74,7 @@ class SettingsViewModel(
     private val backupManager: BackupManager,
     private val recurringBillRepository: RecurringBillRepository,
     private val goalRepository: GoalRepository,
+    private val autoBackupManager: AutoBackupManager? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -134,6 +140,25 @@ class SettingsViewModel(
         }
 
         viewModelScope.launch {
+            settingsRepository.observeAutoBackupEnabled().collect { enabled ->
+                _uiState.update { it.copy(autoBackupEnabled = enabled) }
+            }
+        }
+
+        viewModelScope.launch {
+            settingsRepository.observeLiquidGlassConfig().collect { cfg ->
+                _uiState.update {
+                    it.copy(
+                        liquidGlassEnabled = cfg.enabled,
+                        liquidGlassConfig = cfg,
+                    )
+                }
+            }
+        }
+
+        refreshSnapshots()
+
+        viewModelScope.launch {
             settingsRepository.observeAppLockTimeoutSeconds().collect { timeout ->
                 _uiState.update { it.copy(appLockTimeoutSeconds = timeout) }
             }
@@ -156,13 +181,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             combine(
                 transactionRepository.observeCount(),
-                transactionRepository.observeEarliestTimestamp(),
                 categoryRepository.observeAll(),
-            ) { count, earliest, cats ->
+            ) { count, cats ->
                 _uiState.update {
                     it.copy(
                         totalTransactions = count,
-                        earliestTransactionTimestamp = earliest,
                         categories = cats,
                     )
                 }
@@ -218,10 +241,7 @@ class SettingsViewModel(
         }
 
         viewModelScope.launch {
-            combine(
-                goalRepository.observeGoals(),
-                goalRepository.observeCaps(),
-            ) { goals, caps ->
+            goalRepository.observeGoals().collect { goals ->
                 val activeGoal = goals.firstOrNull()
                 val progress = activeGoal?.progressPercent ?: 0
                 _uiState.update {
@@ -229,10 +249,9 @@ class SettingsViewModel(
                         goalsCount = goals.size,
                         activeGoalTitle = activeGoal?.name,
                         activeGoalProgress = progress,
-                        capsCount = caps.size,
                     )
                 }
-            }.collect {}
+            }
         }
 
         viewModelScope.launch {
@@ -251,6 +270,14 @@ class SettingsViewModel(
                 }
             }.collect {}
         }
+
+        viewModelScope.launch {
+            val todayStart = Periods.toMillis(LocalDate.now())
+            val todayEnd = todayStart + 86_399_999L
+            transactionRepository.observeMonthTotal(TransactionType.EXPENSE, todayStart, todayEnd).collect { todaySpend ->
+                _uiState.update { it.copy(todaySpendMinor = todaySpend) }
+            }
+        }
     }
 
     fun setBillReminderDaysAhead(days: Int) {
@@ -268,6 +295,58 @@ class SettingsViewModel(
     fun setThemeMode(mode: String) {
         viewModelScope.launch {
             settingsRepository.setThemeMode(mode)
+        }
+    }
+
+    fun setLiquidGlassEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val updated = _uiState.value.liquidGlassConfig.copy(enabled = enabled).clamped()
+            settingsRepository.setLiquidGlassConfig(updated)
+            _uiState.update {
+                it.copy(
+                    liquidGlassEnabled = enabled,
+                    liquidGlassConfig = updated,
+                )
+            }
+        }
+    }
+
+    fun updateLiquidGlassConfig(
+        transform: (com.aditya.moneyish.core.design.LiquidGlassConfig) -> com.aditya.moneyish.core.design.LiquidGlassConfig,
+    ) {
+        viewModelScope.launch {
+            val updated = transform(_uiState.value.liquidGlassConfig).clamped()
+            settingsRepository.setLiquidGlassConfig(updated)
+            _uiState.update {
+                it.copy(
+                    liquidGlassEnabled = updated.enabled,
+                    liquidGlassConfig = updated,
+                )
+            }
+        }
+    }
+
+    fun applyLiquidGlassPreset(preset: com.aditya.moneyish.core.design.GlassPreset) {
+        val current = _uiState.value.liquidGlassConfig
+        val updated = com.aditya.moneyish.core.design.LiquidGlassConfig.forPreset(
+            preset = preset,
+            enabled = current.enabled,
+            ambientMode = current.ambientMode,
+            backdropStyle = current.backdropStyle,
+        )
+        viewModelScope.launch {
+            settingsRepository.setLiquidGlassConfig(updated)
+            _uiState.update { it.copy(liquidGlassConfig = updated) }
+        }
+    }
+
+    fun resetLiquidGlassDefaults() {
+        val updated = com.aditya.moneyish.core.design.LiquidGlassConfig(
+            enabled = _uiState.value.liquidGlassEnabled,
+        )
+        viewModelScope.launch {
+            settingsRepository.setLiquidGlassConfig(updated)
+            _uiState.update { it.copy(liquidGlassConfig = updated) }
         }
     }
 
@@ -363,22 +442,38 @@ class SettingsViewModel(
         }
     }
 
+    fun cleanLegacyCapturedNotes(onDone: (Int) -> Unit) {
+        viewModelScope.launch {
+            val count = transactionRepository.cleanLegacyCapturedNotes { raw ->
+                com.aditya.moneyish.core.notifications.PaymentNotificationParser.scrubCapturedNote(raw)
+            }
+            onDone(count)
+        }
+    }
+
     fun addRecurringBill(
         title: String,
         amountMinor: Long,
         dueDay: Int,
+        countForCurrentMonth: Boolean = false,
         categoryId: Long = 6L,
         account: String = "Bank",
     ) {
         viewModelScope.launch {
+            val clampedDay = dueDay.coerceIn(1, 31)
+            val initialPaidKey = RecurringBillRepository.initialLastPaidMonthKeyForNewBill(
+                dueDayOfMonth = clampedDay,
+                countForCurrentMonth = countForCurrentMonth,
+            )
             recurringBillRepository.save(
                 RecurringBillEntity(
                     id = 0,
                     title = title.trim(),
                     amountMinor = amountMinor,
-                    dueDayOfMonth = dueDay.coerceIn(1, 31),
+                    dueDayOfMonth = clampedDay,
                     categoryId = categoryId,
                     accountName = account,
+                    lastPaidMonthKey = initialPaidKey,
                 ),
             )
         }
@@ -402,6 +497,18 @@ class SettingsViewModel(
         viewModelScope.launch {
             val id = categoryRepository.addUserCategory(name, type, icon)
             onComplete(id != -1L)
+        }
+    }
+
+    fun addUserCategory(name: String, type: TransactionType, icon: String?, onResult: (Long?) -> Unit) {
+        viewModelScope.launch {
+            val trimmed = name.trim()
+            if (trimmed.isEmpty()) {
+                onResult(null)
+                return@launch
+            }
+            val id = categoryRepository.addUserCategory(trimmed, type, icon)
+            onResult(id.takeIf { it > 0 })
         }
     }
 
@@ -445,6 +552,58 @@ class SettingsViewModel(
                 onSuccess()
             } catch (e: Exception) {
                 onError(e.localizedMessage ?: "Failed to import backup")
+            }
+        }
+    }
+
+    fun refreshSnapshots() {
+        val snapshots = autoBackupManager?.listSnapshots() ?: emptyList()
+        _uiState.update { it.copy(autoBackupSnapshots = snapshots) }
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setAutoBackupEnabled(enabled)
+            _uiState.update { it.copy(autoBackupEnabled = enabled) }
+        }
+    }
+
+    fun createAutoBackupNow(onSuccess: (String) -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val mgr = autoBackupManager ?: error("Auto-backup is not available")
+                val result = mgr.performAutoBackup()
+                result.fold(
+                    onSuccess = { snapshot ->
+                        refreshSnapshots()
+                        onSuccess("Encrypted backup saved (${snapshot.transactionCount} entries)")
+                    },
+                    onFailure = { error ->
+                        onError(error.localizedMessage ?: "Failed to create auto-backup")
+                    },
+                )
+            } catch (e: Exception) {
+                onError(e.localizedMessage ?: "Failed to create auto-backup")
+            }
+        }
+    }
+
+    fun restoreAutoBackup(file: java.io.File, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val mgr = autoBackupManager ?: error("Auto-backup is not available")
+                val result = mgr.restoreSnapshot(file)
+                result.fold(
+                    onSuccess = {
+                        refreshSnapshots()
+                        onSuccess()
+                    },
+                    onFailure = { error ->
+                        onError(error.localizedMessage ?: "Failed to restore snapshot")
+                    },
+                )
+            } catch (e: Exception) {
+                onError(e.localizedMessage ?: "Failed to restore snapshot")
             }
         }
     }

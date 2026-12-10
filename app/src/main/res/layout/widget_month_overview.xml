@@ -3,145 +3,238 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg"
-    android:baselineAligned="false"
+    android:background="@drawable/widget_bg_remaining_bill"
     android:orientation="horizontal"
-    android:padding="10dp">
+    android:padding="16dp">
 
-    <!-- Left Box: Remaining & Spent -->
+    <!-- Left Column: Remaining & Segmented Bar (~55% width) -->
     <LinearLayout
+        android:id="@+id/widget_month_remaining_col"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_marginEnd="5dp"
-        android:layout_weight="1"
-        android:background="@drawable/widget_sub_card"
-        android:gravity="center_vertical"
-        android:orientation="vertical"
-        android:padding="14dp">
+        android:layout_weight="1.20"
+        android:orientation="vertical">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:letterSpacing="0.08"
-            android:text="● REMAINING"
-            android:textColor="#FE8B77"
-            android:textSize="10sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_month_left"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="₹0"
-            android:textColor="#FFFFFF"
-            android:textSize="23sp"
-            android:textStyle="bold" />
-
-        <ImageView
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="8dp"
-            android:src="@drawable/widget_divider"
-            android:contentDescription="@null" />
-
+        <!-- Header: 3dp mint dot + REMAINING -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="3dp"
+                android:layout_height="3dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/widget_dot_mint" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:fontFamily="@font/inter_semibold"
+                android:letterSpacing="0.12"
+                android:text="REMAINING"
+                android:textAllCaps="true"
+                android:textColor="#9A9AA3"
+                android:textSize="9.5sp" />
+        </LinearLayout>
+
+        <!-- Vertical Spacer between Header and Amount -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.7" />
+
+        <!-- Big Remaining Amount -->
+        <TextView
+            android:id="@+id/widget_month_left"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/inter_semibold"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="₹793"
+            android:textColor="#FFFFFF"
+            android:textSize="42sp" />
+
+        <!-- Vertical Spacer between Amount and Bar -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.7" />
+
+        <!-- 26-bar Segmented Bar: spans full column width -->
+        <ImageView
+            android:id="@+id/widget_month_bar"
+            android:layout_width="match_parent"
+            android:layout_height="28dp"
+            android:contentDescription="Segmented spending bar"
+            android:scaleType="fitXY" />
+
+        <!-- Below Bar: Spent ₹7,707      9% left -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:letterSpacing="0.08"
-                android:text="SPENT"
-                android:textColor="#A78BFA"
-                android:textSize="10sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/widget_month_budget_status"
+                android:id="@+id/widget_month_spent_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text=""
-                android:textColor="#34D399"
-                android:textSize="10sp"
-                android:textStyle="bold" />
+                android:fontFamily="@font/inter_regular"
+                android:text="Spent "
+                android:textColor="#8A8A93"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/widget_month_spent"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:autoSizeMaxTextSize="13.5sp"
+                android:autoSizeMinTextSize="9.5sp"
+                android:autoSizeStepGranularity="0.5sp"
+                android:autoSizeTextType="uniform"
+                android:ellipsize="end"
+                android:fontFamily="@font/inter_semibold"
+                android:maxLines="1"
+                android:text="₹7,707"
+                android:textColor="#FFFFFF"
+                android:textSize="13.5sp" />
+
+            <TextView
+                android:id="@+id/widget_month_percent_left"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/inter_semibold"
+                android:maxLines="1"
+                android:text="9% left"
+                android:textColor="#2ED8A3"
+                android:textSize="13.5sp" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/widget_month_spent"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="₹0"
-            android:textColor="#F6F6F8"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
+        <!-- Bottom spacer -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.5" />
     </LinearLayout>
 
-    <!-- Right Box: Next Bill -->
+    <!-- Vertical Hairline Divider: positioned at ~55% -->
+    <ImageView
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="14dp"
+        android:layout_marginTop="2dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="2dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/widget_divider_vertical" />
+
+    <!-- Right Column: Next Bill (~45% width) -->
     <LinearLayout
+        android:id="@+id/widget_month_bill_col"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_marginStart="5dp"
-        android:layout_weight="1"
-        android:background="@drawable/widget_sub_card"
-        android:gravity="center_vertical"
-        android:orientation="vertical"
-        android:padding="14dp">
+        android:layout_weight="1.0"
+        android:orientation="vertical">
 
-        <TextView
-            android:layout_width="wrap_content"
+        <!-- Header: 3dp amber dot + NEXT BILL -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:letterSpacing="0.08"
-            android:text="● NEXT BILL"
-            android:textColor="#34D399"
-            android:textSize="10sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
+            <ImageView
+                android:layout_width="3dp"
+                android:layout_height="3dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/widget_dot_amber" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:fontFamily="@font/inter_semibold"
+                android:letterSpacing="0.12"
+                android:text="NEXT BILL"
+                android:textAllCaps="true"
+                android:textColor="#9A9AA3"
+                android:textSize="9.5sp" />
+        </LinearLayout>
+
+        <!-- Vertical Spacer between Header and Title -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.7" />
+
+        <!-- Bill Title -->
         <TextView
             android:id="@+id/widget_bill_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
             android:ellipsize="end"
+            android:fontFamily="@font/inter_semibold"
+            android:includeFontPadding="false"
             android:maxLines="1"
+            android:singleLine="true"
             android:text="No bills"
             android:textColor="#FFFFFF"
-            android:textSize="19sp"
-            android:textStyle="bold" />
+            android:textSize="19sp" />
 
+        <!-- Bill Amount -->
         <TextView
             android:id="@+id/widget_bill_amount"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="₹0"
-            android:textColor="#34D399"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_bill_status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/widget_pill_accent"
-            android:ellipsize="end"
+            android:layout_marginTop="4dp"
+            android:fontFamily="@font/inter_semibold"
+            android:includeFontPadding="false"
             android:maxLines="1"
-            android:paddingLeft="9dp"
-            android:paddingTop="4dp"
-            android:paddingRight="9dp"
-            android:paddingBottom="4dp"
-            android:text="All paid"
-            android:textColor="#C4B5FD"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:text="—"
+            android:textColor="#FFFFFF"
+            android:textSize="34sp" />
 
+        <!-- Vertical Spacer between Amount and Chip -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.7" />
+
+        <!-- Next Bill Chip -->
+        <LinearLayout
+            android:id="@+id/widget_bill_chip_container"
+            android:layout_width="wrap_content"
+            android:layout_height="26dp"
+            android:background="@drawable/widget_chip_amber"
+            android:gravity="center_vertical"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp">
+
+            <TextView
+                android:id="@+id/widget_bill_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/inter_semibold"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:text="All paid"
+                android:textColor="#8A8A93"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+
+        <!-- Bottom spacer -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.5" />
     </LinearLayout>
 
 </LinearLayout>
