@@ -124,7 +124,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /**
- * Phase 2 Interactive Control Pinboard:
+ * Interactive Control Pinboard:
  * - 2-column or organic responsive layout of tearable paper notes.
  * - Authentic paper details: torn jagged edge, ~5% procedural grain, ±1° tilt,
  *   translucent top tape strip, ticket perforation stub, and folded corner when pinned.

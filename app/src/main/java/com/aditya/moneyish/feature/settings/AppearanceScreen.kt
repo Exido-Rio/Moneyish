@@ -72,6 +72,7 @@ import com.aditya.moneyish.core.design.components.glassScreenBackground
 import com.aditya.moneyish.core.design.components.glassSurfaceColor
 import com.aditya.moneyish.core.design.components.liquidGlass
 import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
+import com.aditya.moneyish.core.money.Money
 import kotlin.math.roundToInt
 
 private val POPULAR_CURRENCIES = listOf(
@@ -100,7 +101,6 @@ fun AppearanceScreen(
 
     var showCurrencySheet by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
-    var expandGlassCustomizer by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -119,20 +119,26 @@ fun AppearanceScreen(
         ) {
             // Group 1: Preferences (Currency & Language)
             SettingSectionCard {
+                val currencySubtitle = POPULAR_CURRENCIES
+                    .firstOrNull { it.first == state.homeCurrency }
+                    ?.second
+                    ?.substringBefore(" (")
+                    ?.let { "$it · ${state.homeCurrency}" }
+                    ?: state.homeCurrency
                 SettingRow(
                     title = "Currency",
-                    subtitle = if (state.homeCurrency == "INR") "Indian Rupee · INR" else state.homeCurrency,
+                    subtitle = currencySubtitle,
                     icon = Icons.Rounded.CurrencyRupee,
                     iconBgColor = Color(0xFF6366F1).copy(alpha = 0.2f),
                     iconTint = Color(0xFFA5B4FC),
-                    trailingText = if (state.homeCurrency == "INR") "₹" else state.homeCurrency,
+                    trailingText = Money.currencySymbol(state.homeCurrency),
                     onClick = { showCurrencySheet = true },
                 )
                 SettingDivider(startIndent = 66.dp)
 
                 SettingRow(
                     title = "Language",
-                    subtitle = "Same as phone",
+                    subtitle = "English · More languages upcoming",
                     icon = Icons.Rounded.Language,
                     iconBgColor = Color(0xFF10B981).copy(alpha = 0.2f),
                     iconTint = Color(0xFF6EE7B7),
@@ -182,45 +188,50 @@ fun AppearanceScreen(
                 }
             }
 
-            // Group 2.5: CUSTOM STYLING (Liquid Glass UI)
-            Column {
-                Text(
-                    text = "CUSTOM STYLING",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textTertiary,
-                    modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
-                )
+            // Group 2.5: CUSTOM STYLING (Liquid Glass UI — hidden while paused via LIQUID_GLASS_FEATURE_ENABLED;
+            // planned to return later scoped to floating controls)
+            if (com.aditya.moneyish.core.design.LIQUID_GLASS_FEATURE_ENABLED) {
+                var expandGlassCustomizer by remember { mutableStateOf(false) }
 
-                SettingSectionCard {
-                    SettingSwitchRow(
-                        title = "Liquid Glass UI",
-                        subtitle = "GPU blur, backdrop vibrancy & optical lens refraction",
-                        icon = Icons.Rounded.AutoAwesome,
-                        iconBgColor = Color(0xFF8B5CF6).copy(alpha = 0.2f),
-                        iconTint = Color(0xFFA78BFA),
-                        checked = state.liquidGlassEnabled,
-                        onCheckedChange = { viewModel.setLiquidGlassEnabled(it) },
+                Column {
+                    Text(
+                        text = "CUSTOM STYLING",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textTertiary,
+                        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
                     )
 
-                    AnimatedVisibility(visible = state.liquidGlassEnabled) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            SettingDivider(startIndent = 66.dp)
-                            SettingExpandableRow(
-                                title = "Customize glass",
-                                subtitle = "Backdrop style, vibrancy, blur, refraction & battery",
-                                icon = Icons.Rounded.Tune,
-                                iconBgColor = colors.accent.copy(alpha = 0.18f),
-                                iconTint = colors.accent,
-                                expanded = expandGlassCustomizer,
-                                onToggle = { expandGlassCustomizer = !expandGlassCustomizer },
-                            ) {
-                                LiquidGlassCustomizerPanel(
-                                    config = state.liquidGlassConfig,
-                                    onUpdate = viewModel::updateLiquidGlassConfig,
-                                    onApplyPreset = viewModel::applyLiquidGlassPreset,
-                                    onReset = viewModel::resetLiquidGlassDefaults,
-                                )
+                    SettingSectionCard {
+                        SettingSwitchRow(
+                            title = "Liquid Glass UI",
+                            subtitle = "GPU blur, backdrop vibrancy & optical lens refraction",
+                            icon = Icons.Rounded.AutoAwesome,
+                            iconBgColor = Color(0xFF8B5CF6).copy(alpha = 0.2f),
+                            iconTint = Color(0xFFA78BFA),
+                            checked = state.liquidGlassEnabled,
+                            onCheckedChange = { viewModel.setLiquidGlassEnabled(it) },
+                        )
+
+                        AnimatedVisibility(visible = state.liquidGlassEnabled) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                SettingDivider(startIndent = 66.dp)
+                                SettingExpandableRow(
+                                    title = "Customize glass",
+                                    subtitle = "Backdrop style, vibrancy, blur, refraction & battery",
+                                    icon = Icons.Rounded.Tune,
+                                    iconBgColor = colors.accent.copy(alpha = 0.18f),
+                                    iconTint = colors.accent,
+                                    expanded = expandGlassCustomizer,
+                                    onToggle = { expandGlassCustomizer = !expandGlassCustomizer },
+                                ) {
+                                    LiquidGlassCustomizerPanel(
+                                        config = state.liquidGlassConfig,
+                                        onUpdate = viewModel::updateLiquidGlassConfig,
+                                        onApplyPreset = viewModel::applyLiquidGlassPreset,
+                                        onReset = viewModel::resetLiquidGlassDefaults,
+                                    )
+                                }
                             }
                         }
                     }
@@ -312,7 +323,13 @@ fun AppearanceScreen(
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.textPrimary,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 16.dp),
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+                Text(
+                    text = "Currently English only. Additional translations are upcoming.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textTertiary,
+                    modifier = Modifier.padding(bottom = 14.dp),
                 )
 
                 val languages = listOf("English (Default)", "Hindi (हिंदी)", "Spanish (Español)", "German (Deutsch)")
@@ -325,7 +342,13 @@ fun AppearanceScreen(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(if (isSelected) colors.surfaceHigh else Color.Transparent)
                                 .clickable {
-                                    Toast.makeText(context, "Language set to $lang", Toast.LENGTH_SHORT).show()
+                                    if (!isSelected) {
+                                        Toast.makeText(
+                                            context,
+                                            "$lang translation is planned for an upcoming release",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
                                     showLanguageSheet = false
                                 }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -335,7 +358,7 @@ fun AppearanceScreen(
                             Text(
                                 text = lang,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = colors.textPrimary,
+                                color = if (isSelected) colors.textPrimary else colors.textSecondary,
                             )
                             if (isSelected) {
                                 Icon(
@@ -344,6 +367,18 @@ fun AppearanceScreen(
                                     tint = colors.income,
                                     modifier = Modifier.size(20.dp),
                                 )
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = colors.surfaceHigh,
+                                ) {
+                                    Text(
+                                        text = "Upcoming",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textSecondary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
                             }
                         }
                     }

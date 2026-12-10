@@ -177,7 +177,7 @@ fun SankeyCanvas(
         val barWidth = 8.5.dp.toPx()
         val barCorner = CornerRadius(4.25.dp.toPx(), 4.25.dp.toPx())
 
-        // Column X coordinates matching mockup proportions
+        // Column X coordinates
         val col0X = 12.dp.toPx()
         val col1X = w * 0.365f
         val col2X = w * 0.645f

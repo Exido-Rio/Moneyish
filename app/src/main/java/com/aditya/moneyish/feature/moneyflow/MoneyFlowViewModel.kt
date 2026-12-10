@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import java.time.YearMonth
 import java.time.ZoneId
-import java.util.Currency
 
 private data class FlowOptions(
     val isPercentage: Boolean = false,
@@ -60,11 +59,7 @@ class MoneyFlowViewModel(
             settingsRepository.observeHomeCurrency(),
             flowOptions,
         ) { transactions, categories, currencyCode, options ->
-            val currencySymbol = try {
-                Currency.getInstance(currencyCode).getSymbol(Money.DISPLAY_LOCALE)
-            } catch (_: Exception) {
-                "₹"
-            }
+            val currencySymbol = Money.currencySymbol(currencyCode)
             val monthTitle = Periods.formatMonthTitle(monthKey)
 
             val expenses = transactions.filter { it.type == TransactionType.EXPENSE.name && it.amountMinor > 0 }

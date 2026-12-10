@@ -28,9 +28,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,7 +46,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,9 +68,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -77,11 +83,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.aditya.moneyish.core.design.InterFontFamily
 import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
@@ -833,18 +842,25 @@ fun GoalDetailBottomSheet(
     val progressFraction = if (goal.targetAmountMinor > 0L) {
         (goal.savedAmountMinor.toFloat() / goal.targetAmountMinor.toFloat()).coerceIn(0f, 1f)
     } else 0f
-    val isGoalReached = goal.targetAmountMinor > 0L && goal.savedAmountMinor >= goal.targetAmountMinor
+    val isGoalReached = goal.isGoalReached
     val awayMinor = goal.awayFromNextStopMinor
     val midpointMinor = goal.targetAmountMinor / 2L
+    val livePaceMinor = remember(
+        goal.id,
+        goal.savedAmountMinor,
+        goal.targetAmountMinor,
+        goal.monthlyPaceMinor,
+        goal.targetDateMonthYear,
+    ) { goal.liveMonthlyPaceMinor() }
 
-    val stopEtaText = remember(goal.monthlyPaceMinor, awayMinor, goal.targetDateMonthYear, isGoalReached, currency) {
+    val stopEtaText = remember(livePaceMinor, awayMinor, goal.targetDateMonthYear, isGoalReached, currency) {
         when {
             isGoalReached -> "Target reached — congrats!"
-            goal.monthlyPaceMinor > 0L && awayMinor > 0L -> {
-                val months = ceil(awayMinor.toDouble() / goal.monthlyPaceMinor.toDouble()).toLong().coerceAtLeast(1L)
+            livePaceMinor > 0L && awayMinor > 0L -> {
+                val months = ceil(awayMinor.toDouble() / livePaceMinor.toDouble()).toLong().coerceAtLeast(1L)
                 val etaLabel = LocalDate.now().plusMonths(months)
                     .format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH))
-                "At ${Money.formatMinorWhole(goal.monthlyPaceMinor, currency)} a month, about $etaLabel"
+                "At ${Money.formatMinorWhole(livePaceMinor, currency)} a month, about $etaLabel"
             }
             goal.targetDateMonthYear.isNotBlank() -> "Target ${goal.targetDateMonthYear}"
             else -> null
@@ -872,14 +888,18 @@ fun GoalDetailBottomSheet(
             )
 
             val subParts = buildList {
-                if (goal.targetDateMonthYear.isNotBlank()) add("Target ${goal.targetDateMonthYear}")
-                if (goal.monthlyPaceMinor > 0L) add("≈ ${Money.formatMinorWhole(goal.monthlyPaceMinor, currency)} a month")
+                if (isGoalReached) {
+                    add("Target reached")
+                } else {
+                    if (goal.targetDateMonthYear.isNotBlank()) add("Target ${goal.targetDateMonthYear}")
+                    if (livePaceMinor > 0L) add("≈ ${Money.formatMinorWhole(livePaceMinor, currency)} a month")
+                }
             }
             if (subParts.isNotEmpty()) {
                 Text(
                     text = subParts.joinToString(" · "),
                     style = focusTabularStyle(14f, FontWeight.Normal),
-                    color = palette.muted,
+                    color = if (isGoalReached) goalAccent else palette.muted,
                 )
             }
         }
@@ -1088,6 +1108,8 @@ fun GoalDetailBottomSheet(
             goalName = goal.name,
             currency = currency,
             accentColor = goalAccent,
+            savedMinor = goal.savedAmountMinor,
+            targetMinor = goal.targetAmountMinor,
             onDismiss = { showCustomAddDialog = false },
             onConfirm = { amountMinor ->
                 showCustomAddDialog = false
@@ -1103,71 +1125,317 @@ private fun GoalCustomContributionDialog(
     goalName: String,
     currency: String,
     accentColor: Color,
+    savedMinor: Long,
+    targetMinor: Long,
     onDismiss: () -> Unit,
     onConfirm: (Long) -> Unit,
 ) {
     val palette = FocusColors.palette()
+    val isDark = FocusColors.IsDark
+    val haptic = LocalHapticFeedback.current
     var input by remember { mutableStateOf("") }
+    var isFocused by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+
+    val maxDecimals = remember(currency) { Money.defaultFractionDigits(currency) }
+    val currSym = remember(currency) { Money.currencySymbol(currency) }
     val parsedMinor = remember(input, currency) { Money.parseToMinor(input, currency) }
     val canSubmit = parsedMinor != null && parsedMinor > 0L
+    val remainingMinor = (targetMinor - savedMinor).coerceAtLeast(0L)
 
-    AlertDialog(
+    val ctaBg = if (isDark) Color(0xFFC4AFFF) else Color(0xFF7C3AED)
+    val ctaContent = if (isDark) Color(0xFF12101A) else Color.White
+
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = liquidGlassSheetContainerColor(palette.card),
-        title = {
-            Text(
-                text = "Add to $goalName",
-                style = TextStyle(
-                    fontFamily = InterFontFamily,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = palette.text,
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Enter amount ($currency):",
-                    style = TextStyle(fontFamily = InterFontFamily, fontSize = 13.sp),
-                    color = palette.muted,
-                )
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { raw -> input = raw.filter { it.isDigit() || it == '.' } },
-                    placeholder = { Text("500", color = palette.tertiary) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = palette.text,
-                        unfocusedTextColor = palette.text,
-                        focusedBorderColor = accentColor,
-                        unfocusedBorderColor = palette.border,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = canSubmit,
-                onClick = {
-                    if (canSubmit) onConfirm(parsedMinor!!)
-                },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = liquidGlassSheetContainerColor(palette.card),
+            border = BorderStroke(0.75.dp, palette.border),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 400.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(
-                    text = "Add",
-                    color = if (canSubmit) accentColor else palette.tertiary,
-                    fontWeight = FontWeight.Bold,
-                )
+                // Header with close circle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = "Add to $goalName",
+                            style = TextStyle(
+                                fontFamily = InterFontFamily,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = palette.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (remainingMinor > 0L) {
+                                "${Money.formatMinorWhole(remainingMinor, currency)} left to target"
+                            } else {
+                                "Boost your savings goal"
+                            },
+                            style = focusTabularStyle(13f, FontWeight.Normal),
+                            color = palette.muted,
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(palette.cardElevated)
+                            .border(0.75.dp, palette.border, CircleShape)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            tint = palette.muted,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+
+                // Clean Apple-style rounded amount box
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = palette.cardElevated,
+                        border = BorderStroke(
+                            width = if (isFocused || canSubmit) 1.5.dp else 1.dp,
+                            color = if (isFocused || canSubmit) accentColor else palette.border,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = currSym,
+                                style = focusTabularStyle(24f, FontWeight.Bold),
+                                color = if (canSubmit) accentColor else palette.muted,
+                            )
+
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (input.isEmpty()) {
+                                    Text(
+                                        text = "0",
+                                        style = focusTabularStyle(26f, FontWeight.Bold),
+                                        color = palette.tertiary,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = input,
+                                    onValueChange = { raw ->
+                                        Money.sanitizeAmountInput(raw, currency)?.let { input = it }
+                                    },
+                                    singleLine = true,
+                                    textStyle = focusTabularStyle(26f, FontWeight.Bold).copy(color = palette.text),
+                                    cursorBrush = SolidColor(accentColor),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = if (maxDecimals > 0) KeyboardType.Decimal else KeyboardType.Number,
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            if (parsedMinor != null && parsedMinor > 0L) onConfirm(parsedMinor)
+                                        },
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(focusRequester)
+                                        .onFocusChanged { isFocused = it.isFocused },
+                                )
+                            }
+
+                            if (input.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(palette.border.copy(alpha = 0.7f))
+                                        .clickable { input = "" },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear amount",
+                                        tint = palette.muted,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Live goal total preview
+                    if (canSubmit && targetMinor > 0L) {
+                        val newSaved = savedMinor + parsedMinor!!
+                        val newPct = ((newSaved.toDouble() / targetMinor.toDouble()) * 100.0)
+                            .roundToInt()
+                            .coerceAtLeast(0)
+                        val previewText = if (newSaved >= targetMinor) {
+                            "Reaches target · ${Money.formatMinorWhole(newSaved, currency)} ($newPct%)"
+                        } else {
+                            "New total: ${Money.formatMinorWhole(newSaved, currency)} ($newPct%)"
+                        }
+                        Text(
+                            text = previewText,
+                            style = focusTabularStyle(12f, FontWeight.Medium),
+                            color = if (newSaved >= targetMinor) palette.mint else accentColor,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+
+                // Quick-fill chips that populate/increment the box
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(100_00L, 500_00L, 1000_00L).forEach { chipMinor ->
+                        Surface(
+                            shape = CircleShape,
+                            color = palette.cardElevated,
+                            border = BorderStroke(0.75.dp, palette.border),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val nextMinor = (parsedMinor ?: 0L) + chipMinor
+                                    input = Money.formatDecimal(nextMinor, currency)
+                                },
+                        ) {
+                            Text(
+                                text = "+${Money.formatMinorWhole(chipMinor, currency)}",
+                                style = focusTabularStyle(12f, FontWeight.SemiBold),
+                                color = palette.text,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp),
+                            )
+                        }
+                    }
+
+                    if (remainingMinor > 0L) {
+                        Surface(
+                            shape = CircleShape,
+                            color = accentColor.copy(alpha = if (isDark) 0.16f else 0.10f),
+                            border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    input = Money.formatDecimal(remainingMinor, currency)
+                                },
+                        ) {
+                            Text(
+                                text = "Remaining",
+                                style = focusTabularStyle(12f, FontWeight.SemiBold),
+                                color = accentColor,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Pill action row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.cardElevated,
+                        border = BorderStroke(0.75.dp, palette.border),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismiss),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Cancel",
+                                style = TextStyle(
+                                    fontFamily = InterFontFamily,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = palette.muted,
+                            )
+                        }
+                    }
+
+                    Button(
+                        enabled = canSubmit,
+                        onClick = {
+                            if (canSubmit) onConfirm(parsedMinor!!)
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ctaBg,
+                            contentColor = ctaContent,
+                            disabledContainerColor = palette.cardElevated,
+                            disabledContentColor = palette.tertiary,
+                        ),
+                        modifier = Modifier
+                            .weight(1.35f)
+                            .height(48.dp),
+                    ) {
+                        Text(
+                            text = if (canSubmit) {
+                                "Add ${Money.formatMinorCompact(parsedMinor!!, currency)}"
+                            } else {
+                                "Add"
+                            },
+                            style = focusTabularStyle(14.5f, FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = palette.muted)
-            }
-        },
-    )
+        }
+    }
 }
 
 /**

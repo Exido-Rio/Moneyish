@@ -50,6 +50,47 @@ class TransactionRepository(private val dao: TransactionDao) {
     fun observeCount(): Flow<Int> = dao.observeCount()
 
     fun observeEarliestTimestamp(): Flow<Long?> = dao.observeEarliestTimestamp()
+
+    suspend fun findByUtrRef(utrRef: String): TransactionEntity? = dao.findByUtrRef(utrRef)
+
+    suspend fun findByExternalRef(externalRef: String): TransactionEntity? = dao.findByExternalRef(externalRef)
+
+    suspend fun findRecentCapturedMatches(
+        startMillis: Long,
+        endMillis: Long,
+        amountMinor: Long,
+    ): List<TransactionEntity> = dao.findRecentCapturedMatches(startMillis, endMillis, amountMinor)
+
+    suspend fun clearCaptureFlag(id: Long) =
+        dao.clearCaptureFlag(id, System.currentTimeMillis())
+
+    suspend fun setOneOffAndClearFlag(id: Long, isOneOff: Boolean) =
+        dao.setOneOffAndClearFlag(id, isOneOff, System.currentTimeMillis())
+
+    suspend fun updateCapturedDetails(
+        id: Long,
+        note: String,
+        utrRef: String?,
+        externalRef: String?,
+    ) = dao.updateCapturedDetails(id, note, utrRef, externalRef, System.currentTimeMillis())
+
+    suspend fun cleanLegacyCapturedNotes(scrubber: (String) -> String): Int {
+        val now = System.currentTimeMillis()
+        var updatedCount = 0
+        dao.allCaptured().forEach { tx ->
+            val current = tx.note?.trim().orEmpty()
+            if (current.isNotEmpty()) {
+                val cleaned = scrubber(current).ifBlank {
+                    if (tx.type == TransactionType.INCOME.name) "Received" else "Payment"
+                }
+                if (cleaned != current) {
+                    dao.updateNote(tx.id, cleaned, now)
+                    updatedCount++
+                }
+            }
+        }
+        return updatedCount
+    }
 }
 
 class CategoryRepository(private val dao: CategoryDao) {
@@ -152,7 +193,10 @@ class SettingsRepository(private val dao: SettingsDao) {
         put(SettingKeys.THEME_MODE, mode)
 
     fun observeLiquidGlassEnabled(): Flow<Boolean> =
-        dao.observeValue(SettingKeys.LIQUID_GLASS_ENABLED).map { it?.toBooleanStrictOrNull() ?: false }
+        dao.observeValue(SettingKeys.LIQUID_GLASS_ENABLED).map {
+            com.aditya.moneyish.core.design.LIQUID_GLASS_FEATURE_ENABLED &&
+                (it?.toBooleanStrictOrNull() ?: false)
+        }
 
     suspend fun setLiquidGlassEnabled(enabled: Boolean) =
         put(SettingKeys.LIQUID_GLASS_ENABLED, enabled.toString())
@@ -245,6 +289,15 @@ class SettingsRepository(private val dao: SettingsDao) {
         values.forEach { (k, v) -> dao.put(AppSettingEntity(k, v)) }
     }
 
+    fun observeOnboardingCompleted(): Flow<Boolean> =
+        dao.observeValue(SettingKeys.ONBOARDING_COMPLETED).map { it?.toBooleanStrictOrNull() ?: false }
+
+    suspend fun isOnboardingCompletedOnce(): Boolean =
+        dao.value(SettingKeys.ONBOARDING_COMPLETED)?.toBooleanStrictOrNull() ?: false
+
+    suspend fun setOnboardingCompleted(completed: Boolean) =
+        put(SettingKeys.ONBOARDING_COMPLETED, completed.toString())
+
     private suspend fun put(key: String, value: String) = dao.put(AppSettingEntity(key, value))
 }
 
@@ -290,4 +343,26 @@ class RecurringBillRepository(
     }
 
     suspend fun all(): List<RecurringBillEntity> = dao.all()
+
+    companion object {
+        /**
+         * Determines the initial [RecurringBillEntity.lastPaidMonthKey] when creating a bill.
+         * If [dueDayOfMonth] is already earlier than [today].dayOfMonth and the user did not
+         * opt in to [countForCurrentMonth], the bill starts from next month by marking the
+         * current month as settled (with `lastPaidTimestamp = null`).
+         */
+        fun initialLastPaidMonthKeyForNewBill(
+            dueDayOfMonth: Int,
+            today: java.time.LocalDate = java.time.LocalDate.now(),
+            countForCurrentMonth: Boolean = false,
+        ): String? {
+            val clampedDue = dueDayOfMonth.coerceIn(1, 31)
+            val isEarlierThisMonth = clampedDue < today.dayOfMonth
+            return if (isEarlierThisMonth && !countForCurrentMonth) {
+                com.aditya.moneyish.core.money.Periods.monthKey(today)
+            } else {
+                null
+            }
+        }
+    }
 }

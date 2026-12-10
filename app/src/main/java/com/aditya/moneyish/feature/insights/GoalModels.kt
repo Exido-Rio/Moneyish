@@ -1,11 +1,16 @@
 package com.aditya.moneyish.feature.insights
 
 import kotlinx.serialization.Serializable
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 import java.util.UUID
+import kotlin.math.ceil
 
 /**
  * Savings goal data model.
- * Matches Image 1 & Image 2 ("Cherapunji Gin", ₹200 of ₹3,500, ₹1,650 a month, Jan 2027).
  */
 @Serializable
 data class SavingsGoal(
@@ -25,6 +30,26 @@ data class SavingsGoal(
     val remainingMinor: Long
         get() = maxOf(0L, targetAmountMinor - savedAmountMinor)
 
+    val isGoalReached: Boolean
+        get() = targetAmountMinor > 0L && savedAmountMinor >= targetAmountMinor
+
+    fun remainingMonthsUntilTarget(now: YearMonth = YearMonth.now()): Int? {
+        val targetYm = parseTargetMonthYear(targetDateMonthYear) ?: return null
+        val months = ChronoUnit.MONTHS.between(now, targetYm).toInt()
+        return months.coerceAtLeast(1)
+    }
+
+    /**
+     * Live monthly pace required from [now] to reach [targetAmountMinor] by [targetDateMonthYear].
+     * Returns 0 when the goal is already reached, and falls back to [monthlyPaceMinor] if
+     * [targetDateMonthYear] cannot be parsed.
+     */
+    fun liveMonthlyPaceMinor(now: YearMonth = YearMonth.now()): Long {
+        if (isGoalReached || remainingMinor <= 0L) return 0L
+        val monthsLeft = remainingMonthsUntilTarget(now) ?: return monthlyPaceMinor
+        return calculateMonthlyPaceMinor(remainingMinor, monthsLeft)
+    }
+
     /**
      * Quarter milestone stops: 25%, 50%, 75%, 100%
      */
@@ -41,6 +66,36 @@ data class SavingsGoal(
 
     val awayFromNextStopMinor: Long
         get() = maxOf(0L, nextStopMinor - savedAmountMinor)
+
+    companion object {
+        private val MONTH_YEAR_FORMATTERS: List<DateTimeFormatter> by lazy {
+            listOf("MMM yyyy", "MMMM yyyy").flatMap { pattern ->
+                listOf(Locale.ENGLISH, Locale.getDefault()).distinct().map { locale ->
+                    DateTimeFormatterBuilder()
+                        .parseCaseInsensitive()
+                        .appendPattern(pattern)
+                        .toFormatter(locale)
+                }
+            }
+        }
+
+        fun parseTargetMonthYear(raw: String): YearMonth? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return null
+            for (formatter in MONTH_YEAR_FORMATTERS) {
+                val parsed = runCatching { YearMonth.parse(trimmed, formatter) }.getOrNull()
+                if (parsed != null) return parsed
+            }
+            return runCatching { YearMonth.parse(trimmed) }.getOrNull()
+        }
+
+        fun calculateMonthlyPaceMinor(remainingMinor: Long, months: Int): Long {
+            if (remainingMinor <= 0L) return 0L
+            val monthsSafe = months.coerceAtLeast(1)
+            val perMonthMajor = ceil(remainingMinor.toDouble() / 100.0 / monthsSafe.toDouble()).toLong()
+            return perMonthMajor.coerceAtLeast(1L) * 100L
+        }
+    }
 }
 
 enum class InsightsTabType(val label: String) {

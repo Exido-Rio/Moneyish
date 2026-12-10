@@ -196,7 +196,8 @@ fun HomeScreen(
                 SplitBentoCard(
                     tag = "TOP SPEND",
                     dotColor = colors.travel,
-                    amountText = topCategory?.let { Money.formatMinorCompact(it.value, state.homeCurrency) } ?: "₹0",
+                    amountText = topCategory?.let { Money.formatMinorCompact(it.value, state.homeCurrency) }
+                        ?: Money.formatMinorCompact(0L, state.homeCurrency),
                     captionText = topCategory?.let { "${it.key} · highest" } ?: "No spends yet",
                     modifier = Modifier.weight(1f),
                 )

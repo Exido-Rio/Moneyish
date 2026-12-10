@@ -68,7 +68,7 @@
 
     <!-- Main Counter: 1 day clean -->
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:baselineAligned="true"
         android:orientation="horizontal">
@@ -79,6 +79,7 @@
             android:layout_height="wrap_content"
             android:fontFamily="@font/inter_semibold"
             android:includeFontPadding="false"
+            android:maxLines="1"
             android:text="1"
             android:textColor="#FFFFFF"
             android:textSize="62sp" />
@@ -91,6 +92,7 @@
             android:layout_marginBottom="5dp"
             android:fontFamily="@font/inter_medium"
             android:includeFontPadding="false"
+            android:maxLines="1"
             android:text="day clean"
             android:textColor="#8A8A93"
             android:textSize="15sp" />
@@ -119,13 +121,16 @@
     <!-- Money kept -->
     <TextView
         android:id="@+id/widget_quit_saved"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
+        android:autoSizeMaxTextSize="14sp"
+        android:autoSizeMinTextSize="10sp"
+        android:autoSizeStepGranularity="0.5sp"
+        android:autoSizeTextType="uniform"
         android:ellipsize="end"
         android:fontFamily="@font/inter_semibold"
         android:maxLines="1"
-        android:singleLine="true"
         android:text="₹15 kept"
         android:textColor="#2ED8A3"
         android:textSize="14sp" />

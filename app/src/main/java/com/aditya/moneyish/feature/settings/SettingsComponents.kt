@@ -152,6 +152,8 @@ fun SettingRow(
     iconTint: Color = Color.White,
     trailingText: String? = null,
     trailingTextColor: Color? = null,
+    trailingBadge: String? = null,
+    trailingBadgeColor: Color? = null,
     showChevron: Boolean = true,
     isDestructive: Boolean = false,
     onClick: (() -> Unit)? = null,
@@ -216,8 +218,25 @@ fun SettingRow(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            if (trailingBadge != null) {
+                val badgeAccent = trailingBadgeColor ?: colors.textSecondary
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = badgeAccent.copy(alpha = if (isDark) 0.16f else 0.12f),
+                ) {
+                    Text(
+                        text = trailingBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        color = badgeAccent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+
             if (trailingText != null) {
                 Text(
                     text = trailingText,

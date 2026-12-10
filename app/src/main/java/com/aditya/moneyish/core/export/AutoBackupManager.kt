@@ -2,6 +2,7 @@ package com.aditya.moneyish.core.export
 
 import android.content.Context
 import android.util.Log
+import com.aditya.moneyish.BuildConfig
 import com.aditya.moneyish.core.data.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -36,7 +37,9 @@ class AutoBackupManager(
         runCatching {
             val enabled = settingsRepository.observeAutoBackupEnabled().first()
             if (!enabled) {
-                Log.d(TAG, "Auto backup is disabled. Skipping.")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Auto backup is disabled. Skipping.")
+                }
                 error("Auto backup is disabled")
             }
 
@@ -56,7 +59,9 @@ class AutoBackupManager(
             // Prune old snapshots
             pruneSnapshots()
 
-            Log.d(TAG, "Auto backup completed successfully: ${file.name} (${encryptedBytes.size} bytes)")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Auto backup completed successfully: ${file.name} (${encryptedBytes.size} bytes)")
+            }
             AutoBackupSnapshot(
                 file = file,
                 timestamp = timestamp,
@@ -76,7 +81,9 @@ class AutoBackupManager(
         val oneDayMillis = 24 * 60 * 60 * 1000L
 
         if (lastBackup == null || (now - lastBackup) >= oneDayMillis) {
-            Log.d(TAG, "Running scheduled auto backup (last backup: $lastBackup, now: $now)")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Running scheduled auto backup (last backup: $lastBackup, now: $now)")
+            }
             performAutoBackup().isSuccess
         } else {
             false
@@ -116,7 +123,9 @@ class AutoBackupManager(
             val decryptedBytes = BackupCrypto.decrypt(rawBytes)
             val jsonText = decryptedBytes.toString(Charsets.UTF_8)
             backupManager.restore(jsonText)
-            Log.d(TAG, "Restored snapshot successfully: ${file.name}")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Restored snapshot successfully: ${file.name}")
+            }
             Unit
         }
     }
@@ -131,7 +140,9 @@ class AutoBackupManager(
 
         if (files.size > MAX_RETENTION) {
             files.drop(MAX_RETENTION).forEach { oldFile ->
-                Log.d(TAG, "Pruning old auto backup: ${oldFile.name}")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Pruning old auto backup: ${oldFile.name}")
+                }
                 oldFile.delete()
             }
         }

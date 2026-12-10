@@ -88,25 +88,27 @@
     <!-- Bottom info -->
     <TextView
         android:id="@+id/widget_goal_name"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:fontFamily="@font/inter_semibold"
         android:maxLines="1"
-        android:singleLine="true"
         android:text="pixal 11a"
         android:textColor="#F2F2F4"
         android:textSize="14.5sp" />
 
     <TextView
         android:id="@+id/widget_goal_amount_sub"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
+        android:autoSizeMaxTextSize="12sp"
+        android:autoSizeMinTextSize="8.5sp"
+        android:autoSizeStepGranularity="0.5sp"
+        android:autoSizeTextType="uniform"
         android:ellipsize="end"
         android:fontFamily="@font/inter_regular"
         android:maxLines="1"
-        android:singleLine="true"
         android:text="₹20,100 of ₹55,000"
         android:textColor="#8A8A93"
         android:textSize="12sp" />

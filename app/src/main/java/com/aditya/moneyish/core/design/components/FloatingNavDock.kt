@@ -20,10 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -37,29 +33,27 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
-import com.aditya.moneyish.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.aditya.moneyish.R
 import com.aditya.moneyish.core.design.MoneyishTheme
 
-// Constant indices for the 5-page order: Control (0) · Calendar (1) · Home (2) · Insights (3) · Settings (4)
-const val NAV_PAGE_CONTROL = 0
-const val NAV_PAGE_CALENDAR = 1
-const val NAV_PAGE_HOME = 2
+// Constant indices for the 4-page hub order: Home (0) · Focus (1) · Calendar (2) · Insights (3)
+const val NAV_PAGE_HOME = 0
+const val NAV_PAGE_CONTROL = 1
+const val NAV_PAGE_CALENDAR = 2
 const val NAV_PAGE_INSIGHTS = 3
-const val NAV_PAGE_SETTINGS = 4
+const val NAV_PAGE_COUNT = 4
 
 /**
  * Apple-style Floating Navigation Bar:
- * - One floating pill with five slots matching page order: Control · Calendar · [+] · Insights · Settings
- * - Center slot is [+] where Home sits in the page order. Home has no tab icon.
- * - When on Home, the 4 surrounding icons are dim and [+] is the resting state.
- * - Tapping the currently active tab icon navigates Home.
- * - [+] opens the Add sheet over the current page from every page.
- * - TalkBack announcements: "Control, tab 1 of 4", "Calendar, tab 2 of 4", etc.
+ * - One floating pill with five slots: Home · Focus · [+] · Calendar · Insights
+ * - Settings lives in the top-right header of Home so all 4 core screens have visible dock icons.
+ * - Center slot is [+] (Add spend / quick recent on long-press) across every page.
+ * - TalkBack announcements: "Home, tab 1 of 4", "Focus, tab 2 of 4", etc.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -106,35 +100,23 @@ fun FloatingNavDock(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                // Slot 0: Focus (Tab 1 of 4)
+                // Slot 0: Home (Tab 1 of 4)
+                DockItem(
+                    icon = ImageVector.vectorResource(R.drawable.ic_nav_home_apple),
+                    label = "Home, tab 1 of 4",
+                    isSelected = currentPage == NAV_PAGE_HOME,
+                    onClick = { onSelectPage(NAV_PAGE_HOME) },
+                )
+
+                // Slot 1: Focus (Tab 2 of 4)
                 DockItem(
                     icon = ImageVector.vectorResource(R.drawable.ic_focus_target),
-                    label = "Focus, tab 1 of 4",
+                    label = "Focus, tab 2 of 4",
                     isSelected = currentPage == NAV_PAGE_CONTROL,
-                    onClick = {
-                        if (currentPage == NAV_PAGE_CONTROL) {
-                            onSelectPage(NAV_PAGE_HOME)
-                        } else {
-                            onSelectPage(NAV_PAGE_CONTROL)
-                        }
-                    },
+                    onClick = { onSelectPage(NAV_PAGE_CONTROL) },
                 )
 
-                // Slot 1: Calendar (Tab 2 of 4)
-                DockItem(
-                    icon = ImageVector.vectorResource(R.drawable.ic_nav_calendar_apple),
-                    label = "Calendar, tab 2 of 4",
-                    isSelected = currentPage == NAV_PAGE_CALENDAR,
-                    onClick = {
-                        if (currentPage == NAV_PAGE_CALENDAR) {
-                            onSelectPage(NAV_PAGE_HOME)
-                        } else {
-                            onSelectPage(NAV_PAGE_CALENDAR)
-                        }
-                    },
-                )
-
-                // Slot 2: Center [+] Action FAB (Resting state on Home)
+                // Slot 2: Center [+] Action FAB
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 6.dp)
@@ -159,32 +141,20 @@ fun FloatingNavDock(
                     )
                 }
 
-                // Slot 3: Insights (Tab 3 of 4)
+                // Slot 3: Calendar (Tab 3 of 4)
                 DockItem(
-                    icon = ImageVector.vectorResource(R.drawable.ic_nav_insights_apple),
-                    label = "Insights, tab 3 of 4",
-                    isSelected = currentPage == NAV_PAGE_INSIGHTS,
-                    onClick = {
-                        if (currentPage == NAV_PAGE_INSIGHTS) {
-                            onSelectPage(NAV_PAGE_HOME)
-                        } else {
-                            onSelectPage(NAV_PAGE_INSIGHTS)
-                        }
-                    },
+                    icon = ImageVector.vectorResource(R.drawable.ic_nav_calendar_apple),
+                    label = "Calendar, tab 3 of 4",
+                    isSelected = currentPage == NAV_PAGE_CALENDAR,
+                    onClick = { onSelectPage(NAV_PAGE_CALENDAR) },
                 )
 
-                // Slot 4: Settings (Tab 4 of 4)
+                // Slot 4: Insights (Tab 4 of 4)
                 DockItem(
-                    icon = ImageVector.vectorResource(R.drawable.ic_nav_settings_apple),
-                    label = "Settings, tab 4 of 4",
-                    isSelected = currentPage == NAV_PAGE_SETTINGS,
-                    onClick = {
-                        if (currentPage == NAV_PAGE_SETTINGS) {
-                            onSelectPage(NAV_PAGE_HOME)
-                        } else {
-                            onSelectPage(NAV_PAGE_SETTINGS)
-                        }
-                    },
+                    icon = ImageVector.vectorResource(R.drawable.ic_nav_insights_apple),
+                    label = "Insights, tab 4 of 4",
+                    isSelected = currentPage == NAV_PAGE_INSIGHTS,
+                    onClick = { onSelectPage(NAV_PAGE_INSIGHTS) },
                 )
             }
         }
@@ -233,7 +203,7 @@ private fun DockItem(
     }
 }
 
-@androidx.compose.ui.tooling.preview.Preview(name = "Nav Dock - On Home (Resting +)", showBackground = true, backgroundColor = 0xFF08080B)
+@androidx.compose.ui.tooling.preview.Preview(name = "Nav Dock - On Home", showBackground = true, backgroundColor = 0xFF08080B)
 @Composable
 private fun FloatingNavDockHomePreview() {
     MoneyishTheme {

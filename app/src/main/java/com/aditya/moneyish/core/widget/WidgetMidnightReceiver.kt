@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.aditya.moneyish.BuildConfig
 import java.util.Calendar
 
 /**
@@ -15,6 +16,14 @@ import java.util.Calendar
 class WidgetMidnightReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            WidgetMidnightScheduler.scheduleMidnightAlarm(context)
+            return
+        }
+        if (!WidgetMidnightScheduler.isScheduledAlarmAction(intent.action)) {
+            return
+        }
+
         try {
             WidgetUpdater.updateAll(context)
         } catch (e: Exception) {
@@ -27,9 +36,16 @@ class WidgetMidnightReceiver : BroadcastReceiver() {
 
 object WidgetMidnightScheduler {
 
+    const val ACTION_MIDNIGHT_WIDGET_REFRESH = "com.aditya.moneyish.ACTION_MIDNIGHT_WIDGET_REFRESH"
+
+    internal fun isScheduledAlarmAction(action: String?): Boolean =
+        action == ACTION_MIDNIGHT_WIDGET_REFRESH
+
     fun scheduleMidnightAlarm(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val intent = Intent(context, WidgetMidnightReceiver::class.java)
+        val intent = Intent(context, WidgetMidnightReceiver::class.java).apply {
+            action = ACTION_MIDNIGHT_WIDGET_REFRESH
+        }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             202,
@@ -52,7 +68,9 @@ object WidgetMidnightScheduler {
                 calendar.timeInMillis,
                 pendingIntent,
             )
-            Log.d("WidgetMidnightScheduler", "Scheduled widget refresh for: ${calendar.time}")
+            if (BuildConfig.DEBUG) {
+                Log.d("WidgetMidnightScheduler", "Scheduled widget refresh for: ${calendar.time}")
+            }
         } catch (e: Exception) {
             Log.e("WidgetMidnightScheduler", "Failed to schedule midnight alarm", e)
         }

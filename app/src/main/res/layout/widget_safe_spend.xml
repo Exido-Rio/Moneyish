@@ -64,6 +64,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/inter_semibold"
                 android:includeFontPadding="false"
+                android:maxLines="1"
                 android:text="793"
                 android:textColor="#FFFFFF"
                 android:textSize="28sp" />
@@ -73,11 +74,17 @@
     <!-- Line 1: ₹X safe today (sits naturally right under gauge) -->
     <TextView
         android:id="@+id/widget_safe_spend_subtitle"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
+        android:autoSizeMaxTextSize="14.5sp"
+        android:autoSizeMinTextSize="10sp"
+        android:autoSizeStepGranularity="0.5sp"
+        android:autoSizeTextType="uniform"
+        android:ellipsize="end"
         android:fontFamily="@font/inter_semibold"
         android:includeFontPadding="false"
+        android:maxLines="1"
         android:text="₹88 safe today"
         android:textColor="#FFFFFF"
         android:textSize="14.5sp" />

@@ -1,10 +1,12 @@
 package com.aditya.moneyish.core.data
 
+import android.content.Context
 import com.aditya.moneyish.core.database.AppSettingEntity
 import com.aditya.moneyish.core.database.PinnedItemDao
 import com.aditya.moneyish.core.database.PinnedItemEntity
 import com.aditya.moneyish.core.database.SettingKeys
 import com.aditya.moneyish.core.database.SettingsDao
+import com.aditya.moneyish.core.widget.WidgetUpdater
 import com.aditya.moneyish.feature.insights.CategoryCap
 import com.aditya.moneyish.feature.insights.FinancialHabit
 import com.aditya.moneyish.feature.insights.InsightsTabType
@@ -23,6 +25,7 @@ private val jsonFormat = Json { ignoreUnknownKeys = true; prettyPrint = false }
 class GoalRepository(
     private val settingsDao: SettingsDao,
     private val pinnedItemDao: PinnedItemDao? = null,
+    private val appContext: Context? = null,
 ) {
 
     private companion object {
@@ -538,16 +541,20 @@ class GoalRepository(
             settingsDao.put(AppSettingEntity(KEY_BOARD_ORDER, jsonFormat.encodeToString(normalized)))
         }
 
-        val dao = pinnedItemDao ?: return
-        dao.clearAll()
-        normalized.forEachIndexed { pos, key ->
-            val sep = key.indexOf(':')
-            if (sep > 0) {
-                val type = key.substring(0, sep)
-                val id = key.substring(sep + 1)
-                dao.upsert(PinnedItemEntity(type, id, pos))
+        val dao = pinnedItemDao
+        if (dao != null) {
+            dao.clearAll()
+            normalized.forEachIndexed { pos, key ->
+                val sep = key.indexOf(':')
+                if (sep > 0) {
+                    val type = key.substring(0, sep)
+                    val id = key.substring(sep + 1)
+                    dao.upsert(PinnedItemEntity(type, id, pos))
+                }
             }
         }
+
+        appContext?.let { WidgetUpdater.updateAll(it) }
     }
 
     // 6. Pinned Tab & Note State (Insights backward compat)

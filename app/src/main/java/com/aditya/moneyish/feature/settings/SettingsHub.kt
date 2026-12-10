@@ -115,14 +115,13 @@ private val AUTO_LOCK_OPTIONS = listOf(
 )
 
 /**
- * Visual & UX Refined Settings Screen:
+ * Settings Hub screen:
  * - Dynamic "Vault status" hero card with granular check rows
- * - Strictly consistent check colors: Green for secure, Amber for needs-attention (no blue checks)
- * - App lock row in the card jumps smoothly to the toggle below on the same screen (no duplicate menus)
- * - Data backup row shows "Never backed up" or the actual formatted last backup date
- * - Subtitle: "Encrypted on this phone · No trackers · No internet"
+ * - Consistent check colors: green for secure, amber for needs-attention
+ * - App lock row in the card jumps smoothly to the inline toggle below
+ * - Data backup row shows "Never backed up" or the formatted last backup date
  * - Inset grouped "Preferences" (Your money, Auto-capture, Reminders, How it looks)
- * - Inset grouped "System & data safety" (App lock, Data backup, Privacy & storage, Delete all data)
+ * - Inset grouped "System & data safety" (App lock, Data backup, Delete all data)
  * - Safe bottom padding preventing any row from sitting behind the navigation dock
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -244,7 +243,7 @@ fun SettingsHubScreen(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 1. "Security / Vault Status" Bento Card (Matching screenshot)
+            // Security / Vault Status Bento Card
             val encryptionActive = true
             val appLockActive = state.appLockEnabled
             val backupActive = state.lastBackupTimestamp != null
@@ -492,7 +491,7 @@ fun SettingsHubScreen(
                 }
             }
 
-            // 2. Group: PREFERENCES (Matching screenshot)
+            // Group: Preferences
             Column {
                 SettingSectionHeader("Preferences")
                 SettingSectionCard {
@@ -543,7 +542,11 @@ fun SettingsHubScreen(
                     // Item 4: How it looks
                     SettingRow(
                         title = "How it looks",
-                        subtitle = "Theme, currency & Liquid Glass",
+                        subtitle = if (com.aditya.moneyish.core.design.LIQUID_GLASS_FEATURE_ENABLED) {
+                            "Theme, currency & Liquid Glass"
+                        } else {
+                            "Theme, currency & language"
+                        },
                         icon = Icons.Rounded.Palette,
                         iconBgColor = if (isDark) Color(0xFF10282C) else Color(0xFF2DD4BF).copy(alpha = 0.14f),
                         iconTint = Color(0xFF2DD4BF),
@@ -554,7 +557,7 @@ fun SettingsHubScreen(
                 }
             }
 
-            // 3. Group: SYSTEM & DATA SAFETY (Matching screenshot)
+            // Group: System & Data Safety
             Column {
                 SettingSectionHeader("System & Data Safety")
                 SettingSectionCard {
@@ -616,7 +619,7 @@ fun SettingsHubScreen(
                     }
                     SettingDivider()
 
-                    // Item 6: Data backup
+                    // Data backup
                     SettingRow(
                         title = "Data backup",
                         subtitle = null,
@@ -628,19 +631,7 @@ fun SettingsHubScreen(
                     )
                     SettingDivider()
 
-                    // Item 7: Data privacy & storage
-                    SettingRow(
-                        title = "Data privacy & storage",
-                        subtitle = null,
-                        icon = Icons.Rounded.Shield,
-                        iconBgColor = if (isDark) Color(0xFF132B25) else Color(0xFF14B8A6).copy(alpha = 0.14f),
-                        iconTint = Color(0xFF14B8A6),
-                        trailingText = null,
-                        onClick = { onNavigate(Routes.SETTINGS_PRIVACY) },
-                    )
-                    SettingDivider()
-
-                    // Item 8: Delete all data button
+                    // Delete all data button
                     SettingRow(
                         title = "Delete all data",
                         subtitle = "Permanently wipe everything from this phone",
@@ -680,8 +671,8 @@ fun SettingsHubScreen(
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
 
-            // Safe bottom padding for floating dock
-            Spacer(Modifier.height(100.dp))
+            // Safe bottom breathing space
+            Spacer(Modifier.height(24.dp))
         }
     }
 
@@ -822,7 +813,8 @@ fun SettingsHubScreen(
                         icon = Icons.Rounded.AccountBalance,
                         iconBgColor = Color(0xFFF59E0B).copy(alpha = 0.20f),
                         iconTint = Color(0xFFFCD34D),
-                        trailingText = "Upcoming",
+                        trailingBadge = "Upcoming",
+                        showChevron = false,
                         onClick = {
                             showBackupSheet = false
                             showCsvUpcomingDialog = true

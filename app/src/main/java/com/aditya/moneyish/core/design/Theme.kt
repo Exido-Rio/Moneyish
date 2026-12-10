@@ -164,6 +164,15 @@ data class LiquidGlassConfig(
     }
 }
 
+/**
+ * Experimental Liquid Glass UI gate.
+ *
+ * Kept disabled for the initial public/open-source release while the glass surface pass is
+ * refined and scoped strictly to floating chrome (navigation dock, floating action pills, and
+ * transient overlays) instead of scrollable content cards and settings lists.
+ */
+const val LIQUID_GLASS_FEATURE_ENABLED: Boolean = false
+
 val LocalLiquidGlassEnabled = staticCompositionLocalOf { false }
 val LocalLiquidGlassConfig = staticCompositionLocalOf { LiquidGlassConfig() }
 
@@ -182,7 +191,7 @@ fun MoneyishTheme(
     }
 
     val effectiveConfig = liquidGlassConfig.clamped().copy(
-        enabled = isLiquidGlassEnabled || liquidGlassConfig.enabled,
+        enabled = LIQUID_GLASS_FEATURE_ENABLED && (isLiquidGlassEnabled || liquidGlassConfig.enabled),
     )
     val colors = if (isDark) DarkMoneyishColors else LightMoneyishColors
     val colorScheme = buildColorScheme(colors, isDark)

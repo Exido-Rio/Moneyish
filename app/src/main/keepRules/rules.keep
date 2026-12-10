@@ -1,12 +1,13 @@
 # Add project specific R8 rules here.
-# AGP will combine all keep rule files in src/main/keepRules to pass to R8
+# AGP will combine all keep rule files in src/main/keepRules to pass to R8.
 #
-# For more details, see
-#   https://d.android.com/r/tools/r8/keep-rules
+# Library consumer keep rules (Room, SQLCipher, kotlinx.serialization, Navigation,
+# Lifecycle, Compose) and AndroidManifest component rules (aapt_rules.txt) are merged
+# automatically by AGP 9 optimization { enable = true } (Full Mode + resource shrinking).
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Strip debug/verbose logs in release builds while keeping Log.i/w/e for error diagnostics.
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+}

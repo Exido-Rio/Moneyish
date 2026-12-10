@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.util.TypedValue
 import android.widget.RemoteViews
 import com.aditya.moneyish.MainActivity
 import com.aditya.moneyish.R
@@ -14,6 +15,7 @@ import com.aditya.moneyish.core.data.GoalRepository
 import com.aditya.moneyish.core.data.RecurringBillRepository
 import com.aditya.moneyish.core.data.SettingsRepository
 import com.aditya.moneyish.core.data.TransactionRepository
+import com.aditya.moneyish.core.design.components.NAV_PAGE_CONTROL
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.core.money.Periods
 import com.aditya.moneyish.core.money.SafeToSpendCalculator
@@ -178,9 +180,7 @@ object WidgetUpdater : KoinComponent {
                     budgetPaise = effectiveBudget,
                 )
 
-                val currSym = runCatching {
-                    java.util.Currency.getInstance(homeCurrency).getSymbol(Money.DISPLAY_LOCALE)
-                }.getOrDefault("₹")
+                val currSym = Money.currencySymbol(homeCurrency)
 
                 val amountOnly = if (isOverBudget) {
                     "0"
@@ -209,6 +209,7 @@ object WidgetUpdater : KoinComponent {
                     if (hideAmounts) {
                         setTextViewText(R.id.widget_safe_spend_currency, "")
                         setTextViewText(R.id.widget_safe_spend_amount, "••••")
+                        setTextViewTextSize(R.id.widget_safe_spend_amount, TypedValue.COMPLEX_UNIT_SP, 28f)
                         setTextViewText(R.id.widget_safe_spend_subtitle, "•••• safe today")
                         setContentDescription(R.id.widget_safe_spend_gauge, "Spending hidden")
                     } else {
@@ -216,6 +217,11 @@ object WidgetUpdater : KoinComponent {
                         val budgetFormatted = Money.formatMinorWhole(effectiveBudget, homeCurrency)
                         setTextViewText(R.id.widget_safe_spend_currency, currSym)
                         setTextViewText(R.id.widget_safe_spend_amount, amountOnly)
+                        setTextViewTextSize(
+                            R.id.widget_safe_spend_amount,
+                            TypedValue.COMPLEX_UNIT_SP,
+                            safeSpendAmountTextSizeSp(amountOnly),
+                        )
                         setTextViewText(R.id.widget_safe_spend_subtitle, line1Text)
                         setContentDescription(R.id.widget_safe_spend_gauge, "Spent $spentFormatted of $budgetFormatted")
                     }
@@ -254,6 +260,7 @@ object WidgetUpdater : KoinComponent {
 
                     if (hideAmounts) {
                         setTextViewText(R.id.widget_month_left, "••••")
+                        setTextViewTextSize(R.id.widget_month_left, TypedValue.COMPLEX_UNIT_SP, 42f)
                         setTextViewText(R.id.widget_month_spent, "••••")
                         setTextViewText(R.id.widget_month_percent_left, "••% left")
                         setContentDescription(R.id.widget_month_bar, "Spending hidden")
@@ -262,6 +269,11 @@ object WidgetUpdater : KoinComponent {
                         val spentStr = Money.formatMinorWhole(everydaySpendMinor, homeCurrency)
                         val budgetStr = Money.formatMinorWhole(effectiveBudget, homeCurrency)
                         setTextViewText(R.id.widget_month_left, leftStr)
+                        setTextViewTextSize(
+                            R.id.widget_month_left,
+                            TypedValue.COMPLEX_UNIT_SP,
+                            monthLeftTextSizeSp(leftStr),
+                        )
                         setTextViewText(R.id.widget_month_spent, spentStr)
                         setTextViewText(R.id.widget_month_percent_left, pctLeftText)
                         setTextColor(R.id.widget_month_percent_left, pctLeftColor)
@@ -270,10 +282,13 @@ object WidgetUpdater : KoinComponent {
 
                     if (nextBill != null) {
                         val isOverdue = nextBillDays < 0
+                        val billAmtText = if (hideAmounts) "••••" else Money.formatMinorWhole(nextBill.amountMinor, homeCurrency)
                         setTextViewText(R.id.widget_bill_title, nextBill.title)
-                        setTextViewText(
+                        setTextViewText(R.id.widget_bill_amount, billAmtText)
+                        setTextViewTextSize(
                             R.id.widget_bill_amount,
-                            if (hideAmounts) "••••" else Money.formatMinorWhole(nextBill.amountMinor, homeCurrency),
+                            TypedValue.COMPLEX_UNIT_SP,
+                            nextBillAmountTextSizeSp(billAmtText),
                         )
                         val statusText = when {
                             nextBillDays < 0 -> {
@@ -303,6 +318,7 @@ object WidgetUpdater : KoinComponent {
                             R.id.widget_bill_amount,
                             if (hideAmounts) "••••" else "—",
                         )
+                        setTextViewTextSize(R.id.widget_bill_amount, TypedValue.COMPLEX_UNIT_SP, 34f)
                         setTextViewText(R.id.widget_bill_status, "All paid")
                         setInt(R.id.widget_bill_chip_container, "setBackgroundResource", R.drawable.widget_chip_amber)
                         setTextColor(R.id.widget_bill_status, Color.parseColor("#8A8A93"))
@@ -313,10 +329,10 @@ object WidgetUpdater : KoinComponent {
                 }
             }
 
-            // Focus Intent (opens the Focus screen on tab 0)
+            // Focus Intent (opens the Focus screen)
             val focusIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra("target_page", 0)
+                putExtra("target_page", NAV_PAGE_CONTROL)
             }
             val focusPendingIntent = PendingIntent.getActivity(
                 context,
@@ -330,10 +346,11 @@ object WidgetUpdater : KoinComponent {
             val caps = goalRepository.observeCaps().first()
             val quitTrackers = goalRepository.observeQuitTrackers().first()
             val habits = goalRepository.observeHabits().first()
+            val boardOrder = goalRepository.observeBoardOrder().first()
 
-            val primaryGoal = goals.firstOrNull { it.isPinned } ?: goals.firstOrNull()
-            val primaryCap = caps.firstOrNull { it.isPinned } ?: caps.firstOrNull()
-            val primaryQuit = quitTrackers.firstOrNull { it.isPinned } ?: quitTrackers.firstOrNull()
+            val primaryGoal = selectPrimaryGoal(goals, boardOrder)
+            val primaryCap = selectPrimaryCap(caps, boardOrder)
+            val primaryQuit = selectPrimaryQuit(quitTrackers, boardOrder)
 
             val widgetPrefs = context.getSharedPreferences(GoalWidgetConfigureActivity.PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -345,15 +362,22 @@ object WidgetUpdater : KoinComponent {
                     if (targetQuit == null) {
                         setTextViewText(R.id.widget_quit_badge, "None")
                         setTextViewText(R.id.widget_quit_days_count, "0")
+                        setTextViewTextSize(R.id.widget_quit_days_count, TypedValue.COMPLEX_UNIT_SP, 62f)
                         setTextViewText(R.id.widget_quit_days_label, "days clean")
                         setTextViewText(R.id.widget_quit_habit_name, "No streak")
                         setTextViewText(R.id.widget_quit_saved, "Tap to add")
                         setTextViewText(R.id.widget_quit_motivation, "Start a streak in Focus")
                     } else {
                         val daysClean = targetQuit.daysClean
+                        val daysText = "$daysClean"
                         val daysLabel = if (daysClean == 1) "day clean" else "days clean"
                         setTextViewText(R.id.widget_quit_badge, if (targetQuit.isPinned) "Pinned" else "Active")
-                        setTextViewText(R.id.widget_quit_days_count, "$daysClean")
+                        setTextViewText(R.id.widget_quit_days_count, daysText)
+                        setTextViewTextSize(
+                            R.id.widget_quit_days_count,
+                            TypedValue.COMPLEX_UNIT_SP,
+                            quitDaysTextSizeSp(daysText),
+                        )
                         setTextViewText(R.id.widget_quit_days_label, daysLabel)
                         setTextViewText(R.id.widget_quit_habit_name, targetQuit.title)
 
@@ -375,8 +399,10 @@ object WidgetUpdater : KoinComponent {
             if (goalHeroIds.isNotEmpty()) {
                 for (id in goalHeroIds) {
                     val configuredGoalId = widgetPrefs.getString(GoalWidgetConfigureActivity.KEY_GOAL_PREFIX + id, null)
-                    val targetGoal = (if (configuredGoalId != null) goals.firstOrNull { it.id == configuredGoalId } else null)
-                        ?: primaryGoal
+                    val (targetGoal, isStaleGoal) = resolveConfiguredGoal(goals, boardOrder, configuredGoalId)
+                    if (isStaleGoal) {
+                        widgetPrefs.edit().remove(GoalWidgetConfigureActivity.KEY_GOAL_PREFIX + id).apply()
+                    }
 
                     val progress = if (targetGoal != null && targetGoal.targetAmountMinor > 0) {
                         targetGoal.savedAmountMinor.toFloat() / targetGoal.targetAmountMinor.toFloat()
@@ -395,14 +421,28 @@ object WidgetUpdater : KoinComponent {
                         bitmapHeightDp = 136f,
                     )
 
+                    val sym = Money.currencySymbol(homeCurrency)
+                    val label100 = "+${Money.formatMinorWhole(100_00L, homeCurrency)}"
+                    val label500 = "+${Money.formatMinorWhole(500_00L, homeCurrency)}"
+                    val label1000 = if (Money.defaultFractionDigits(homeCurrency) == 0) {
+                        "+${Money.formatMinorWhole(1000_00L, homeCurrency)}"
+                    } else {
+                        "+${sym}1k"
+                    }
+
                     val views = RemoteViews(context.packageName, R.layout.widget_goal_hero).apply {
                         setOnClickPendingIntent(R.id.widget_root, focusPendingIntent)
                         setImageViewBitmap(R.id.widget_goal_ring, ringBitmap)
+                        setTextViewText(R.id.widget_btn_add_100, label100)
+                        setTextViewText(R.id.widget_btn_add_500, label500)
+                        setTextViewText(R.id.widget_btn_add_1000, label1000)
 
                         if (targetGoal == null) {
+                            val zeroText = Money.formatMinorWhole(0L, homeCurrency)
                             setTextViewText(R.id.widget_goal_pct, "0%")
                             setTextViewText(R.id.widget_goal_name, "No goal")
-                            setTextViewText(R.id.widget_goal_amount, Money.formatMinorWhole(0L, homeCurrency))
+                            setTextViewText(R.id.widget_goal_amount, zeroText)
+                            setTextViewTextSize(R.id.widget_goal_amount, TypedValue.COMPLEX_UNIT_SP, 33f)
                             setTextViewText(R.id.widget_goal_target, "Tap to add")
                             setContentDescription(R.id.widget_goal_ring, "No savings goal")
                             setOnClickPendingIntent(R.id.widget_btn_add_100, focusPendingIntent)
@@ -415,13 +455,20 @@ object WidgetUpdater : KoinComponent {
                                 setTextViewText(R.id.widget_goal_pct, "••%")
                                 setTextViewText(R.id.widget_goal_name, targetGoal.name)
                                 setTextViewText(R.id.widget_goal_amount, "••••")
+                                setTextViewTextSize(R.id.widget_goal_amount, TypedValue.COMPLEX_UNIT_SP, 33f)
                                 setTextViewText(R.id.widget_goal_target, "of ••••")
                                 setContentDescription(R.id.widget_goal_ring, "Savings goal hidden")
                             } else {
+                                val targetLabel = "of $targetFmt"
                                 setTextViewText(R.id.widget_goal_pct, "$pct%")
                                 setTextViewText(R.id.widget_goal_name, targetGoal.name)
                                 setTextViewText(R.id.widget_goal_amount, savedFmt)
-                                setTextViewText(R.id.widget_goal_target, "of $targetFmt")
+                                setTextViewTextSize(
+                                    R.id.widget_goal_amount,
+                                    TypedValue.COMPLEX_UNIT_SP,
+                                    goalHeroAmountTextSizeSp(savedFmt, targetLabel),
+                                )
+                                setTextViewText(R.id.widget_goal_target, targetLabel)
                                 setContentDescription(R.id.widget_goal_ring, "$pct percent saved of $targetFmt")
                             }
 
@@ -442,8 +489,10 @@ object WidgetUpdater : KoinComponent {
             if (goalCompactIds.isNotEmpty()) {
                 for (id in goalCompactIds) {
                     val configuredGoalId = widgetPrefs.getString(GoalWidgetConfigureActivity.KEY_GOAL_PREFIX + id, null)
-                    val targetGoal = (if (configuredGoalId != null) goals.firstOrNull { it.id == configuredGoalId } else null)
-                        ?: primaryGoal
+                    val (targetGoal, isStaleGoal) = resolveConfiguredGoal(goals, boardOrder, configuredGoalId)
+                    if (isStaleGoal) {
+                        widgetPrefs.edit().remove(GoalWidgetConfigureActivity.KEY_GOAL_PREFIX + id).apply()
+                    }
 
                     val progress = if (targetGoal != null && targetGoal.targetAmountMinor > 0) {
                         targetGoal.savedAmountMinor.toFloat() / targetGoal.targetAmountMinor.toFloat()
@@ -497,8 +546,10 @@ object WidgetUpdater : KoinComponent {
 
                 for (id in billCapIds) {
                     val configuredCapId = widgetPrefs.getString(CapWidgetConfigureActivity.KEY_CAP_PREFIX + id, null)
-                    val targetCap = (if (configuredCapId != null) caps.firstOrNull { it.id == configuredCapId } else null)
-                        ?: primaryCap
+                    val (targetCap, isStaleCap) = resolveConfiguredCap(caps, boardOrder, configuredCapId)
+                    if (isStaleCap) {
+                        widgetPrefs.edit().remove(CapWidgetConfigureActivity.KEY_CAP_PREFIX + id).apply()
+                    }
 
                     if (targetCap == null) {
                         val meterBitmap = WidgetGraphicsRenderer.renderCapMeterBitmap(
@@ -510,6 +561,7 @@ object WidgetUpdater : KoinComponent {
                             setOnClickPendingIntent(R.id.widget_root, focusPendingIntent)
                             setImageViewBitmap(R.id.widget_cap_meter, meterBitmap)
                             setTextViewText(R.id.widget_cap_left_amount, Money.formatMinorWhole(0L, homeCurrency))
+                            setTextViewTextSize(R.id.widget_cap_left_amount, TypedValue.COMPLEX_UNIT_SP, 40f)
                             setTextViewText(R.id.widget_cap_left_label, "left")
                             setTextViewText(R.id.widget_cap_spent_of_limit, "No cap set")
                             setContentDescription(R.id.widget_cap_meter, "No spending cap set")
@@ -544,11 +596,17 @@ object WidgetUpdater : KoinComponent {
 
                             if (hideAmounts) {
                                 setTextViewText(R.id.widget_cap_left_amount, "••••")
+                                setTextViewTextSize(R.id.widget_cap_left_amount, TypedValue.COMPLEX_UNIT_SP, 40f)
                                 setTextViewText(R.id.widget_cap_left_label, if (isSafe) "left" else "over")
                                 setTextViewText(R.id.widget_cap_spent_of_limit, "•••• of ••••")
                                 setContentDescription(R.id.widget_cap_meter, "Bill cap meter hidden")
                             } else {
                                 setTextViewText(R.id.widget_cap_left_amount, leftFormatted)
+                                setTextViewTextSize(
+                                    R.id.widget_cap_left_amount,
+                                    TypedValue.COMPLEX_UNIT_SP,
+                                    billCapLeftTextSizeSp(leftFormatted),
+                                )
                                 setTextViewText(R.id.widget_cap_left_label, if (isSafe) "left" else "over")
                                 setTextViewText(R.id.widget_cap_spent_of_limit, "$spentFormatted of $limitFormatted")
                                 val pctUsed = (usedFraction * 100).roundToInt()
@@ -684,6 +742,118 @@ object WidgetUpdater : KoinComponent {
         } catch (e: Exception) {
             android.util.Log.e("WidgetUpdater", "Failed to update widgets", e)
         }
+    }
+
+    internal fun selectPrimaryGoal(
+        goals: List<SavingsGoal>,
+        boardOrder: List<String> = emptyList(),
+    ): SavingsGoal? {
+        val goalsById = goals.associateBy { it.id }
+        val orderedPinned = boardOrder.asSequence()
+            .filter { it.startsWith("GOAL:") }
+            .mapNotNull { goalsById[it.removePrefix("GOAL:")] }
+            .firstOrNull { it.isPinned }
+        return orderedPinned ?: goals.firstOrNull { it.isPinned } ?: goals.firstOrNull()
+    }
+
+    internal fun selectPrimaryCap(
+        caps: List<CategoryCap>,
+        boardOrder: List<String> = emptyList(),
+    ): CategoryCap? {
+        val capsById = caps.associateBy { it.id }
+        val orderedPinned = boardOrder.asSequence()
+            .filter { it.startsWith("CAP:") }
+            .mapNotNull { capsById[it.removePrefix("CAP:")] }
+            .firstOrNull { it.isPinned }
+        return orderedPinned ?: caps.firstOrNull { it.isPinned } ?: caps.firstOrNull()
+    }
+
+    internal fun selectPrimaryQuit(
+        quits: List<QuitTracker>,
+        boardOrder: List<String> = emptyList(),
+    ): QuitTracker? {
+        val quitsById = quits.associateBy { it.id }
+        val orderedPinned = boardOrder.asSequence()
+            .filter { it.startsWith("QUIT:") }
+            .mapNotNull { quitsById[it.removePrefix("QUIT:")] }
+            .firstOrNull { it.isPinned }
+        return orderedPinned ?: quits.firstOrNull { it.isPinned } ?: quits.firstOrNull()
+    }
+
+    internal fun resolveConfiguredGoal(
+        goals: List<SavingsGoal>,
+        boardOrder: List<String>,
+        configuredGoalId: String?,
+    ): Pair<SavingsGoal?, Boolean> {
+        val isAuto = configuredGoalId.isNullOrBlank() ||
+            configuredGoalId == GoalWidgetConfigureActivity.VALUE_AUTO_PINNED
+        if (!isAuto) {
+            val matched = goals.firstOrNull { it.id == configuredGoalId }
+            if (matched != null) return matched to false
+            return selectPrimaryGoal(goals, boardOrder) to true
+        }
+        return selectPrimaryGoal(goals, boardOrder) to false
+    }
+
+    internal fun resolveConfiguredCap(
+        caps: List<CategoryCap>,
+        boardOrder: List<String>,
+        configuredCapId: String?,
+    ): Pair<CategoryCap?, Boolean> {
+        val isAuto = configuredCapId.isNullOrBlank() ||
+            configuredCapId == CapWidgetConfigureActivity.VALUE_AUTO_PINNED
+        if (!isAuto) {
+            val matched = caps.firstOrNull { it.id == configuredCapId }
+            if (matched != null) return matched to false
+            return selectPrimaryCap(caps, boardOrder) to true
+        }
+        return selectPrimaryCap(caps, boardOrder) to false
+    }
+
+    internal fun goalHeroAmountTextSizeSp(savedText: String, targetText: String): Float {
+        val totalLen = savedText.length + targetText.length
+        return when {
+            savedText.length <= 7 && totalLen <= 18 -> 33f
+            savedText.length <= 8 && totalLen <= 20 -> 26f
+            totalLen <= 23 -> 22f
+            totalLen <= 26 -> 19f
+            else -> 16.5f
+        }
+    }
+
+    internal fun billCapLeftTextSizeSp(leftText: String): Float = when {
+        leftText.length <= 5 -> 40f
+        leftText.length == 6 -> 34f
+        leftText.length == 7 -> 28f
+        leftText.length <= 9 -> 22.5f
+        else -> 18.5f
+    }
+
+    internal fun safeSpendAmountTextSizeSp(amountOnly: String): Float = when {
+        amountOnly.length <= 5 -> 28f
+        amountOnly.length <= 7 -> 23.5f
+        amountOnly.length <= 9 -> 19.5f
+        else -> 16.5f
+    }
+
+    internal fun monthLeftTextSizeSp(leftText: String): Float = when {
+        leftText.length <= 6 -> 42f
+        leftText.length == 7 -> 34f
+        leftText.length <= 9 -> 26f
+        else -> 21f
+    }
+
+    internal fun nextBillAmountTextSizeSp(billText: String): Float = when {
+        billText.length <= 6 -> 34f
+        billText.length == 7 -> 28f
+        billText.length <= 9 -> 22f
+        else -> 18f
+    }
+
+    internal fun quitDaysTextSizeSp(daysText: String): Float = when {
+        daysText.length <= 2 -> 62f
+        daysText.length == 3 -> 48f
+        else -> 38f
     }
 
     private fun makeQuickAddPendingIntent(

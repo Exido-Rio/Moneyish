@@ -60,6 +60,8 @@ data class TransactionDto(
     val source: String = "MANUAL",
     val externalRef: String? = null,
     val isOneOff: Boolean = false,
+    val captureFlag: String? = null,
+    val utrRef: String? = null,
 )
 
 @Serializable

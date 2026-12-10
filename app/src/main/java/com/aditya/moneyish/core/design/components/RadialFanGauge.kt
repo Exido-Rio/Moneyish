@@ -47,7 +47,7 @@ import com.aditya.moneyish.core.design.LocalLiquidGlassEnabled
 import com.aditya.moneyish.core.design.MoneyishTheme
 import kotlin.math.roundToInt
 
-// Gauge stops specified by mockup:
+// Gauge arc gradient stops:
 // 0.00 #3346F0, 0.17 #2E62EB, 0.30 #16A5C2, 0.45 #12A07A, 0.62 #139A68, 0.76 #5B34E6, 0.90 #F0561C, 1.00 #F0561C
 private val GaugeColorStops = listOf(
     0.00f to Color(0xFF3346F0),
@@ -78,7 +78,7 @@ private fun interpolateGaugeColor(t: Float): Color {
 }
 
 /**
- * 180° Radial Fan Gauge matching home-redesign-v5.png:
+ * 180° Radial Fan Gauge:
  * - 34 radial bars spanning 180 degrees from left horizontal to right horizontal.
  * - Outer radius = 148dp, inner radius = 0.56 * outer radius (~82.9dp).
  * - Constant angular width ~4.1°, gap ~1.23°, rounded outer end (radius ~5dp).

@@ -74,7 +74,7 @@ private data class GoalsState(
 )
 
 /**
- * Insights ViewModel driving Image 1 & Image 2:
+ * Insights ViewModel:
  * - Period spending & income totals
  * - Live Net Worth & Runway calculations
  * - Multi-category breakdown for "WHERE IT WENT"

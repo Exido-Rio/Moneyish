@@ -228,6 +228,18 @@ class HomeViewModel(
         }
     }
 
+    fun clearCaptureFlag(id: Long) {
+        viewModelScope.launch {
+            transactionRepository.clearCaptureFlag(id)
+        }
+    }
+
+    fun excludeSelfTransfer(id: Long) {
+        viewModelScope.launch {
+            transactionRepository.setOneOffAndClearFlag(id, true)
+        }
+    }
+
     private val markingBillIds = mutableSetOf<Long>()
 
     fun markBillPaid(bill: RecurringBillEntity, onDone: (Long) -> Unit = {}) {
@@ -247,6 +259,34 @@ class HomeViewModel(
         viewModelScope.launch {
             recurringBillRepository.unmarkPaid(billId, previousMonthKey, transactionId)
             onDone()
+        }
+    }
+
+    fun addRecurringBill(
+        title: String,
+        amountMinor: Long,
+        dueDay: Int,
+        countForCurrentMonth: Boolean = false,
+        categoryId: Long = 6L,
+        account: String = "Bank",
+    ) {
+        viewModelScope.launch {
+            val clampedDay = dueDay.coerceIn(1, 31)
+            val initialPaidKey = RecurringBillRepository.initialLastPaidMonthKeyForNewBill(
+                dueDayOfMonth = clampedDay,
+                countForCurrentMonth = countForCurrentMonth,
+            )
+            recurringBillRepository.save(
+                RecurringBillEntity(
+                    id = 0,
+                    title = title.trim(),
+                    amountMinor = amountMinor,
+                    dueDayOfMonth = clampedDay,
+                    categoryId = categoryId,
+                    accountName = account,
+                    lastPaidMonthKey = initialPaidKey,
+                ),
+            )
         }
     }
 

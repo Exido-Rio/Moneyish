@@ -30,6 +30,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,32 +55,28 @@ import com.aditya.moneyish.core.design.components.rememberLiquidBackdropSourceSt
 import com.aditya.moneyish.core.design.components.FloatingNavDock
 import com.aditya.moneyish.core.design.components.NAV_PAGE_CALENDAR
 import com.aditya.moneyish.core.design.components.NAV_PAGE_CONTROL
+import com.aditya.moneyish.core.design.components.NAV_PAGE_COUNT
 import com.aditya.moneyish.core.design.components.NAV_PAGE_HOME
 import com.aditya.moneyish.core.design.components.NAV_PAGE_INSIGHTS
-import com.aditya.moneyish.core.design.components.NAV_PAGE_SETTINGS
 import com.aditya.moneyish.core.navigation.Routes
 import com.aditya.moneyish.feature.activity.ActivityScreen
 import com.aditya.moneyish.feature.control.ControlScreen
 import com.aditya.moneyish.feature.insights.InsightsScreen
-import com.aditya.moneyish.feature.settings.SettingsHubScreen
-import com.aditya.moneyish.feature.settings.SettingsViewModel
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import kotlin.math.abs
 
-// Page order: Control (0) · Calendar (1) · Home (2, default) · Insights (3) · Settings (4)
-private const val PAGE_COUNT = 5
+// Page order: Home (0, default) · Focus (1) · Calendar (2) · Insights (3)
+private const val PAGE_COUNT = NAV_PAGE_COUNT
 
 /**
  * Swipeable hub with docked floating navigation bar:
- * - Pages: Control · Calendar · Home · Insights · Settings
- * - App defaults to and always opens on Home (page 2)
- * - Bottom bar: one floating pill with five slots in the same order
- * - Center slot is [+] where Home sits; Home has no tab icon
- * - When on Home, the 4 surrounding icons are dim and [+] is resting state
- * - System Back on any page goes Home; Back on Home exits
- * - Tapping active icon goes Home
- * - Non-adjacent jumps use fast transition (~200ms)
+ * - Pages: Home (0) · Focus (1) · Calendar (2) · Insights (3)
+ * - App defaults to and always opens on Home (page 0)
+ * - Bottom bar: one floating pill with five slots: Home · Focus · [+] · Calendar · Insights
+ * - Settings opens from the top-right gear button on Home via [Routes.SETTINGS]
+ * - System Back on any non-Home page returns to Home; Back on Home exits
+ * - Non-adjacent jumps use direct page switch
  * - [+] opens Add sheet over the current page from every page, returning to that page after saving
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,12 +84,15 @@ private const val PAGE_COUNT = 5
 fun HomePager(
     modifier: Modifier = Modifier,
     initialPage: Int = NAV_PAGE_HOME,
+    pendingEditTransactionId: Long? = null,
+    onConsumePendingEditTransaction: () -> Unit = {},
     onOpenSettingsRoute: (String) -> Unit = {},
     homeViewModel: HomeViewModel = koinViewModel(),
 ) {
     val colors = MoneyishTheme.colors
     val haptic = LocalHapticFeedback.current
-    val pagerState = rememberPagerState(initialPage = initialPage) { PAGE_COUNT }
+    val safeInitialPage = initialPage.coerceIn(0, PAGE_COUNT - 1)
+    val pagerState = rememberPagerState(initialPage = safeInitialPage) { PAGE_COUNT }
     val scope = rememberCoroutineScope()
     val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -102,6 +102,13 @@ fun HomePager(
     var showAddKeypad by remember { mutableStateOf(false) }
     var prefillNote by remember { mutableStateOf<String?>(null) }
     var showQuickRecentSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pendingEditTransactionId) {
+        if (pendingEditTransactionId != null) {
+            editFromActivity = pendingEditTransactionId
+            onConsumePendingEditTransaction()
+        }
+    }
 
     // System back returns to Home if not on Home; on Home it exits the app
     BackHandler(enabled = pagerState.currentPage != NAV_PAGE_HOME) {
@@ -119,17 +126,15 @@ fun HomePager(
     }
 
     fun handlePageSelection(target: Int) {
+        val clamped = target.coerceIn(0, PAGE_COUNT - 1)
         scope.launch {
-            if (target == pagerState.currentPage) {
-                // Tapping active icon goes Home
-                if (pagerState.currentPage != NAV_PAGE_HOME) {
-                    pagerState.animateScrollToPage(NAV_PAGE_HOME)
-                }
-            } else if (abs(target - pagerState.currentPage) > 1) {
-                // Non-adjacent page jump uses fast crossfade / direct jump
-                pagerState.scrollToPage(target)
+            if (clamped == pagerState.currentPage) {
+                return@launch
+            } else if (abs(clamped - pagerState.currentPage) > 1) {
+                // Non-adjacent page jump uses direct switch
+                pagerState.scrollToPage(clamped)
             } else {
-                pagerState.animateScrollToPage(target)
+                pagerState.animateScrollToPage(clamped)
             }
         }
     }
@@ -152,18 +157,12 @@ fun HomePager(
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 when (page) {
-                    NAV_PAGE_CONTROL -> ControlScreen(
-                        onOpenGoals = { handlePageSelection(NAV_PAGE_INSIGHTS) },
-                        onOpenCaps = { handlePageSelection(NAV_PAGE_INSIGHTS) },
-                        onOpenQuit = { handlePageSelection(NAV_PAGE_INSIGHTS) },
-                        onOpenHabits = { handlePageSelection(NAV_PAGE_INSIGHTS) },
-                    )
-                    NAV_PAGE_CALENDAR -> ActivityScreen(
-                        onEditTransaction = { id -> editFromActivity = id },
-                    )
                     NAV_PAGE_HOME -> HomeScreenV2(
                         onOpenSettings = {
-                            handlePageSelection(NAV_PAGE_SETTINGS)
+                            onOpenSettingsRoute(Routes.SETTINGS)
+                        },
+                        onOpenReminders = {
+                            onOpenSettingsRoute(Routes.SETTINGS_REMINDERS)
                         },
                         onEditTransaction = { id -> editFromActivity = id },
                         onNavigateToActivity = {
@@ -174,22 +173,21 @@ fun HomePager(
                             showAddKeypad = true
                         },
                     )
+                    NAV_PAGE_CONTROL -> ControlScreen(
+                        onOpenGoals = { handlePageSelection(NAV_PAGE_INSIGHTS) },
+                        onOpenCaps = { handlePageSelection(NAV_PAGE_INSIGHTS) },
+                        onOpenQuit = { handlePageSelection(NAV_PAGE_INSIGHTS) },
+                        onOpenHabits = { handlePageSelection(NAV_PAGE_INSIGHTS) },
+                    )
+                    NAV_PAGE_CALENDAR -> ActivityScreen(
+                        onEditTransaction = { id -> editFromActivity = id },
+                    )
                     NAV_PAGE_INSIGHTS -> InsightsScreen(
                         onOpenMoneyFlow = { onOpenSettingsRoute(Routes.MONEY_FLOW) },
                         onOpenFocus = { handlePageSelection(NAV_PAGE_CONTROL) },
                         onOpenCashFlow = { handlePageSelection(NAV_PAGE_CALENDAR) },
                         onOpenYourMoney = { onOpenSettingsRoute(Routes.SETTINGS_YOUR_MONEY) },
                     )
-                    NAV_PAGE_SETTINGS -> {
-                        val settingsVm: SettingsViewModel = koinViewModel()
-                        SettingsHubScreen(
-                            viewModel = settingsVm,
-                            onBack = {
-                                handlePageSelection(NAV_PAGE_HOME)
-                            },
-                            onNavigate = onOpenSettingsRoute,
-                        )
-                    }
                 }
             }
         }

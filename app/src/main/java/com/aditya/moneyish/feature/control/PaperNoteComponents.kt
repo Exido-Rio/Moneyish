@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -202,7 +203,7 @@ fun PaperNoteCard(
 }
 
 /**
- * 1. Goal Bento Card (Matching screenshot "Pixal 11"):
+ * 1. Goal Bento Card:
  * - Title + Amount (bold white "₹1,000 of ₹12,000")
  * - Target Monthly Pace ("≈ ₹1,833/mo · Target May 2027")
  * - Quick Add Chips ("+₹100", "+₹500", "+₹1k")
@@ -333,9 +334,21 @@ fun GoalPaperCard(
                     }
 
                     // Pace & Target Date
-                    if (goal.monthlyPaceMinor > 0L || goal.targetDateMonthYear.isNotBlank()) {
+                    val livePace = goal.liveMonthlyPaceMinor()
+                    if (goal.isGoalReached) {
                         Spacer(Modifier.height(3.dp))
-                        val paceText = if (goal.monthlyPaceMinor > 0L) "≈ ${Money.formatMinorWhole(goal.monthlyPaceMinor, currency)}/mo" else ""
+                        Text(
+                            text = "Goal reached · 100%",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = accentColor,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else if (livePace > 0L || goal.targetDateMonthYear.isNotBlank()) {
+                        Spacer(Modifier.height(3.dp))
+                        val paceText = if (livePace > 0L) "≈ ${Money.formatMinorWhole(livePace, currency)}/mo" else ""
                         val targetText = if (goal.targetDateMonthYear.isNotBlank()) "Target ${goal.targetDateMonthYear}" else ""
                         val sep = if (paceText.isNotBlank() && targetText.isNotBlank()) " · " else ""
                         Text(
@@ -350,9 +363,22 @@ fun GoalPaperCard(
 
                     Spacer(Modifier.height(10.dp))
 
-                    // Quick "+₹100", "+₹500", "+₹1k" chips (30dp tall pill inside >=40dp tap area)
+                    // Quick add chips (30dp tall pill inside >=40dp tap area)
+                    val quickAddChips = remember(currency) {
+                        val sym = Money.currencySymbol(currency)
+                        val kLabel = if (Money.defaultFractionDigits(currency) == 0) {
+                            "+${Money.formatMinorWhole(1000_00L, currency)}"
+                        } else {
+                            "+${sym}1k"
+                        }
+                        listOf(
+                            100_00L to "+${Money.formatMinorWhole(100_00L, currency)}",
+                            500_00L to "+${Money.formatMinorWhole(500_00L, currency)}",
+                            1000_00L to kLabel,
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(100_00L to "+₹100", 500_00L to "+₹500", 1000_00L to "+₹1k").forEach { (amount, label) ->
+                        quickAddChips.forEach { (amount, label) ->
                             Box(
                                 modifier = Modifier
                                     .heightIn(min = 40.dp)
@@ -444,7 +470,7 @@ fun GoalPaperCard(
 }
 
 /**
- * 2. Cap Bento Card (Matching screenshot "Bill Cap"):
+ * 2. Cap Bento Card:
  * - Title + Pin button top-right
  * - "₹1,750 spent of ₹2,000 limit  ₹250 left"
  * - Horizontal Limit Progress Bar (amber fill)
@@ -618,7 +644,7 @@ fun CapPaperCard(
 }
 
 /**
- * 3. Quit Streak Bento Card (Matching screenshot "Cigarette"):
+ * 3. Quit Streak Bento Card:
  * - Title + Pin button top-right
  * - "₹15 saved so far" + "≈ ₹15/day cost avoided"
  * - "↻ Reset streak" action button

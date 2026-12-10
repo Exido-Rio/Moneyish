@@ -74,12 +74,13 @@ import com.aditya.moneyish.core.design.InterFontFamily
 import com.aditya.moneyish.core.design.components.CategoryIcon
 import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
 import com.aditya.moneyish.core.money.Money
+import com.aditya.moneyish.feature.insights.SavingsGoal
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import kotlin.math.ceil
+import java.util.Locale
 
 /**
- * Modal bottom sheet matching add-goal-periods.png for creating Goals, Caps, and Quit Streaks.
+ * Modal bottom sheet for creating Goals, Caps, and Quit Streaks.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -240,14 +241,12 @@ private fun NewGoalForm(
     val targetMinor = (targetStr.toLongOrNull() ?: 0L) * 100L
     val savedMinor = (savedStr.toLongOrNull() ?: 0L) * 100L
     val remainingMinor = maxOf(0L, targetMinor - savedMinor)
+    val currSym = remember(currency) { Money.currencySymbol(currency) }
     val monthsSafe = selectedMonths.coerceAtLeast(1)
-    val paceMinor = if (remainingMinor > 0L) {
-        val perMonthRupees = ceil(remainingMinor.toDouble() / 100.0 / monthsSafe.toDouble()).toLong()
-        perMonthRupees.coerceAtLeast(1L) * 100L
-    } else 0L
+    val paceMinor = SavingsGoal.calculateMonthlyPaceMinor(remainingMinor, monthsSafe)
 
     val targetDate = remember(monthsSafe) {
-        LocalDate.now().plusMonths(monthsSafe.toLong()).format(DateTimeFormatter.ofPattern("MMM yyyy"))
+        LocalDate.now().plusMonths(monthsSafe.toLong()).format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH))
     }
     val pct = if (targetMinor > 0L) ((savedMinor * 100L) / targetMinor).toInt().coerceIn(0, 100) else 0
     val isValid = name.isNotBlank() && targetMinor > 0L
@@ -305,13 +304,13 @@ private fun NewGoalForm(
                         )
                     }
                     Text(
-                        text = if (paceMinor > 0L) {
-                            "≈ ${Money.formatMinorWhole(paceMinor, currency)}/mo · Target $targetDate"
-                        } else {
-                            "Target $targetDate"
+                        text = when {
+                            targetMinor > 0L && remainingMinor == 0L -> "Goal reached · 100%"
+                            paceMinor > 0L -> "≈ ${Money.formatMinorWhole(paceMinor, currency)}/mo · Target $targetDate"
+                            else -> "Target $targetDate"
                         },
                         style = focusTabularStyle(12f, FontWeight.Normal),
-                        color = FocusColors.Muted,
+                        color = if (targetMinor > 0L && remainingMinor == 0L) FocusColors.Violet else FocusColors.Muted,
                     )
                 }
 
@@ -369,7 +368,7 @@ private fun NewGoalForm(
                     label = "Target",
                     value = targetStr,
                     placeholder = "30,000",
-                    prefix = "₹",
+                    prefix = currSym,
                     onValueChange = { targetStr = it.filter(Char::isDigit).take(9) },
                     accentColor = FocusColors.Violet,
                     isNumeric = true,
@@ -379,7 +378,7 @@ private fun NewGoalForm(
                     label = "Already saved",
                     value = savedStr,
                     placeholder = "0",
-                    prefix = "₹",
+                    prefix = currSym,
                     onValueChange = { savedStr = it.filter(Char::isDigit).take(9) },
                     accentColor = FocusColors.Violet,
                     isNumeric = true,
@@ -438,10 +437,8 @@ private fun NewGoalForm(
         ) {
             listOf(3, 6, 12).forEach { months ->
                 val isSelected = selectedMonths == months
-                val mPace = if (remainingMinor > 0L) {
-                    (ceil(remainingMinor.toDouble() / 100.0 / months.toDouble()).toLong().coerceAtLeast(1L)) * 100L
-                } else 0L
-                val byDate = LocalDate.now().plusMonths(months.toLong()).format(DateTimeFormatter.ofPattern("MMM yyyy"))
+                val mPace = SavingsGoal.calculateMonthlyPaceMinor(remainingMinor, months)
+                val byDate = LocalDate.now().plusMonths(months.toLong()).format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH))
 
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -537,6 +534,7 @@ private fun NewCapForm(
     var pinToBoard by remember(pinnedCount) { mutableStateOf(pinnedCount < 3) }
 
     val limitMinor = (limitStr.toLongOrNull() ?: 0L) * 100L
+    val currSym = remember(currency) { Money.currencySymbol(currency) }
     val isValid = selectedCategory != null && limitMinor > 0L
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -671,7 +669,7 @@ private fun NewCapForm(
                 label = "Monthly limit",
                 value = limitStr,
                 placeholder = "5,000",
-                prefix = "₹",
+                prefix = currSym,
                 onValueChange = { limitStr = it.filter(Char::isDigit).take(9) },
                 accentColor = FocusColors.Amber,
                 isNumeric = true,
@@ -709,6 +707,7 @@ private fun NewQuitForm(
 
     val costMinor = (costStr.toLongOrNull() ?: 0L) * 100L
     val isValid = title.isNotBlank() && costMinor > 0L
+    val currSym = remember(currency) { Money.currencySymbol(currency) }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Preview Card
@@ -812,7 +811,7 @@ private fun NewQuitForm(
                     label = "Daily cost",
                     value = costStr,
                     placeholder = "100",
-                    prefix = "₹",
+                    prefix = currSym,
                     onValueChange = { costStr = it.filter(Char::isDigit).take(7) },
                     accentColor = FocusColors.Mint,
                     isNumeric = true,

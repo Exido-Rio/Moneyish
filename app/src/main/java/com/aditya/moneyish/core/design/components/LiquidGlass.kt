@@ -1,5 +1,14 @@
 package com.aditya.moneyish.core.design.components
 
+/*
+ * Experimental Liquid Glass rendering engine (AGSL lens refraction, GPU blur & backdrop sampling).
+ *
+ * Status: Temporarily paused and hidden from user-facing toggles via
+ * `LIQUID_GLASS_FEATURE_ENABLED = false` in `Theme.kt`. Kept in-tree for a future release where
+ * glass styling will be scoped strictly to floating chrome (navigation dock, floating action pills,
+ * and transient overlays) rather than scrollable content cards and settings lists.
+ */
+
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect as AndroidRenderEffect

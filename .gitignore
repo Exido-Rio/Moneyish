@@ -1,26 +1,31 @@
-# Moneyish — keep another app's reference material and local files out of history
+# Local research, reference material, and agent tooling
+docs/
+!Docs/
 docs/reference/
 R&D/
 debug-samples/
 skills/
 
-# Build
+# Build outputs
 build/
 /captures
 .externalNativeBuild
-.cxx
+.cxx/
 .kotlin/
+*.apk
+*.aab
 
 # Gradle
 .gradle/
 
-# IDE
+# IDEs & editors
 .idea/
+.zed/
 *.iml
 .DS_Store
 
-# Local config & signing
+# Local config, logs, and signing keys
 local.properties
 *.jks
 *.keystore
-docs/
+*.log

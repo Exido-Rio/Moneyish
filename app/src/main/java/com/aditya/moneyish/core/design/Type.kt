@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.sp
 import com.aditya.moneyish.R
 
 /**
- * Inter is bundled locally (OFL; see docs/licenses/Inter-OFL.txt) because the
+ * Inter is bundled locally (SIL Open Font License 1.1) because the
  * app is offline — no downloadable-fonts provider. Four static weights only,
  * to keep the APK small.
  */

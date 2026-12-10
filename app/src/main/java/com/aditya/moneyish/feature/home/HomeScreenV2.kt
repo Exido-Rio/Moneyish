@@ -57,6 +57,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aditya.moneyish.R
 import com.aditya.moneyish.core.database.CategoryEntity
 import com.aditya.moneyish.core.database.RecurringBillEntity
 import com.aditya.moneyish.core.database.TransactionWithCategory
@@ -93,7 +98,7 @@ import java.util.Currency
 import java.util.Locale
 import kotlin.math.roundToInt
 
-// Mockup Design Tokens
+// Design Tokens
 private val CardBorderWidth = 0.75.dp
 private val MintAccent = Color(0xFF2ED8A3)
 private val CoralAccent = Color(0xFFFF7A6B)
@@ -117,11 +122,10 @@ private fun tabularStyle(
 )
 
 private fun currencySymbol(currencyCode: String): String =
-    runCatching { Currency.getInstance(currencyCode).getSymbol(Money.DISPLAY_LOCALE) }
-        .getOrDefault("₹")
+    Money.currencySymbol(currencyCode)
 
 /**
- * Category color resolution matching mockup:
+ * Category color resolution:
  * Miscellaneous #B79CFF, Bill #F5A524, Housing #2DD4BF, Food #5AC8FA
  */
 private fun categoryChipColor(name: String, categoryId: Long): Color {
@@ -139,7 +143,7 @@ private fun categoryChipColor(name: String, categoryId: Long): Color {
 }
 
 /**
- * HomeScreenV2: Matching home-redesign-v5.png:
+ * HomeScreenV2:
  * 1. 180° radial fan of bars from left horizontal to right horizontal.
  * 2. Gauge center displays SPENT (₹7,338) with tabular figures.
  * 3. Left end: "98% spent", right end: "₹7,500 limit", center: "[dot] Over pace" pill.
@@ -152,6 +156,7 @@ private fun categoryChipColor(name: String, categoryId: Long): Color {
 fun HomeScreenV2(
     modifier: Modifier = Modifier,
     onOpenSettings: () -> Unit = {},
+    onOpenReminders: () -> Unit = onOpenSettings,
     onNavigateToActivity: () -> Unit = {},
     onEditTransaction: ((Long) -> Unit)? = null,
     onOpenKeypad: (() -> Unit)? = null,
@@ -169,6 +174,7 @@ fun HomeScreenV2(
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showKeypad by remember { mutableStateOf(false) }
     var showBreakdownSheet by remember { mutableStateOf(false) }
+    var showAddBillSheet by remember { mutableStateOf(false) }
 
     val handleOpenKeypad = onOpenKeypad ?: { showKeypad = true }
     val scope = rememberCoroutineScope()
@@ -177,6 +183,8 @@ fun HomeScreenV2(
     HomeScreenV2Content(
         state = state,
         onOpenSettings = onOpenSettings,
+        onOpenReminders = onOpenReminders,
+        onOpenAddBill = { showAddBillSheet = true },
         onOpenBreakdown = { showBreakdownSheet = true },
         onNavigateToActivity = onNavigateToActivity,
         onOpenBudgetDialog = { showBudgetDialog = true },
@@ -200,6 +208,9 @@ fun HomeScreenV2(
             }
         },
         snackbarHostState = snackbarHostState,
+        onClearCaptureFlag = viewModel::clearCaptureFlag,
+        onExcludeSelfTransfer = viewModel::excludeSelfTransfer,
+        onDeleteTransaction = { id -> viewModel.deleteTransaction(id) },
         onEditTransaction = { id ->
             if (onEditTransaction != null) {
                 onEditTransaction(id)
@@ -247,6 +258,22 @@ fun HomeScreenV2(
         )
     }
 
+    if (showAddBillSheet) {
+        com.aditya.moneyish.feature.settings.AddRecurringBillSheet(
+            currencyCode = state.homeCurrency,
+            onDismiss = { showAddBillSheet = false },
+            onSave = { title, amountMinor, dueDay, countForCurrentMonth ->
+                viewModel.addRecurringBill(
+                    title = title,
+                    amountMinor = amountMinor,
+                    dueDay = dueDay,
+                    countForCurrentMonth = countForCurrentMonth,
+                )
+                showAddBillSheet = false
+            },
+        )
+    }
+
     if (showBudgetDialog) {
         var budgetInput by remember(state.budgetMinor) {
             mutableStateOf(
@@ -289,12 +316,17 @@ fun HomeScreenV2(
 fun HomeScreenV2Content(
     state: HomeUiState,
     onOpenSettings: () -> Unit = {},
+    onOpenReminders: () -> Unit = onOpenSettings,
+    onOpenAddBill: () -> Unit = onOpenReminders,
     onOpenBreakdown: () -> Unit = {},
     onNavigateToActivity: () -> Unit = {},
     onOpenBudgetDialog: () -> Unit = {},
     onOpenKeypad: () -> Unit = {},
     onMarkBillPaid: (RecurringBillEntity) -> Unit = {},
     snackbarHostState: SnackbarHostState? = null,
+    onClearCaptureFlag: (Long) -> Unit = {},
+    onExcludeSelfTransfer: (Long) -> Unit = {},
+    onDeleteTransaction: (Long) -> Unit = {},
     onEditTransaction: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -391,36 +423,67 @@ fun HomeScreenV2Content(
                 .padding(top = 10.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 1. Header (y=50 in 390dp coordinate frame: mint logo + "Moneyish" 20sp SemiBold + "· November 2026" 14sp muted)
+            // 1. Header: BrandMark + "Moneyish · Month Year" + top-right Settings gear button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                BrandMark(size = 24.dp)
-                Text(
-                    text = "Moneyish",
-                    fontFamily = InterFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textPrimary,
-                    fontSize = 20.sp,
-                )
-                Text(
-                    text = "·",
-                    fontFamily = InterFontFamily,
-                    fontWeight = FontWeight.Normal,
-                    color = textMuted,
-                    fontSize = 14.sp,
-                )
-                Text(
-                    text = state.monthTitle.ifBlank { "November 2026" },
-                    fontFamily = InterFontFamily,
-                    fontWeight = FontWeight.Normal,
-                    color = textMuted,
-                    fontSize = 14.sp,
-                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BrandMark(size = 24.dp)
+                    Text(
+                        text = "Moneyish",
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textPrimary,
+                        fontSize = 20.sp,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = "·",
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.Normal,
+                        color = textMuted,
+                        fontSize = 14.sp,
+                    )
+                    Text(
+                        text = state.monthTitle.ifBlank { "November 2026" },
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.Normal,
+                        color = textMuted,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Surface(
+                    onClick = onOpenSettings,
+                    shape = CircleShape,
+                    color = cardBg,
+                    border = cardBorder,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .then(if (isGlass) Modifier.liquidGlass(CircleShape, borderWidth = CardBorderWidth) else Modifier)
+                        .semantics { contentDescription = "Settings" },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_nav_settings_apple),
+                            contentDescription = null,
+                            tint = textMuted,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
             }
 
             // 2. New 180° Radial Fan Gauge (Outer radius 148dp, 34 bars, center shows SPENT)
@@ -673,7 +736,8 @@ fun HomeScreenV2Content(
                             )
                         }
 
-                        val topSpentStr = topCategoryPair?.second?.first?.let { Money.formatMinorWhole(it, currency) } ?: "₹0"
+                        val topSpentStr = topCategoryPair?.second?.first?.let { Money.formatMinorWhole(it, currency) }
+                            ?: Money.formatMinorWhole(0L, currency)
                         Text(
                             text = topSpentStr,
                             style = tabularStyle(
@@ -698,11 +762,18 @@ fun HomeScreenV2Content(
                 }
 
                 // Card 2: NEXT BILL
+                val hasBills = state.allBills.isNotEmpty()
+                val bill = state.upcomingBill
+                val daysLeftBill = state.upcomingBillDaysLeft
+                val billStatusColor = if (bill != null && daysLeftBill < 0) CoralAccent else TealAccent
+                val billTag = if (bill != null && daysLeftBill < 0) "OVERDUE" else "NEXT BILL"
+
                 val bentoModifier2 = Modifier
                     .weight(1f)
                     .height(94.dp)
                     .then(if (isGlass) Modifier.liquidGlass(bentoShape, borderWidth = CardBorderWidth) else Modifier)
-                    .clickable(onClick = onOpenSettings)
+                    .clip(bentoShape)
+                    .clickable(onClick = if (hasBills) onOpenReminders else onOpenAddBill)
 
                 Surface(
                     shape = bentoShape,
@@ -716,11 +787,6 @@ fun HomeScreenV2Content(
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        val bill = state.upcomingBill
-                        val daysLeftBill = state.upcomingBillDaysLeft
-                        val billStatusColor = if (daysLeftBill < 0) CoralAccent else TealAccent
-                        val billTag = if (daysLeftBill < 0) "OVERDUE" else "NEXT BILL"
-
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -741,32 +807,54 @@ fun HomeScreenV2Content(
                             )
                         }
 
-                        val billAmountStr = if (bill != null) Money.formatMinorWhole(bill.amountMinor, currency) else "—"
-                        Text(
-                            text = billAmountStr,
-                            style = tabularStyle(
-                                weight = FontWeight.SemiBold,
-                                size = 20.sp,
+                        if (!hasBills) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "No bills yet",
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.5.sp,
                                 color = textPrimary,
-                            ),
-                            maxLines = 1,
-                        )
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "+ Tap to add",
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.sp,
+                                color = TealAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else {
+                            val billAmountStr = if (bill != null) Money.formatMinorWhole(bill.amountMinor, currency) else "—"
+                            Text(
+                                text = billAmountStr,
+                                style = tabularStyle(
+                                    weight = FontWeight.SemiBold,
+                                    size = 20.sp,
+                                    color = textPrimary,
+                                ),
+                                maxLines = 1,
+                            )
 
-                        val billSubtitle = when {
-                            bill == null -> "All clear"
-                            daysLeftBill < 0 -> "${bill.title} · Overdue"
-                            daysLeftBill == 0 -> "${bill.title} · Due today"
-                            else -> "${bill.title} · Due in $daysLeftBill"
+                            val billSubtitle = when {
+                                bill == null -> "All clear"
+                                daysLeftBill < 0 -> "${bill.title} · Overdue"
+                                daysLeftBill == 0 -> "${bill.title} · Due today"
+                                else -> "${bill.title} · Due in ${daysLeftBill}d"
+                            }
+                            Text(
+                                text = billSubtitle,
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 12.sp,
+                                color = textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        Text(
-                            text = billSubtitle,
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = 12.sp,
-                            color = textMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
             }
@@ -956,6 +1044,45 @@ fun HomeScreenV2Content(
                                 }
                             }
 
+                            when (item.transaction.captureFlag) {
+                                "DUPLICATE" -> {
+                                    CaptureFlagReviewRow(
+                                        label = "Possible duplicate",
+                                        accentColor = AmberAccent,
+                                        primaryActionLabel = "Keep both",
+                                        onPrimaryAction = { onClearCaptureFlag(item.transaction.id) },
+                                        secondaryActionLabel = "Remove",
+                                        secondaryColor = colors.spend,
+                                        onSecondaryAction = { onDeleteTransaction(item.transaction.id) },
+                                        chipSurfaceColor = if (isDark) Color(0xFF1F1F26) else colors.surfaceHigh,
+                                    )
+                                }
+                                "SELF_TRANSFER" -> {
+                                    CaptureFlagReviewRow(
+                                        label = "Self-transfer?",
+                                        accentColor = VioletAccent,
+                                        primaryActionLabel = "Exclude",
+                                        onPrimaryAction = { onExcludeSelfTransfer(item.transaction.id) },
+                                        secondaryActionLabel = "Keep",
+                                        secondaryColor = textSubtle,
+                                        onSecondaryAction = { onClearCaptureFlag(item.transaction.id) },
+                                        chipSurfaceColor = if (isDark) Color(0xFF1F1F26) else colors.surfaceHigh,
+                                    )
+                                }
+                                "NEEDS_CATEGORY" -> {
+                                    CaptureFlagReviewRow(
+                                        label = "Needs category",
+                                        accentColor = SkyAccent,
+                                        primaryActionLabel = "Review",
+                                        onPrimaryAction = { onEditTransaction(item.transaction.id) },
+                                        secondaryActionLabel = "Dismiss",
+                                        secondaryColor = textMuted,
+                                        onSecondaryAction = { onClearCaptureFlag(item.transaction.id) },
+                                        chipSurfaceColor = if (isDark) Color(0xFF1F1F26) else colors.surfaceHigh,
+                                    )
+                                }
+                            }
+
                             if (index < txns.lastIndex) {
                                 HorizontalDivider(thickness = 0.5.dp, color = hairlineColor)
                             }
@@ -1063,4 +1190,61 @@ internal fun buildCategoryRimSlices(
     }
 
     return result
+}
+
+@Composable
+private fun CaptureFlagReviewRow(
+    label: String,
+    accentColor: Color,
+    primaryActionLabel: String,
+    onPrimaryAction: () -> Unit,
+    secondaryActionLabel: String,
+    secondaryColor: Color,
+    onSecondaryAction: () -> Unit,
+    chipSurfaceColor: Color,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 54.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 11.5.sp,
+            color = accentColor,
+            modifier = Modifier.weight(1f),
+        )
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = accentColor.copy(alpha = 0.14f),
+            modifier = Modifier.clickable(onClick = onPrimaryAction),
+        ) {
+            Text(
+                text = primaryActionLabel,
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                color = accentColor,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = chipSurfaceColor,
+            modifier = Modifier.clickable(onClick = onSecondaryAction),
+        ) {
+            Text(
+                text = secondaryActionLabel,
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 11.sp,
+                color = secondaryColor,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
 }

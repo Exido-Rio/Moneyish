@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.aditya.moneyish.BuildConfig
 import com.aditya.moneyish.core.data.RecurringBillRepository
 import com.aditya.moneyish.core.data.SettingsRepository
 import com.aditya.moneyish.core.data.TransactionRepository
@@ -39,6 +40,7 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
             ACTION_MARK_BILL_PAID -> {
                 val billId = intent.getLongExtra(EXTRA_BILL_ID, -1L)
                 if (billId != -1L) {
+                    val pendingResult = goAsync()
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
                             val bill = recurringBillRepository.byId(billId) ?: return@launch
@@ -46,9 +48,13 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
                             val monthKey = Periods.currentMonthKey()
                             recurringBillRepository.markPaid(bill, monthKey, currency)
                             WidgetUpdater.updateAll(context)
-                            Log.i("NotificationAction", "Marked bill '${bill.title}' as paid from notification")
+                            if (BuildConfig.DEBUG) {
+                                Log.i("NotificationAction", "Marked bill '${bill.title}' as paid from notification")
+                            }
                         } catch (e: Exception) {
                             Log.e("NotificationAction", "Failed to mark bill paid", e)
+                        } finally {
+                            pendingResult.finish()
                         }
                     }
                 }
@@ -57,25 +63,54 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
             ACTION_UNDO_CAPTURE -> {
                 val transactionId = intent.getLongExtra(EXTRA_TRANSACTION_ID, -1L)
                 if (transactionId != -1L) {
+                    val pendingResult = goAsync()
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
                             transactionRepository.delete(transactionId)
                             NotificationCaptureLogger.markDeleted(transactionId)
                             WidgetUpdater.updateAll(context)
-                            Log.i("NotificationAction", "Undid auto-captured transaction #$transactionId")
+                            if (BuildConfig.DEBUG) {
+                                Log.i("NotificationAction", "Undid auto-captured transaction #$transactionId")
+                            }
                         } catch (e: Exception) {
                             Log.e("NotificationAction", "Failed to undo transaction", e)
+                        } finally {
+                            pendingResult.finish()
+                        }
+                    }
+                }
+            }
+
+            ACTION_CLEAR_CAPTURE_FLAG -> {
+                val transactionId = intent.getLongExtra(EXTRA_TRANSACTION_ID, -1L)
+                if (transactionId != -1L) {
+                    val pendingResult = goAsync()
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            transactionRepository.clearCaptureFlag(transactionId)
+                            WidgetUpdater.updateAll(context)
+                            if (BuildConfig.DEBUG) {
+                                Log.i("NotificationAction", "Cleared capture flag on #$transactionId (Keep Both)")
+                            }
+                        } catch (e: Exception) {
+                            Log.e("NotificationAction", "Failed to clear capture flag", e)
+                        } finally {
+                            pendingResult.finish()
                         }
                     }
                 }
             }
 
             ACTION_CONFIRM_CAPTURE -> {
-                Log.i("NotificationAction", "User confirmed payment capture (Done).")
+                if (BuildConfig.DEBUG) {
+                    Log.i("NotificationAction", "User confirmed payment capture (Done).")
+                }
             }
 
             ACTION_DISMISS_NOTIFICATION -> {
-                Log.i("NotificationAction", "User dismissed bill notification (OK).")
+                if (BuildConfig.DEBUG) {
+                    Log.i("NotificationAction", "User dismissed bill notification (OK).")
+                }
             }
         }
     }
@@ -83,11 +118,13 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
     companion object {
         const val ACTION_MARK_BILL_PAID = "com.aditya.moneyish.ACTION_MARK_BILL_PAID"
         const val ACTION_UNDO_CAPTURE = "com.aditya.moneyish.ACTION_UNDO_CAPTURE"
+        const val ACTION_CLEAR_CAPTURE_FLAG = "com.aditya.moneyish.ACTION_CLEAR_CAPTURE_FLAG"
         const val ACTION_CONFIRM_CAPTURE = "com.aditya.moneyish.ACTION_CONFIRM_CAPTURE"
         const val ACTION_DISMISS_NOTIFICATION = "com.aditya.moneyish.ACTION_DISMISS_NOTIFICATION"
 
         const val EXTRA_BILL_ID = "extra_bill_id"
         const val EXTRA_TRANSACTION_ID = "extra_transaction_id"
+        const val EXTRA_EDIT_TRANSACTION_ID = "extra_edit_transaction_id"
         const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
     }
 }

@@ -49,10 +49,11 @@
         <!-- Big Remaining Amount -->
         <TextView
             android:id="@+id/widget_month_left"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:fontFamily="@font/inter_semibold"
             android:includeFontPadding="false"
+            android:maxLines="1"
             android:text="₹793"
             android:textColor="#FFFFFF"
             android:textSize="42sp" />
@@ -90,23 +91,27 @@
 
             <TextView
                 android:id="@+id/widget_month_spent"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:autoSizeMaxTextSize="13.5sp"
+                android:autoSizeMinTextSize="9.5sp"
+                android:autoSizeStepGranularity="0.5sp"
+                android:autoSizeTextType="uniform"
+                android:ellipsize="end"
                 android:fontFamily="@font/inter_semibold"
+                android:maxLines="1"
                 android:text="₹7,707"
                 android:textColor="#FFFFFF"
                 android:textSize="13.5sp" />
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1" />
 
             <TextView
                 android:id="@+id/widget_month_percent_left"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/inter_semibold"
+                android:maxLines="1"
                 android:text="9% left"
                 android:textColor="#2ED8A3"
                 android:textSize="13.5sp" />
@@ -179,19 +184,20 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:singleLine="true"
-            android:text="Recharge"
+            android:text="No bills"
             android:textColor="#FFFFFF"
             android:textSize="19sp" />
 
         <!-- Bill Amount -->
         <TextView
             android:id="@+id/widget_bill_amount"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:fontFamily="@font/inter_semibold"
             android:includeFontPadding="false"
-            android:text="₹349"
+            android:maxLines="1"
+            android:text="—"
             android:textColor="#FFFFFF"
             android:textSize="34sp" />
 
@@ -219,8 +225,8 @@
                 android:fontFamily="@font/inter_semibold"
                 android:maxLines="1"
                 android:singleLine="true"
-                android:text="In 11 days · 3 Dec"
-                android:textColor="#F5A524"
+                android:text="All paid"
+                android:textColor="#8A8A93"
                 android:textSize="12.5sp" />
         </LinearLayout>
 

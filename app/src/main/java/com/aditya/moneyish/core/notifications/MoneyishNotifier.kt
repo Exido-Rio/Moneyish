@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import com.aditya.moneyish.MainActivity
 import com.aditya.moneyish.R
 import com.aditya.moneyish.core.database.RecurringBillEntity
+import com.aditya.moneyish.core.database.SettingKeys
 import com.aditya.moneyish.core.money.Money
 import com.aditya.moneyish.core.money.TransactionType
 
@@ -50,6 +51,7 @@ object MoneyishNotifier {
         daysLeft: Int,
         isOverdue: Boolean = false,
         overdueDays: Int = 0,
+        currencyCode: String = SettingKeys.DEFAULT_HOME_CURRENCY,
     ) {
         initChannels(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -78,7 +80,7 @@ object MoneyishNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val formattedAmount = Money.formatMinorCompact(bill.amountMinor, "INR")
+        val formattedAmount = Money.formatMinorCompact(bill.amountMinor, currencyCode)
         val title = when {
             isOverdue -> "⚠️ ${bill.title} is OVERDUE by $overdueDays ${if (overdueDays == 1) "day" else "days"}"
             daysLeft == 0 -> "🔔 ${bill.title} is due today!"
@@ -125,14 +127,15 @@ object MoneyishNotifier {
         type: TransactionType,
         note: String,
         categoryName: String,
-        isDuplicate: Boolean = false,
+        captureFlag: String? = null,
     ) {
         initChannels(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val notificationId = (2000 + (transactionId % 5000)).toInt()
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(NotificationActionReceiver.EXTRA_EDIT_TRANSACTION_ID, transactionId)
         }
         val openPendingIntent = PendingIntent.getActivity(
             context,
@@ -142,25 +145,33 @@ object MoneyishNotifier {
         )
 
         val formattedAmount = Money.formatMinorCompact(amountMinor, currencyCode)
+        val isDuplicateOrTransfer = captureFlag == "DUPLICATE" || captureFlag == "SELF_TRANSFER"
         val title = when {
-            isDuplicate -> "⚠️ Possible duplicate · $formattedAmount"
+            captureFlag == "DUPLICATE" -> "⚠️ Possible duplicate · $formattedAmount"
+            captureFlag == "SELF_TRANSFER" -> "🔁 Possible self-transfer · $formattedAmount"
             type == TransactionType.INCOME -> "💰 Income received · $formattedAmount"
             else -> "⚡ Payment logged · $formattedAmount"
         }
 
         val text = when {
-            isDuplicate -> "$note · Tap to review or Undo"
-            else -> "$note filed under $categoryName"
+            captureFlag == "DUPLICATE" -> "$note · Tap to edit, Keep Both, or Delete"
+            captureFlag == "SELF_TRANSFER" -> "$note · Tap to edit or Keep Both"
+            else -> "$note filed under $categoryName · Tap to edit"
         }
 
-        val doneIntent = Intent(context, NotificationActionReceiver::class.java).apply {
-            action = NotificationActionReceiver.ACTION_CONFIRM_CAPTURE
+        val primaryIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = if (isDuplicateOrTransfer) {
+                NotificationActionReceiver.ACTION_CLEAR_CAPTURE_FLAG
+            } else {
+                NotificationActionReceiver.ACTION_CONFIRM_CAPTURE
+            }
+            putExtra(NotificationActionReceiver.EXTRA_TRANSACTION_ID, transactionId)
             putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
         }
-        val donePendingIntent = PendingIntent.getBroadcast(
+        val primaryPendingIntent = PendingIntent.getBroadcast(
             context,
             notificationId + 7000,
-            doneIntent,
+            primaryIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -184,8 +195,8 @@ object MoneyishNotifier {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(openPendingIntent)
-            .addAction(0, "Done", donePendingIntent)
-            .addAction(0, "Undo", undoPendingIntent)
+            .addAction(0, if (isDuplicateOrTransfer) "Keep Both" else "Done", primaryPendingIntent)
+            .addAction(0, if (isDuplicateOrTransfer) "Delete" else "Undo", undoPendingIntent)
 
         try {
             nm.notify(notificationId, builder.build())
@@ -194,27 +205,39 @@ object MoneyishNotifier {
         }
     }
 
-    fun sendTestReminder(context: Context) {
-        val sampleBill = RecurringBillEntity(
+    fun sendTestReminder(
+        context: Context,
+        currencyCode: String = SettingKeys.DEFAULT_HOME_CURRENCY,
+        bill: RecurringBillEntity? = null,
+    ) {
+        val sampleBill = bill ?: RecurringBillEntity(
             id = 999L,
-            title = "Recharge (Test)",
-            amountMinor = 349_00L,
+            title = "Sample Bill (Test)",
+            amountMinor = 500_00L,
             dueDayOfMonth = 15,
             accountName = "Bank",
         )
-        notifyBillReminder(context, sampleBill, daysLeft = 2)
+        notifyBillReminder(
+            context = context,
+            bill = sampleBill,
+            daysLeft = 2,
+            currencyCode = currencyCode,
+        )
     }
 
-    fun sendTestCapture(context: Context) {
+    fun sendTestCapture(
+        context: Context,
+        currencyCode: String = SettingKeys.DEFAULT_HOME_CURRENCY,
+    ) {
         notifyPaymentCaptured(
             context = context,
             transactionId = 9999L,
             amountMinor = 140_00L,
-            currencyCode = "INR",
+            currencyCode = currencyCode,
             type = TransactionType.EXPENSE,
             note = "Swiggy",
-            categoryName = "Food & Dining",
-            isDuplicate = false,
+            categoryName = "Food",
+            captureFlag = null,
         )
     }
 }

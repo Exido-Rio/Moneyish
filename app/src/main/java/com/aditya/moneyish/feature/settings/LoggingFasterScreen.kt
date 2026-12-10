@@ -1,9 +1,8 @@
 package com.aditya.moneyish.feature.settings
 
 import android.content.Context
-import android.content.Intent
-import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,9 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -30,8 +27,8 @@ import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,10 +38,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,16 +51,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aditya.moneyish.core.design.Dimens
 import com.aditya.moneyish.core.design.MoneyishTheme
 import com.aditya.moneyish.core.design.components.glassScreenBackground
 import com.aditya.moneyish.core.design.components.liquidGlassSheetContainerColor
+import com.aditya.moneyish.core.money.Money
+import com.aditya.moneyish.core.money.TransactionType
 import com.aditya.moneyish.core.notifications.CaptureStatus
+import com.aditya.moneyish.core.notifications.CategoryInferer
 import com.aditya.moneyish.core.notifications.NotificationCaptureLogger
+import com.aditya.moneyish.core.notifications.ParseOutcome
 import com.aditya.moneyish.core.notifications.PaymentNotificationParser
 import java.time.Instant
 import java.time.ZoneId
@@ -83,19 +87,24 @@ fun LoggingFasterScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val colors = MoneyishTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val capturedLogs by NotificationCaptureLogger.logs.collectAsStateWithLifecycle()
 
     var hasPermission by remember { mutableStateOf(isNotificationAccessGranted(context)) }
     var showTestDialog by remember { mutableStateOf(false) }
+    var upcomingFeatureInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
 
-    // Recheck permission when returning to screen
-    LaunchedEffect(Unit) {
-        hasPermission = isNotificationAccessGranted(context)
-        if (hasPermission && !state.autoCaptureEnabled) {
-            viewModel.setAutoCaptureEnabled(true)
+    // Recheck notification access whenever returning to this screen
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasPermission = isNotificationAccessGranted(context)
+            }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val isCaptureActive = hasPermission && state.autoCaptureEnabled
@@ -163,7 +172,11 @@ fun LoggingFasterScreen(
                                 color = colors.textPrimary,
                             )
                             Text(
-                                text = if (isCaptureActive) "On" else "Off",
+                                text = when {
+                                    isCaptureActive -> "Active"
+                                    hasPermission -> "Paused"
+                                    else -> "Off · Needs access"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (isCaptureActive) colors.income else colors.textTertiary,
                             )
@@ -239,6 +252,45 @@ fun LoggingFasterScreen(
                 }
             }
 
+            // Local Notification Parsing & Duplicate Warning Banner
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFFF59E0B).copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.30f)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = Color(0xFFFBBF24),
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(20.dp),
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Local message parsing may create duplicates",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary,
+                        )
+                        Text(
+                            text = "Parsing runs 100% locally on incoming alerts. If both a UPI app (like Google Pay) and your bank app or SMS notify for the same payment, duplicates or missed formats can occur. Moneyish flags possible duplicates & self-transfers on Home for 1-tap review — enable only the apps you need.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                            lineHeight = 17.sp,
+                        )
+                    }
+                }
+            }
+
             // Card 2: In-App Notification Capture Viewer (Diagnostics)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -265,6 +317,28 @@ fun LoggingFasterScreen(
                         )
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = colors.surfaceHigh,
+                                modifier = Modifier.clickable {
+                                    viewModel.cleanLegacyCapturedNotes { count ->
+                                        val msg = if (count > 0) {
+                                            "Cleaned $count captured note${if (count == 1) "" else "s"}"
+                                        } else {
+                                            "All captured notes look clean"
+                                        }
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                            ) {
+                                Text(
+                                    text = "Clean notes",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = colors.surfaceHigh,
@@ -477,88 +551,126 @@ fun LoggingFasterScreen(
                 }
             }
 
-            // Card 3: Other settings (Read text, Quick Settings tile, Lock screen)
-            SettingSectionCard {
-                SettingSwitchRow(
-                    title = "Read text on this phone",
-                    subtitle = "Finds amounts and dates in shared text. Offline on-device regex & heuristic.",
-                    checked = state.readTextEnabled,
-                    onCheckedChange = { viewModel.setReadTextEnabled(it) },
-                    icon = Icons.Rounded.Description,
-                    iconBgColor = Color(0xFF10B981).copy(alpha = 0.2f),
-                    iconTint = Color(0xFF6EE7B7),
+            // Card 3: Upcoming Logging Shortcuts
+            Column {
+                SettingSectionHeader("Upcoming shortcuts")
+                SettingSectionCard {
+                    SettingRow(
+                        title = "Read text on this phone",
+                        subtitle = "Extract amounts & dates from shared text offline",
+                        icon = Icons.Rounded.Description,
+                        iconBgColor = Color(0xFF10B981).copy(alpha = 0.2f),
+                        iconTint = Color(0xFF6EE7B7),
+                        trailingBadge = "Upcoming",
+                        showChevron = false,
+                        onClick = {
+                            upcomingFeatureInfo = "Read shared text" to
+                                "Share a payment receipt or message directly to Moneyish to extract amounts, dates, and merchants completely offline. Planned for an upcoming release."
+                        },
+                    )
+                    SettingDivider()
+                    SettingRow(
+                        title = "Quick Settings tile",
+                        subtitle = "Log from Android's pull-down quick panel, anywhere",
+                        icon = Icons.Rounded.Tune,
+                        iconBgColor = Color(0xFFF59E0B).copy(alpha = 0.2f),
+                        iconTint = Color(0xFFFCD34D),
+                        trailingBadge = "Upcoming",
+                        showChevron = false,
+                        onClick = {
+                            upcomingFeatureInfo = "Quick Settings tile" to
+                                "Launch quick expense entry directly from Android's pull-down Quick Settings shade without opening the app first. Planned for an upcoming release."
+                        },
+                    )
+                    SettingDivider()
+                    SettingRow(
+                        title = "Lock screen",
+                        subtitle = "Show your month summary on the lock screen",
+                        icon = Icons.Rounded.CropFree,
+                        iconBgColor = Color(0xFF8B5CF6).copy(alpha = 0.2f),
+                        iconTint = Color(0xFFC4B5FD),
+                        trailingBadge = "Upcoming",
+                        showChevron = false,
+                        onClick = {
+                            upcomingFeatureInfo = "Lock screen widget" to
+                                "Check your remaining monthly pace from your lock screen at a glance. Planned for an upcoming release."
+                        },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(80.dp))
+        }
+    }
+
+    upcomingFeatureInfo?.let { (featureTitle, featureBody) ->
+        ModalBottomSheet(
+            onDismissRequest = { upcomingFeatureInfo = null },
+            containerColor = liquidGlassSheetContainerColor(colors.surface),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.surfaceHigh,
+                ) {
+                    Text(
+                        text = "UPCOMING",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.accent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = featureTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
                 )
-                SettingDivider()
-                Row(
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = featureBody,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 21.sp,
+                )
+                Spacer(Modifier.height(24.dp))
+                Button(
+                    onClick = { upcomingFeatureInfo = null },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.ctaCream,
+                        contentColor = colors.onCtaCream,
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        .height(50.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFF59E0B).copy(alpha = 0.2f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = null,
-                            tint = Color(0xFFFCD34D),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Quick Settings tile",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Log from the pull-down panel, anywhere",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textTertiary,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Surface(
-                            shape = CircleShape,
-                            color = colors.surfaceHigh,
-                            modifier = Modifier.clickable {
-                                Toast.makeText(context, "Quick Settings tile available in status pull-down", Toast.LENGTH_SHORT).show()
-                            },
-                        ) {
-                            Text(
-                                text = "Add tile",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.textPrimary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
+                    Text(
+                        text = "Got it",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    )
                 }
-                SettingDivider()
-                SettingRow(
-                    title = "Lock screen",
-                    subtitle = "Shows your month on your lock screen photo",
-                    icon = Icons.Rounded.CropFree,
-                    iconBgColor = Color(0xFF8B5CF6).copy(alpha = 0.2f),
-                    iconTint = Color(0xFFC4B5FD),
-                    onClick = {
-                        Toast.makeText(context, "Lock screen widget coming soon", Toast.LENGTH_SHORT).show()
-                    },
-                )
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
 
     // Notification Parser Test Sheet (Apple-style, no popup dialog)
     if (showTestDialog) {
-        var testText by remember { mutableStateOf("Paid Rs. 350 to Olive Bistro via UPI") }
-        var testResult by remember { mutableStateOf<String?>(null) }
+        var testTitle by remember { mutableStateOf("Kotak 811") }
+        var testText by remember { mutableStateOf("Paid Rs. 350 to Olive Bistro via UPI. Ref No 432109876543") }
+        var testResultSuccess by remember { mutableStateOf<Boolean?>(null) }
+        var testResultText by remember { mutableStateOf<String?>(null) }
 
         ModalBottomSheet(
             onDismissRequest = { showTestDialog = false },
@@ -578,37 +690,52 @@ fun LoggingFasterScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Paste a sample notification or SMS to verify amount and merchant extraction:",
+                    text = "Paste a notification title & body (or SMS) to inspect extracted fields or rejection reasons:",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textTertiary,
                 )
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
+
+                OutlinedTextField(
+                    value = testTitle,
+                    onValueChange = {
+                        testTitle = it
+                        testResultText = null
+                    },
+                    label = { Text("Title (optional)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    singleLine = true,
+                )
+
+                Spacer(Modifier.height(10.dp))
 
                 OutlinedTextField(
                     value = testText,
                     onValueChange = {
                         testText = it
-                        testResult = null
+                        testResultText = null
                     },
-                    label = { Text("Sample Text") },
+                    label = { Text("Notification / SMS Body") },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     maxLines = 4,
                 )
 
-                if (testResult != null) {
+                if (testResultText != null) {
+                    val isOk = testResultSuccess == true
                     Spacer(Modifier.height(12.dp))
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (testResult?.startsWith("✓") == true) colors.income.copy(alpha = 0.15f) else colors.spend.copy(alpha = 0.15f),
+                        color = if (isOk) colors.income.copy(alpha = 0.15f) else colors.spend.copy(alpha = 0.15f),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = testResult ?: "",
+                            text = testResultText ?: "",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
-                            color = if (testResult?.startsWith("✓") == true) colors.income else colors.spend,
+                            color = if (isOk) colors.income else colors.spend,
                             modifier = Modifier.padding(12.dp),
                         )
                     }
@@ -618,15 +745,39 @@ fun LoggingFasterScreen(
 
                 Button(
                     onClick = {
-                        val parsed = PaymentNotificationParser.parse(
-                            packageName = "com.kotak811mobilebankingapp.instantsavingsupiscanandpayrecharge",
-                            title = "Kotak 811",
-                            text = testText,
-                        )
-                        if (parsed != null) {
-                            testResult = "✓ Extracted: ${parsed.type.name} of ₹${parsed.amountMinor / 100} for '${parsed.note}'"
-                        } else {
-                            testResult = "✗ Could not extract payment info from this text"
+                        when (
+                            val outcome = PaymentNotificationParser.parseWithDiagnostics(
+                                packageName = "com.kotak811mobilebankingapp.instantsavingsupiscanandpayrecharge",
+                                title = testTitle,
+                                text = testText,
+                                defaultCurrency = state.homeCurrency,
+                            )
+                        ) {
+                            is ParseOutcome.Success -> {
+                                val parsed = outcome.parsed
+                                val inferredId = if (parsed.type == TransactionType.INCOME) {
+                                    100L
+                                } else {
+                                    CategoryInferer.infer(
+                                        note = parsed.note,
+                                        rawText = "$testTitle $testText",
+                                        categories = state.categories,
+                                        recentNotes = emptyList(),
+                                    ) ?: 8L
+                                }
+                                val categoryName = state.categories.find { it.id == inferredId }?.name
+                                    ?: if (parsed.type == TransactionType.INCOME) "Income" else "Miscellaneous"
+                                val formattedAmount = Money.formatMinorCompact(parsed.amountMinor, parsed.currencyCode)
+                                val utrLine = parsed.utrRef?.let { "\nUTR: $it" } ?: ""
+                                testResultSuccess = true
+                                testResultText = "✓ ${parsed.type.name} · $formattedAmount\n" +
+                                    "Note: ${parsed.note}\n" +
+                                    "Category: $categoryName$utrLine"
+                            }
+                            is ParseOutcome.Rejected -> {
+                                testResultSuccess = false
+                                testResultText = "✗ Rejected (${outcome.reason.name}): ${outcome.detail}"
+                            }
                         }
                     },
                     shape = RoundedCornerShape(16.dp),

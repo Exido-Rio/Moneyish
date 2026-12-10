@@ -127,7 +127,7 @@
 
         <!-- Amount & Target -->
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:baselineAligned="true"
@@ -139,17 +139,25 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/inter_semibold"
                 android:includeFontPadding="false"
+                android:maxLines="1"
                 android:text="₹20,100"
                 android:textColor="#FFFFFF"
                 android:textSize="33sp" />
 
             <TextView
                 android:id="@+id/widget_goal_target"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:autoSizeMaxTextSize="13.5sp"
+                android:autoSizeMinTextSize="9sp"
+                android:autoSizeStepGranularity="0.5sp"
+                android:autoSizeTextType="uniform"
+                android:ellipsize="end"
                 android:fontFamily="@font/inter_medium"
                 android:includeFontPadding="false"
+                android:maxLines="1"
                 android:text="of ₹55,000"
                 android:textColor="#8A8A93"
                 android:textSize="13.5sp" />

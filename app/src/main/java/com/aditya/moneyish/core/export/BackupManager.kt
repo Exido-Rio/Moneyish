@@ -110,6 +110,8 @@ class BackupManager(private val database: MoneyishDatabase) {
                     source = it.source,
                     externalRef = it.externalRef,
                     isOneOff = it.isOneOff,
+                    captureFlag = it.captureFlag,
+                    utrRef = it.utrRef,
                 )
             },
             recurringBills = recurringBills,
@@ -157,6 +159,8 @@ class BackupManager(private val database: MoneyishDatabase) {
                     source = it.source,
                     externalRef = it.externalRef,
                     isOneOff = it.isOneOff,
+                    captureFlag = it.captureFlag,
+                    utrRef = it.utrRef,
                 )
             },
             budgets = backup.monthlyBudgets.map {

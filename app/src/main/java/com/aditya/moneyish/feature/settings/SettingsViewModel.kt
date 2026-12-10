@@ -43,7 +43,6 @@ data class SettingsUiState(
     val capturedPackages: Set<String> = emptySet(),
     val defaultCaptureAccount: String = "Bank",
     val totalTransactions: Int = 0,
-    val earliestTransactionTimestamp: Long? = null,
     val categories: List<CategoryEntity> = emptyList(),
     val recurringBills: List<RecurringBillEntity> = emptyList(),
     val upcomingBill: RecurringBillEntity? = null,
@@ -57,9 +56,9 @@ data class SettingsUiState(
     val goalsCount: Int = 0,
     val activeGoalTitle: String? = null,
     val activeGoalProgress: Int = 0,
-    val capsCount: Int = 0,
     val topCategoryName: String? = null,
     val topCategorySpendMinor: Long = 0L,
+    val todaySpendMinor: Long = 0L,
     val lastBackupTimestamp: Long? = null,
     val autoBackupEnabled: Boolean = true,
     val autoBackupSnapshots: List<AutoBackupSnapshot> = emptyList(),
@@ -182,13 +181,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             combine(
                 transactionRepository.observeCount(),
-                transactionRepository.observeEarliestTimestamp(),
                 categoryRepository.observeAll(),
-            ) { count, earliest, cats ->
+            ) { count, cats ->
                 _uiState.update {
                     it.copy(
                         totalTransactions = count,
-                        earliestTransactionTimestamp = earliest,
                         categories = cats,
                     )
                 }
@@ -244,10 +241,7 @@ class SettingsViewModel(
         }
 
         viewModelScope.launch {
-            combine(
-                goalRepository.observeGoals(),
-                goalRepository.observeCaps(),
-            ) { goals, caps ->
+            goalRepository.observeGoals().collect { goals ->
                 val activeGoal = goals.firstOrNull()
                 val progress = activeGoal?.progressPercent ?: 0
                 _uiState.update {
@@ -255,10 +249,9 @@ class SettingsViewModel(
                         goalsCount = goals.size,
                         activeGoalTitle = activeGoal?.name,
                         activeGoalProgress = progress,
-                        capsCount = caps.size,
                     )
                 }
-            }.collect {}
+            }
         }
 
         viewModelScope.launch {
@@ -276,6 +269,14 @@ class SettingsViewModel(
                     )
                 }
             }.collect {}
+        }
+
+        viewModelScope.launch {
+            val todayStart = Periods.toMillis(LocalDate.now())
+            val todayEnd = todayStart + 86_399_999L
+            transactionRepository.observeMonthTotal(TransactionType.EXPENSE, todayStart, todayEnd).collect { todaySpend ->
+                _uiState.update { it.copy(todaySpendMinor = todaySpend) }
+            }
         }
     }
 
@@ -441,22 +442,38 @@ class SettingsViewModel(
         }
     }
 
+    fun cleanLegacyCapturedNotes(onDone: (Int) -> Unit) {
+        viewModelScope.launch {
+            val count = transactionRepository.cleanLegacyCapturedNotes { raw ->
+                com.aditya.moneyish.core.notifications.PaymentNotificationParser.scrubCapturedNote(raw)
+            }
+            onDone(count)
+        }
+    }
+
     fun addRecurringBill(
         title: String,
         amountMinor: Long,
         dueDay: Int,
+        countForCurrentMonth: Boolean = false,
         categoryId: Long = 6L,
         account: String = "Bank",
     ) {
         viewModelScope.launch {
+            val clampedDay = dueDay.coerceIn(1, 31)
+            val initialPaidKey = RecurringBillRepository.initialLastPaidMonthKeyForNewBill(
+                dueDayOfMonth = clampedDay,
+                countForCurrentMonth = countForCurrentMonth,
+            )
             recurringBillRepository.save(
                 RecurringBillEntity(
                     id = 0,
                     title = title.trim(),
                     amountMinor = amountMinor,
-                    dueDayOfMonth = dueDay.coerceIn(1, 31),
+                    dueDayOfMonth = clampedDay,
                     categoryId = categoryId,
                     accountName = account,
+                    lastPaidMonthKey = initialPaidKey,
                 ),
             )
         }

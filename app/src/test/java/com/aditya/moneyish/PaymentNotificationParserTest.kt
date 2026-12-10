@@ -1,20 +1,23 @@
 package com.aditya.moneyish
 
 import com.aditya.moneyish.core.money.TransactionType
+import com.aditya.moneyish.core.notifications.ParseOutcome
+import com.aditya.moneyish.core.notifications.ParseRejectReason
 import com.aditya.moneyish.core.notifications.PaymentNotificationParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PaymentNotificationParserTest {
 
     private val kotakPkg = "com.kotak811mobilebankingapp.instantsavingsupiscanandpayrecharge"
     private val gpayPkg = "com.google.android.apps.nbu.paisa.user"
+    private val phonePePkg = "com.phonepe.app"
 
     @Test
     fun rejectsFdApprovedOffer() {
-        // User reported issue: "fd approved offer 56600"
         val parsed1 = PaymentNotificationParser.parse(
             packageName = kotakPkg,
             title = "Kotak Bank",
@@ -81,7 +84,7 @@ class PaymentNotificationParserTest {
     }
 
     @Test
-    fun rejectsUnpaidBillDuesAndReminders() {
+    fun rejectsUnpaidBillDuesAndCollectRequests() {
         assertNull(
             PaymentNotificationParser.parse(
                 packageName = kotakPkg,
@@ -91,10 +94,29 @@ class PaymentNotificationParserTest {
         )
         assertNull(
             PaymentNotificationParser.parse(
-                packageName = kotakPkg,
+                packageName = phonePePkg,
                 title = "PhonePe",
-                text = "Rahul has requested Rs 500 from you on PhonePe",
+                text = "Rahul has requested money of Rs 500 from you on PhonePe",
             ),
+        )
+        val collectOutcome = PaymentNotificationParser.parseWithDiagnostics(
+            packageName = gpayPkg,
+            title = "Payment request",
+            text = "Rahul sent you a payment request of ₹500",
+        )
+        assertEquals(
+            ParseOutcome.Rejected(ParseRejectReason.BILL_DUE_OR_REQUEST),
+            collectOutcome,
+        )
+
+        val approveOutcome = PaymentNotificationParser.parseWithDiagnostics(
+            packageName = phonePePkg,
+            title = "PhonePe",
+            text = "Approve request of Rs 299 from Netflix",
+        )
+        assertEquals(
+            ParseOutcome.Rejected(ParseRejectReason.BILL_DUE_OR_REQUEST),
+            approveOutcome,
         )
     }
 
@@ -118,18 +140,19 @@ class PaymentNotificationParserTest {
 
     @Test
     fun rejectsPureBalanceAlerts() {
-        assertNull(
-            PaymentNotificationParser.parse(
-                packageName = kotakPkg,
-                title = "Kotak Bank",
-                text = "Your A/c balance is Rs. 15,200 as of 12-Nov.",
-            ),
+        val outcome = PaymentNotificationParser.parseWithDiagnostics(
+            packageName = kotakPkg,
+            title = "Kotak Bank",
+            text = "Your A/c balance is Rs. 15,200 as of 12-Nov.",
+        )
+        assertEquals(
+            ParseOutcome.Rejected(ParseRejectReason.NO_TRANSACTION_VERB),
+            outcome,
         )
     }
 
     @Test
     fun acceptsValidExpenses() {
-        // Kotak SMS with available balance at end
         val kotakDebit = PaymentNotificationParser.parse(
             packageName = kotakPkg,
             title = "Kotak 811",
@@ -140,7 +163,6 @@ class PaymentNotificationParserTest {
         assertEquals(TransactionType.EXPENSE, kotakDebit.type)
         assertEquals("Swiggy", kotakDebit.note)
 
-        // Google Pay
         val gpayDebit = PaymentNotificationParser.parse(
             packageName = gpayPkg,
             title = "Paid ₹350 to McDonald's",
@@ -151,9 +173,8 @@ class PaymentNotificationParserTest {
         assertEquals(TransactionType.EXPENSE, gpayDebit.type)
         assertEquals("McDonald's", gpayDebit.note)
 
-        // PhonePe
         val phonepeDebit = PaymentNotificationParser.parse(
-            packageName = "com.phonepe.app",
+            packageName = phonePePkg,
             title = "PhonePe",
             text = "Payment to Uber ₹161 successful",
         )
@@ -164,7 +185,72 @@ class PaymentNotificationParserTest {
     }
 
     @Test
-    fun acceptsValidIncome() {
+    fun stripsTrailingStatusBoilerplateAndTyposFromMerchantNote() {
+        val nitish = PaymentNotificationParser.parse(
+            packageName = kotakPkg,
+            title = "Kotak 811",
+            text = "Paid ₹500 to Nitish singg debited sucesfully",
+        )
+        assertNotNull(nitish)
+        assertEquals(TransactionType.EXPENSE, nitish!!.type)
+        assertEquals(50000L, nitish.amountMinor)
+        assertEquals("Nitish Singg", nitish.note)
+
+        val nitishTitle = PaymentNotificationParser.parse(
+            packageName = gpayPkg,
+            title = "Paid ₹500 to Nitish singg debited sucesfully",
+            text = "Completed via UPI",
+        )
+        assertNotNull(nitishTitle)
+        assertEquals("Nitish Singg", nitishTitle!!.note)
+
+        val mamta = PaymentNotificationParser.parse(
+            packageName = gpayPkg,
+            title = "Sent ₹370 to MAMTA SINGH",
+            text = "Amount paid from XX1234",
+        )
+        assertNotNull(mamta)
+        assertEquals(37000L, mamta!!.amountMinor)
+        assertEquals("Mamta Singh", mamta.note)
+
+        val nitishAsTitleOnly = PaymentNotificationParser.parse(
+            packageName = kotakPkg,
+            title = "Nitish singg debited sucesfully",
+            text = "₹500 debited from A/c XX1234",
+        )
+        assertNotNull(nitishAsTitleOnly)
+        assertEquals(50000L, nitishAsTitleOnly!!.amountMinor)
+        assertEquals("Nitish Singg", nitishAsTitleOnly.note)
+
+        val commudleTitleNoise = PaymentNotificationParser.parse(
+            packageName = kotakPkg,
+            title = "Commudle Amount Debited",
+            text = "Paid ₹499 via UPI",
+        )
+        assertNotNull(commudleTitleNoise)
+        assertEquals(49900L, commudleTitleNoise!!.amountMinor)
+        assertEquals("Commudle", commudleTitleNoise.note)
+    }
+
+    @Test
+    fun parsesMultilineBigTextInboxLinesAndExtractsUtr() {
+        val parsed = PaymentNotificationParser.parse(
+            packageName = kotakPkg,
+            title = "Paid ₹499 to Commudle",
+            text = "Amount Debited: ₹499",
+            bigText = "Paid ₹499 to Commudle\nAmount Debited: ₹499\nUPI Ref: 432109876543",
+            lines = listOf("UPI Ref: 432109876543", "Avail Bal: ₹12,000"),
+        )
+        assertNotNull(parsed)
+        assertEquals(TransactionType.EXPENSE, parsed!!.type)
+        assertEquals(49900L, parsed.amountMinor)
+        assertEquals("Commudle", parsed.note)
+        assertEquals("432109876543", parsed.utrRef)
+        assertEquals("utr_432109876543", parsed.externalRef)
+    }
+
+    @Test
+    fun acceptsValidIncomeAndCashbackCredits() {
         val income = PaymentNotificationParser.parse(
             packageName = gpayPkg,
             title = "Google Pay",
@@ -184,19 +270,168 @@ class PaymentNotificationParserTest {
         assertEquals(2500000L, salary!!.amountMinor)
         assertEquals(TransactionType.INCOME, salary.type)
         assertEquals("ACME Corp", salary.note)
+
+        val cashbackCredit = PaymentNotificationParser.parse(
+            packageName = phonePePkg,
+            title = "PhonePe",
+            text = "Received ₹25 cashback on PhonePe",
+        )
+        assertNotNull(cashbackCredit)
+        assertEquals(2500L, cashbackCredit!!.amountMinor)
+        assertEquals(TransactionType.INCOME, cashbackCredit.type)
     }
 
     @Test
-    fun acceptsRealDebitEvenWithPromoFooter() {
-        val debitWithFooter = PaymentNotificationParser.parse(
+    fun classifiesMixedDirectionAndPromoFootersCorrectly() {
+        val debitWithCreditedTo = PaymentNotificationParser.parse(
             packageName = kotakPkg,
-            title = "HDFC Bank",
-            text = "Rs 350.00 debited from A/c XX1234 to Zomato. Avail pre-approved loan at bit.ly/bank",
+            title = "Kotak Bank",
+            text = "Rs 899 debited from A/c XX1234, credited to Swiggy via UPI",
         )
-        assertNotNull(debitWithFooter)
-        assertEquals(35000L, debitWithFooter!!.amountMinor)
-        assertEquals(TransactionType.EXPENSE, debitWithFooter.type)
-        assertEquals("Zomato", debitWithFooter.note)
+        assertNotNull(debitWithCreditedTo)
+        assertEquals(TransactionType.EXPENSE, debitWithCreditedTo!!.type)
+        assertEquals(89900L, debitWithCreditedTo.amountMinor)
+        assertEquals("Swiggy", debitWithCreditedTo.note)
+
+        val debitWithCashbackPromo = PaymentNotificationParser.parse(
+            packageName = gpayPkg,
+            title = "Google Pay",
+            text = "Paid ₹450 to Swiggy. Earn ₹25 cashback on your next order!",
+        )
+        assertNotNull(debitWithCashbackPromo)
+        assertEquals(TransactionType.EXPENSE, debitWithCashbackPromo!!.type)
+        assertEquals(45000L, debitWithCashbackPromo.amountMinor)
+        assertEquals("Swiggy", debitWithCashbackPromo.note)
+
+        val salaryWithLoanFooter = PaymentNotificationParser.parse(
+            packageName = kotakPkg,
+            title = "Kotak Bank",
+            text = "Rs 25,000 credited to your A/c XX1234 from ACME Corp. Avail pre-approved loan of Rs 2,00,000!",
+        )
+        assertNotNull(salaryWithLoanFooter)
+        assertEquals(TransactionType.INCOME, salaryWithLoanFooter!!.type)
+        assertEquals(2500000L, salaryWithLoanFooter.amountMinor)
+        assertEquals("ACME Corp", salaryWithLoanFooter.note)
+    }
+
+    @Test
+    fun ignoresBalanceAndLimitAmountsBeforeTransactionAmount() {
+        val availBalFirst = PaymentNotificationParser.parse(
+            packageName = kotakPkg,
+            title = "Kotak 811",
+            text = "Avail Bal: Rs 14,254.00. Payment to Swiggy Rs 500 completed",
+        )
+        assertNotNull(availBalFirst)
+        assertEquals(50000L, availBalFirst!!.amountMinor)
+        assertEquals("Swiggy", availBalFirst.note)
+
+        val avlLimitFirst = PaymentNotificationParser.parse(
+            packageName = "com.dreamplug.androidapp",
+            title = "Card Alert",
+            text = "Avl Lmt Rs 50,000. Spent Rs 1,200 at Amazon",
+        )
+        assertNotNull(avlLimitFirst)
+        assertEquals(120000L, avlLimitFirst!!.amountMinor)
+        assertEquals("Amazon", avlLimitFirst.note)
+    }
+
+    @Test
+    fun supportsMultiCurrencyAmounts() {
+        val usd = PaymentNotificationParser.parse(
+            packageName = gpayPkg,
+            title = "Card Alert",
+            text = "$24.50 paid to Netflix",
+        )
+        assertNotNull(usd)
+        assertEquals("USD", usd!!.currencyCode)
+        assertEquals(2450L, usd.amountMinor)
+        assertEquals("Netflix", usd.note)
+
+        val eur = PaymentNotificationParser.parse(
+            packageName = gpayPkg,
+            title = "Card Alert",
+            text = "€12.00 spent at Cafe Roma",
+        )
+        assertNotNull(eur)
+        assertEquals("EUR", eur!!.currencyCode)
+        assertEquals(1200L, eur.amountMinor)
+        assertEquals("Cafe Roma", eur.note)
+
+        val gbp = PaymentNotificationParser.parse(
+            packageName = gpayPkg,
+            title = "Card Alert",
+            text = "£18.75 paid to Boots",
+        )
+        assertNotNull(gbp)
+        assertEquals("GBP", gbp!!.currencyCode)
+        assertEquals(1875L, gbp.amountMinor)
+        assertEquals("Boots", gbp.note)
+    }
+
+    @Test
+    fun handlesVpaCleanupAndGenericTitleFallback() {
+        val readableVpa = PaymentNotificationParser.parse(
+            packageName = gpayPkg,
+            title = "Google Pay",
+            text = "Paid ₹120 to rahul.sharma@okhdfcbank via UPI",
+        )
+        assertNotNull(readableVpa)
+        assertEquals("Rahul Sharma", readableVpa!!.note)
+
+        val syntheticQrFallback = PaymentNotificationParser.parse(
+            packageName = "net.one97.paytm",
+            title = "Paytm",
+            text = "Paid ₹80 to paytmqr28100505@paytm",
+        )
+        assertNotNull(syntheticQrFallback)
+        assertTrue(syntheticQrFallback!!.note.isNotBlank())
+
+        val genericTitle = PaymentNotificationParser.parse(
+            packageName = kotakPkg,
+            title = "Transaction Alert",
+            text = "Rs 250.00 debited from A/c XX1234",
+        )
+        assertNotNull(genericTitle)
+        assertEquals("Payment", genericTitle!!.note)
+    }
+
+    @Test
+    fun scrubCapturedNoteRemovesLegacyPrefixesAndStatusNoise() {
+        assertEquals(
+            "Nitish Singg",
+            PaymentNotificationParser.scrubCapturedNote("[Possible duplicate] Nitish singg debited sucesfully"),
+        )
+        assertEquals(
+            "Commudle",
+            PaymentNotificationParser.scrubCapturedNote("Commudle Amount Debited"),
+        )
+        assertEquals(
+            "HDFC Bank",
+            PaymentNotificationParser.scrubCapturedNote("[Possible transfer] HDFC Bank"),
+        )
+    }
+
+    @Test
+    fun parseWithDiagnosticsReportsSpecificRejectionReasons() {
+        assertEquals(
+            ParseOutcome.Rejected(ParseRejectReason.EMPTY),
+            PaymentNotificationParser.parseWithDiagnostics(kotakPkg, "", ""),
+        )
+        assertEquals(
+            ParseOutcome.Rejected(ParseRejectReason.OTP_OR_SECURITY),
+            PaymentNotificationParser.parseWithDiagnostics(kotakPkg, "Bank", "OTP 445566 for Rs 500"),
+        )
+        assertEquals(
+            ParseOutcome.Rejected(ParseRejectReason.FAILED_OR_DECLINED),
+            PaymentNotificationParser.parseWithDiagnostics(kotakPkg, "Bank", "Payment of Rs 500 failed"),
+        )
+        assertEquals(
+            ParseOutcome.Rejected(ParseRejectReason.PROMO_OR_OFFER),
+            PaymentNotificationParser.parseWithDiagnostics(kotakPkg, "Bank", "Pre-approved loan offer of Rs 50000"),
+        )
+        assertEquals(
+            ParseOutcome.Rejected(ParseRejectReason.BALANCE_ONLY_OR_NO_AMOUNT),
+            PaymentNotificationParser.parseWithDiagnostics(kotakPkg, "Bank", "Paid via UPI. Avail Bal: Rs 5,000"),
+        )
     }
 }
-

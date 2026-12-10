@@ -211,4 +211,50 @@ class BackupCodecTest {
         val output = BackupCrypto.decrypt(plainBytes)
         assertEquals("{\"test\":123}", output.toString(Charsets.UTF_8))
     }
+
+    @Test
+    fun `round-trips utrRef and captureFlag and remains backward compatible without them`() {
+        val capturedTx = TransactionDto(
+            type = "EXPENSE",
+            amountMinor = 49_900L,
+            currencyCode = "INR",
+            fxRate = null,
+            categoryId = 8L,
+            note = "Commudle",
+            timestamp = 2_000L,
+            source = "AUTO_KOTAK",
+            externalRef = "utr_432109876543",
+            utrRef = "432109876543",
+            captureFlag = "DUPLICATE",
+        )
+        val withCapture = backup.copy(transactions = backup.transactions + capturedTx)
+        val decoded = BackupCodec.decode(BackupCodec.encode(withCapture))
+        assertEquals(withCapture, decoded)
+        assertEquals("432109876543", decoded.transactions.last().utrRef)
+        assertEquals("DUPLICATE", decoded.transactions.last().captureFlag)
+
+        val v2WithoutCaptureMeta = """
+            {
+              "schemaVersion": 2,
+              "exportedAtEpochMillis": 1000,
+              "homeCurrencyCode": "INR",
+              "openingBalanceMinor": 0,
+              "transactions": [
+                {
+                  "type": "EXPENSE",
+                  "amountMinor": 35000,
+                  "currencyCode": "INR",
+                  "categoryId": 1,
+                  "note": "Swiggy",
+                  "timestamp": 1700000000000,
+                  "source": "AUTO_GPAY"
+                }
+              ]
+            }
+        """.trimIndent()
+        val legacyDecoded = BackupCodec.decode(v2WithoutCaptureMeta)
+        assertEquals(1, legacyDecoded.transactions.size)
+        assertEquals(null, legacyDecoded.transactions[0].utrRef)
+        assertEquals(null, legacyDecoded.transactions[0].captureFlag)
+    }
 }

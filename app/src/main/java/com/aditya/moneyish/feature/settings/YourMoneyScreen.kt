@@ -87,6 +87,7 @@ fun YourMoneyScreen(
     var showSavingPotsSheet by remember { mutableStateOf(false) }
     var showBudgetSheet by remember { mutableStateOf(false) }
     var showNetWorthSheet by remember { mutableStateOf(false) }
+    var showOpeningBalanceSheet by remember { mutableStateOf(false) }
 
     var budgetInput by remember(state.budgetMinor) {
         mutableStateOf(
@@ -117,17 +118,17 @@ fun YourMoneyScreen(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Grouped Apple-style Inset Card matching Image 10 exactly
+            // Grouped Apple-style Inset Card for money settings
             SettingSectionCard {
                 // 1. Spaces
-                val spacesTrailing = Money.formatMinorWhole(state.netWorthMinor, state.homeCurrency)
                 SettingRow(
                     title = "Spaces",
-                    subtitle = "Personal · left this month",
+                    subtitle = "Personal · Multi-space support upcoming",
                     icon = Icons.Rounded.Layers,
                     iconBgColor = Color(0xFFF43F5E).copy(alpha = 0.2f),
                     iconTint = Color(0xFFFDA4AF),
-                    trailingText = spacesTrailing,
+                    trailingBadge = "Upcoming",
+                    showChevron = false,
                     onClick = { showSpacesSheet = true },
                 )
                 SettingDivider(startIndent = 66.dp)
@@ -185,7 +186,9 @@ fun YourMoneyScreen(
                 val recSubtitle = "${state.recurringBills.size} ${if (state.recurringBills.size == 1) "bill" else "bills"} a month"
                 val recTrailing = if (totalRecurringMinor > 0) {
                     Money.formatMinorWhole(totalRecurringMinor, state.homeCurrency)
-                } else "₹0"
+                } else {
+                    Money.formatMinorWhole(0L, state.homeCurrency)
+                }
                 SettingRow(
                     title = "Recurring",
                     subtitle = recSubtitle,
@@ -204,7 +207,8 @@ fun YourMoneyScreen(
                     icon = Icons.Rounded.Savings,
                     iconBgColor = Color(0xFFD97706).copy(alpha = 0.2f),
                     iconTint = Color(0xFFFBBF24),
-                    trailingText = "None yet",
+                    trailingBadge = "Upcoming",
+                    showChevron = false,
                     onClick = { showSavingPotsSheet = true },
                 )
                 SettingDivider(startIndent = 66.dp)
@@ -335,7 +339,7 @@ fun YourMoneyScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Opening capital & active accounts",
+                    text = "Single account active · Multi-account tracking is upcoming",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textTertiary,
                 )
@@ -362,7 +366,7 @@ fun YourMoneyScreen(
                                 color = colors.textPrimary,
                             )
                             Text(
-                                text = "Default capture account",
+                                text = "Default capture account: ${state.defaultCaptureAccount}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textTertiary,
                             )
@@ -388,13 +392,15 @@ fun YourMoneyScreen(
                                 Money.formatDecimal(state.openingBalanceMinor, state.homeCurrency)
                             } else ""
                             showAccountsSheet = false
-                            // User can edit opening balance below
-                        }
-                        .background(colors.surfaceHigh)
-                        .padding(16.dp),
+                            showOpeningBalanceSheet = true
+                        },
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surfaceHigh,
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -405,7 +411,7 @@ fun YourMoneyScreen(
                                 color = colors.textPrimary,
                             )
                             Text(
-                                text = "Starting balance across your accounts",
+                                text = "Tap to adjust your starting balance",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textTertiary,
                             )
@@ -414,7 +420,7 @@ fun YourMoneyScreen(
                         Text(
                             text = Money.formatMinorWhole(state.openingBalanceMinor, state.homeCurrency),
                             style = MaterialTheme.typography.titleSmall,
-                            color = colors.textPrimary,
+                            color = colors.income,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -550,38 +556,47 @@ fun YourMoneyScreen(
 
                 Spacer(Modifier.height(16.dp))
 
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.height(300.dp),
-                ) {
-                    items(state.recurringBills) { bill ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(colors.surfaceHigh)
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column {
+                if (state.recurringBills.isEmpty()) {
+                    Text(
+                        text = "No recurring bills yet. Add and schedule them under Settings → Reminders & widgets.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textTertiary,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.height(300.dp),
+                    ) {
+                        items(state.recurringBills) { bill ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.surfaceHigh)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column {
+                                    Text(
+                                        text = bill.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.textPrimary,
+                                    )
+                                    Text(
+                                        text = "Due day ${bill.dueDayOfMonth} of month",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.textTertiary,
+                                    )
+                                }
                                 Text(
-                                    text = bill.title,
+                                    text = Money.formatMinorWhole(bill.amountMinor, state.homeCurrency),
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = colors.textPrimary,
-                                )
-                                Text(
-                                    text = "Due day ${bill.dueDayOfMonth} of month",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.textTertiary,
+                                    color = colors.income,
+                                    fontWeight = FontWeight.Bold,
                                 )
                             }
-                            Text(
-                                text = Money.formatMinorWhole(bill.amountMinor, state.homeCurrency),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.income,
-                                fontWeight = FontWeight.Bold,
-                            )
                         }
                     }
                 }
@@ -740,7 +755,7 @@ fun YourMoneyScreen(
         AmountInputBottomSheet(
             title = "Monthly Budget",
             subtitle = "Target spending limit for this month",
-            currencySymbol = if (state.homeCurrency.equals("INR", ignoreCase = true)) "₹" else state.homeCurrency,
+            currencySymbol = Money.currencySymbol(state.homeCurrency),
             currencyCode = state.homeCurrency,
             value = budgetInput,
             onValueChange = { budgetInput = it },
@@ -751,6 +766,24 @@ fun YourMoneyScreen(
                 showBudgetSheet = false
             },
             onDismiss = { showBudgetSheet = false },
+        )
+    }
+
+    if (showOpeningBalanceSheet) {
+        AmountInputBottomSheet(
+            title = "Opening Balance",
+            subtitle = "Starting balance across your account",
+            currencySymbol = Money.currencySymbol(state.homeCurrency),
+            currencyCode = state.homeCurrency,
+            value = openingInput,
+            onValueChange = { openingInput = it },
+            quickPresets = listOf(0L, 10000L, 50000L, 100000L),
+            onSave = {
+                val minor = Money.parseToMinor(openingInput, state.homeCurrency) ?: 0L
+                viewModel.setOpeningBalance(minor)
+                showOpeningBalanceSheet = false
+            },
+            onDismiss = { showOpeningBalanceSheet = false },
         )
     }
 
@@ -945,9 +978,7 @@ private fun AmountInputBottomSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 quickPresets.forEach { amount ->
-                    val label = if (amount == 0L) "₹0" else {
-                        Money.formatMinorCompact(amount * 100L, currencyCode)
-                    }
+                    val label = Money.formatMinorCompact(amount * 100L, currencyCode)
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = colors.surfaceHigh,

@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecurringBillEntity::class,
         PinnedItemEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class MoneyishDatabase : RoomDatabase() {
@@ -109,16 +109,11 @@ abstract class MoneyishDatabase : RoomDatabase() {
                         "`lastPaidMonthKey` TEXT, " +
                         "`createdAt` INTEGER NOT NULL)",
                 )
-                val now = System.currentTimeMillis()
-                db.execSQL(
-                    "INSERT INTO `recurring_bills` (`title`, `amountMinor`, `dueDayOfMonth`, `categoryId`, `accountName`, `lastPaidMonthKey`, `createdAt`) " +
-                        "VALUES ('Recharge', 34900, 3, 6, 'Bank', NULL, $now)",
-                )
             }
         }
 
         /**
-         * v4 → v5: pinned_items(type, refId, position) table for Phase 2 Insights pinned strip.
+         * v4 → v5: pinned_items(type, refId, position) table for Control & Insights pinned strip.
          */
         private val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -150,6 +145,28 @@ abstract class MoneyishDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v7 → v8: transactions gain `captureFlag` and `utrRef` for structured duplicate/transfer
+         * tagging and deterministic UTR deduplication, plus cleanup of legacy duplicate note prefixes.
+         */
+        private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `captureFlag` TEXT")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `utrRef` TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_utrRef` ON `transactions` (`utrRef`)")
+                db.execSQL(
+                    "UPDATE `transactions` SET `captureFlag` = 'DUPLICATE', " +
+                        "`note` = TRIM(SUBSTR(`note`, LENGTH('[Possible duplicate] ') + 1)) " +
+                        "WHERE `note` LIKE '[Possible duplicate] %'",
+                )
+                db.execSQL(
+                    "UPDATE `transactions` SET `captureFlag` = 'SELF_TRANSFER', " +
+                        "`note` = TRIM(SUBSTR(`note`, LENGTH('[Possible transfer] ') + 1)) " +
+                        "WHERE `note` LIKE '[Possible transfer] %'",
+                )
+            }
+        }
+
         val ALL_MIGRATIONS = arrayOf<androidx.room.migration.Migration>(
             MIGRATION_1_2,
             MIGRATION_2_3,
@@ -157,6 +174,7 @@ abstract class MoneyishDatabase : RoomDatabase() {
             MIGRATION_4_5,
             MIGRATION_5_6,
             MIGRATION_6_7,
+            MIGRATION_7_8,
         )
     }
 }
@@ -189,10 +207,5 @@ object CategorySeed {
                 arrayOf(c.id, c.name, c.type, if (c.isUserCreated) 1 else 0, c.icon),
             )
         }
-        val now = System.currentTimeMillis()
-        db.execSQL(
-            "INSERT INTO recurring_bills (title, amountMinor, dueDayOfMonth, categoryId, accountName, lastPaidMonthKey, createdAt) " +
-                "VALUES ('Recharge', 34900, 3, 6, 'Bank', NULL, $now)",
-        )
     }
 }

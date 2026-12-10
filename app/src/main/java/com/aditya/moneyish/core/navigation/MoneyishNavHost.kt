@@ -11,13 +11,14 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.aditya.moneyish.core.design.MotionTokens
+import com.aditya.moneyish.core.design.components.NAV_PAGE_HOME
 import com.aditya.moneyish.feature.home.HomePager
 import com.aditya.moneyish.feature.moneyflow.MoneyFlowScreen
+import com.aditya.moneyish.feature.onboarding.OnboardingScreen
 import com.aditya.moneyish.feature.settings.AppearanceScreen
 import com.aditya.moneyish.feature.settings.BankAppsCaptureScreen
 import com.aditya.moneyish.feature.settings.HelpAboutScreen
 import com.aditya.moneyish.feature.settings.LoggingFasterScreen
-import com.aditya.moneyish.feature.settings.PrivacyScreen
 import com.aditya.moneyish.feature.settings.RemindersScreen
 import com.aditya.moneyish.feature.settings.SettingsHubScreen
 import com.aditya.moneyish.feature.settings.SettingsViewModel
@@ -31,7 +32,9 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun MoneyishNavHost(
     navController: NavHostController,
-    initialPage: Int = 2,
+    initialPage: Int = NAV_PAGE_HOME,
+    pendingEditTransactionId: Long? = null,
+    onConsumePendingEditTransaction: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val enter = fadeIn(tween(MotionTokens.DurationBase, easing = MotionTokens.EaseEmphasized)) +
@@ -55,6 +58,8 @@ fun MoneyishNavHost(
         composable(Routes.HOME) {
             HomePager(
                 initialPage = initialPage,
+                pendingEditTransactionId = pendingEditTransactionId,
+                onConsumePendingEditTransaction = onConsumePendingEditTransaction,
                 onOpenSettingsRoute = { route -> navController.navigate(route) },
             )
         }
@@ -115,17 +120,17 @@ fun MoneyishNavHost(
             )
         }
 
-        composable(Routes.SETTINGS_PRIVACY) {
-            val vm: SettingsViewModel = koinViewModel()
-            PrivacyScreen(
-                viewModel = vm,
-                onBack = { navController.popBackStack() },
-            )
-        }
-
         composable(Routes.SETTINGS_HELP) {
             HelpAboutScreen(
                 onBack = { navController.popBackStack() },
+                onReplayOnboarding = { navController.navigate(Routes.ONBOARDING) },
+            )
+        }
+
+        composable(Routes.ONBOARDING) {
+            OnboardingScreen(
+                isReplay = true,
+                onFinished = { navController.popBackStack() },
             )
         }
     }

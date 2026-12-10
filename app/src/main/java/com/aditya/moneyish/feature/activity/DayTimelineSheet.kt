@@ -301,6 +301,7 @@ fun DayTimelineSheet(
                         title = titleText,
                         categoryName = item.category.name,
                         accountSource = accountSource,
+                        captureFlag = item.transaction.captureFlag,
                         amountMinor = item.transaction.amountMinor,
                         currencyCode = item.transaction.currencyCode,
                         isExpense = item.transaction.type == TransactionType.EXPENSE.name,
@@ -325,6 +326,7 @@ private fun TimelineRowItem(
     title: String,
     categoryName: String,
     accountSource: String,
+    captureFlag: String?,
     amountMinor: Long,
     currencyCode: String,
     isExpense: Boolean,
@@ -393,6 +395,12 @@ private fun TimelineRowItem(
 
         // Right Column: Title + Subtitle
         val colors = MoneyishTheme.colors
+        val flagLabel = when (captureFlag) {
+            "DUPLICATE" -> "Duplicate?"
+            "SELF_TRANSFER" -> "Self-transfer?"
+            "NEEDS_CATEGORY" -> "Needs category"
+            else -> null
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -407,9 +415,9 @@ private fun TimelineRowItem(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "$categoryName · $accountSource",
+                text = listOfNotNull("$categoryName · $accountSource", flagLabel).joinToString(" · "),
                 fontSize = 12.sp,
-                color = TextSubMuted,
+                color = if (flagLabel != null) Color(0xFFF5A524) else TextSubMuted,
             )
         }
 

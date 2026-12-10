@@ -13,7 +13,12 @@ import androidx.room.PrimaryKey
  */
 @Entity(
     tableName = "transactions",
-    indices = [Index("timestamp"), Index("categoryId"), Index(value = ["externalRef"], unique = false)],
+    indices = [
+        Index("timestamp"),
+        Index("categoryId"),
+        Index(value = ["externalRef"], unique = false),
+        Index(value = ["utrRef"], unique = false),
+    ],
 )
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -26,9 +31,11 @@ data class TransactionEntity(
     val timestamp: Long,
     val createdAt: Long,
     val updatedAt: Long,
-    val source: String = "MANUAL", // MANUAL / CAPTURE (later)
-    val externalRef: String? = null, // dedupe key for capture, later
+    val source: String = "MANUAL", // MANUAL / CAPTURE
+    val externalRef: String? = null, // dedupe key for capture
     val isOneOff: Boolean = false,
+    val captureFlag: String? = null, // "DUPLICATE", "SELF_TRANSFER", "NEEDS_CATEGORY", or null
+    val utrRef: String? = null,
 )
 
 /**
@@ -79,8 +86,8 @@ data class AppSettingEntity(
 )
 
 /**
- * Pinned item entity for Phase 2: pinned_item(type, refId, position).
- * Pins selected goals, caps, habits, or quit trackers onto Insights (max 3).
+ * Pinned item entity: pinned_items(type, refId, position).
+ * Pins selected goals, caps, habits, or quit trackers onto Control & Insights (max 3).
  */
 @Entity(tableName = "pinned_items", primaryKeys = ["type", "refId"])
 data class PinnedItemEntity(
@@ -123,4 +130,5 @@ object SettingKeys {
     const val KEY_PINNED_TAB = "insights_active_pinned_tab"
     const val KEY_NOTE_PINNED = "insights_note_pinned_state"
     const val KEY_BOARD_ORDER = "focus_pinned_board_order"
+    const val ONBOARDING_COMPLETED = "onboarding_completed"
 }

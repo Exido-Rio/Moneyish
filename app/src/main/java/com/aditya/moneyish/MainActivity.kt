@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.KeyguardManager
 import android.app.UiModeManager
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -11,12 +12,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,7 +64,10 @@ import androidx.navigation.compose.rememberNavController
 import com.aditya.moneyish.core.data.SettingsRepository
 import com.aditya.moneyish.core.design.LiquidGlassConfig
 import com.aditya.moneyish.core.design.MoneyishTheme
+import com.aditya.moneyish.core.design.MotionTokens
 import com.aditya.moneyish.core.design.components.LiquidAuroraBackdrop
+import com.aditya.moneyish.core.design.components.NAV_PAGE_COUNT
+import com.aditya.moneyish.core.design.components.NAV_PAGE_HOME
 import com.aditya.moneyish.core.design.components.ProvideAuroraBackdrop
 import com.aditya.moneyish.core.design.components.consumePointerPasses
 import com.aditya.moneyish.core.design.components.liquidBackdropSource
@@ -70,19 +77,37 @@ import com.aditya.moneyish.core.design.splash.BrandSplashState
 import com.aditya.moneyish.core.design.splash.SplashColors
 import com.aditya.moneyish.core.design.splash.SplashTiming
 import com.aditya.moneyish.core.navigation.MoneyishNavHost
+import com.aditya.moneyish.core.notifications.NotificationActionReceiver
 import com.aditya.moneyish.core.widget.WidgetUpdater
 import com.aditya.moneyish.feature.home.HomeViewModel
+import com.aditya.moneyish.feature.onboarding.OnboardingScreen
+import com.aditya.moneyish.feature.onboarding.OnboardingViewModel
 import org.koin.android.ext.android.inject
 import org.koin.androidx.compose.koinViewModel
 
 class MainActivity : ComponentActivity() {
 
     private val settingsRepository: SettingsRepository by inject()
+    private var pendingEditTransactionId by mutableStateOf<Long?>(null)
+
+    private fun extractEditTransactionId(intent: Intent?): Long? {
+        val id = intent?.getLongExtra(NotificationActionReceiver.EXTRA_EDIT_TRANSACTION_ID, -1L) ?: -1L
+        return id.takeIf { it > 0L }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractEditTransactionId(intent)?.let { id ->
+            pendingEditTransactionId = id
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 1. System splash screen install before super.onCreate()
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        pendingEditTransactionId = extractEditTransactionId(intent)
 
         // Dismiss system splash immediately when first Compose frame renders
         splashScreen.setKeepOnScreenCondition { false }
@@ -242,9 +267,25 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Collect Home data readiness from Room in parallel
+                // Collect Home data readiness and onboarding resolution from Room in parallel
                 val homeViewModel: HomeViewModel = koinViewModel()
                 val isDataReady by homeViewModel.isDataReady.collectAsStateWithLifecycle()
+
+                val onboardingViewModel: OnboardingViewModel = koinViewModel()
+                val onboardingState by onboardingViewModel.uiState.collectAsStateWithLifecycle()
+                val initialOnboardingCompleted = remember { uiPrefs.getBoolean("onboarding_completed", false) }
+
+                LaunchedEffect(onboardingState.resolved, onboardingState.completed) {
+                    if (onboardingState.resolved) {
+                        uiPrefs.edit().putBoolean("onboarding_completed", onboardingState.completed).apply()
+                    }
+                }
+
+                val showOnboarding = if (!onboardingState.resolved) {
+                    !initialOnboardingCompleted
+                } else {
+                    !onboardingState.completed
+                }
 
                 val auroraBackdropState = rememberLiquidBackdropSourceState()
                 ProvideAuroraBackdrop(auroraBackdropState) {
@@ -264,12 +305,31 @@ class MainActivity : ComponentActivity() {
                             ),
                         )
 
-                        // Main navigation host initializes underneath so Home data and UI are warm
-                        val initialPage = intent?.getIntExtra("target_page", 2) ?: 2
-                        MoneyishNavHost(
-                            navController = rememberNavController(),
-                            initialPage = if (initialPage in 0..4) initialPage else 2,
-                        )
+                        // Main navigation host or first-run onboarding initializes underneath splash
+                        val navController = rememberNavController()
+                        val initialPage = intent?.getIntExtra("target_page", NAV_PAGE_HOME) ?: NAV_PAGE_HOME
+                        AnimatedContent(
+                            targetState = showOnboarding,
+                            transitionSpec = {
+                                fadeIn(tween(MotionTokens.DurationBase)) togetherWith
+                                    fadeOut(tween(MotionTokens.DurationShort))
+                            },
+                            label = "onboarding_gate",
+                        ) { isOnboarding ->
+                            if (isOnboarding) {
+                                OnboardingScreen(
+                                    onFinished = {},
+                                    viewModel = onboardingViewModel,
+                                )
+                            } else {
+                                MoneyishNavHost(
+                                    navController = navController,
+                                    initialPage = if (initialPage in 0 until NAV_PAGE_COUNT) initialPage else NAV_PAGE_HOME,
+                                    pendingEditTransactionId = if (isSessionUnlocked) pendingEditTransactionId else null,
+                                    onConsumePendingEditTransaction = { pendingEditTransactionId = null },
+                                )
+                            }
+                        }
 
                         // In-app animated logo splash overlay (cold start only, when app lock is off)
                         AnimatedVisibility(
@@ -285,7 +345,7 @@ class MainActivity : ComponentActivity() {
                                 ),
                         ) {
                             BrandSplash(
-                                isDataReady = isDataReady,
+                                isDataReady = isDataReady && onboardingState.resolved,
                                 isDark = isDark,
                                 onSplashComplete = {
                                     BrandSplashState.hasShownSplash = true

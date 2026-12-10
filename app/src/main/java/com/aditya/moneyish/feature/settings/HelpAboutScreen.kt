@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SwipeVertical
 import androidx.compose.material.icons.rounded.TouchApp
@@ -73,6 +74,7 @@ private data class HelpBullet(
 fun HelpAboutScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onReplayOnboarding: (() -> Unit)? = null,
 ) {
     val colors = MoneyishTheme.colors
     val isDark = colors.background.luminance() < 0.5f
@@ -165,8 +167,8 @@ fun HelpAboutScreen(
                 SettingSectionHeader("Getting Around")
                 SettingSectionCard {
                     SettingExpandableRow(
-                        title = "The 5 screens & quick dock",
-                        subtitle = "Control · Calendar · Home · Insights · Settings",
+                        title = "The 4 screens & quick dock",
+                        subtitle = "Home · Focus · Calendar · Insights",
                         icon = Icons.Rounded.TouchApp,
                         iconBgColor = badgeBg(Color(0xFF8B5CF6)),
                         iconTint = badgeTint(Color(0xFFC4B5FD), Color(0xFF6D28D9)),
@@ -174,12 +176,12 @@ fun HelpAboutScreen(
                         onToggle = { toggle("screens") },
                     ) {
                         HelpContentCard(
-                            summary = "Moneyish is arranged as five side-by-side screens around Home.",
+                            summary = "Moneyish keeps your four daily screens in a single swipeable dock, with Settings tucked in Home's top-right corner.",
                             points = listOf(
-                                HelpBullet("Swipe or tap: ", "Swipe left or right between Control, Calendar, Home, Insights, and Settings, or use the floating bottom dock."),
+                                HelpBullet("Swipe or tap: ", "Swipe left or right between Home, Focus, Calendar, and Insights, or jump straight there from the floating dock."),
                                 HelpBullet("Center + button: ", "Tap + from any screen to log an entry right where you are."),
                                 HelpBullet("Fast repeat: ", "Long-press + to pick from your 3 most recent notes or payees."),
-                                HelpBullet("Back to Home: ", "Tapping the active tab icon or pressing system Back on another tab brings you straight back to Home."),
+                                HelpBullet("Settings & Back: ", "Tap the gear button on the top-right of Home for Settings, or press system Back on any other tab to return Home."),
                             ),
                         )
                     }
@@ -321,8 +323,16 @@ fun HelpAboutScreen(
                 SettingSectionHeader("Customize, Bills & Widgets")
                 SettingSectionCard {
                     SettingExpandableRow(
-                        title = "Themes, currency & Liquid Glass",
-                        subtitle = "Dark, Light, System & optical glass styling",
+                        title = if (com.aditya.moneyish.core.design.LIQUID_GLASS_FEATURE_ENABLED) {
+                            "Themes, currency & Liquid Glass"
+                        } else {
+                            "Themes, currency & language"
+                        },
+                        subtitle = if (com.aditya.moneyish.core.design.LIQUID_GLASS_FEATURE_ENABLED) {
+                            "Dark, Light, System & optical glass styling"
+                        } else {
+                            "Dark, Light, System & home currency"
+                        },
                         icon = Icons.Rounded.Palette,
                         iconBgColor = badgeBg(Color(0xFF2DD4BF)),
                         iconTint = badgeTint(Color(0xFF5EEAD4), Color(0xFF0F766E)),
@@ -330,11 +340,15 @@ fun HelpAboutScreen(
                         onToggle = { toggle("appearance") },
                     ) {
                         HelpContentCard(
-                            points = listOf(
-                                HelpBullet("Themes & currency: ", "Pick Match system, Light, or Dark in How it looks, along with your preferred currency (INR, USD, EUR, GBP, and more)."),
-                                HelpBullet("Liquid Glass UI: ", "Enable translucent blurred cards and floating dock with Pure, Silk Glow, or Aurora backdrops, Subtle / Balanced / Crystal presets, and an optional battery mode."),
-                                HelpBullet("Opening balance & accounts: ", "Set your starting balance, monthly budget, recurring bills, and custom categories anytime in Your money."),
-                            ),
+                            points = buildList {
+                                add(HelpBullet("Themes & currency: ", "Pick Match system, Light, or Dark in How it looks, along with your preferred currency (INR, USD, EUR, GBP, and more)."))
+                                if (com.aditya.moneyish.core.design.LIQUID_GLASS_FEATURE_ENABLED) {
+                                    add(HelpBullet("Liquid Glass UI: ", "Enable translucent blurred cards and floating dock with Pure, Silk Glow, or Aurora backdrops, Subtle / Balanced / Crystal presets, and an optional battery mode."))
+                                } else {
+                                    add(HelpBullet("Liquid Glass UI (Coming later): ", "Experimental translucent glass styling is currently paused in the UI while it is refined to focus on floating controls."))
+                                }
+                                add(HelpBullet("Opening balance & accounts: ", "Set your starting balance, monthly budget, recurring bills, and custom categories anytime in Your money."))
+                            },
                         )
                     }
                     SettingDivider(startIndent = 66.dp)
@@ -354,6 +368,27 @@ fun HelpAboutScreen(
                                 HelpBullet("Flexible alerts: ", "In Reminders & widgets, choose 0–7 days notice before due dates and whether to be reminded if a bill is late."),
                                 HelpBullet("Home screen widgets: ", "Pin widgets for Left to spend, Remaining & Next bill, Goals, Bill Cap, Clean streak, or Focus List."),
                                 HelpBullet("Hide widget numbers: ", "Turn on Hide amounts on widgets to mask rupee/dollar figures on your home screen while keeping progress rings visible."),
+                            ),
+                        )
+                    }
+                    SettingDivider(startIndent = 66.dp)
+
+                    SettingExpandableRow(
+                        title = "Auto-capture & duplicate review",
+                        subtitle = "Local notification parsing & 1-tap conflict pills",
+                        icon = Icons.Rounded.AutoAwesome,
+                        iconBgColor = badgeBg(Color(0xFFF59E0B)),
+                        iconTint = badgeTint(Color(0xFFFCD34D), Color(0xFFB45309)),
+                        expanded = expandedKey == "auto_capture",
+                        onToggle = { toggle("auto_capture") },
+                    ) {
+                        HelpContentCard(
+                            summary = "Auto-capture reads payment alerts locally on your phone with zero cloud calls.",
+                            points = listOf(
+                                HelpBullet("Pick only needed apps: ", "Choose which UPI or banking apps Moneyish listens to under Settings → Auto-capture payments."),
+                                HelpBullet("Watch for multi-app duplicates: ", "Because parsing relies on local notifications/SMS, getting alerts from both a UPI app and your bank for the same transfer can occasionally create duplicates or miss unusual formats."),
+                                HelpBullet("1-tap review on Home: ", "Matching amounts within 3 minutes or opposite-direction alerts are flagged as Possible duplicate or Self-transfer? right under the Recent row so you can Keep both, Exclude, or Remove."),
+                                HelpBullet("Parser Tester & cleanup: ", "Test any sample notification or run Clean notes inside Logging faster to tidy older captured titles."),
                             ),
                         )
                     }
@@ -416,6 +451,18 @@ fun HelpAboutScreen(
                         showChevron = false,
                         onClick = null,
                     )
+                    if (onReplayOnboarding != null) {
+                        SettingDivider(startIndent = 66.dp)
+                        SettingRow(
+                            title = "Welcome tour",
+                            subtitle = "Replay setup & quick-start guide",
+                            icon = Icons.Rounded.PlayCircle,
+                            iconBgColor = badgeBg(Color(0xFF2ED8A3)),
+                            iconTint = badgeTint(Color(0xFF6EE7B7), Color(0xFF047857)),
+                            showChevron = true,
+                            onClick = onReplayOnboarding,
+                        )
+                    }
                     SettingDivider(startIndent = 66.dp)
 
                     SettingExpandableRow(

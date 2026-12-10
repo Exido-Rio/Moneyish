@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.aditya.moneyish.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -22,7 +23,11 @@ class AutoBackupReceiver : BroadcastReceiver(), KoinComponent {
             AutoBackupScheduler.scheduleDailyAlarm(context)
             return
         }
+        if (!AutoBackupScheduler.isScheduledAlarmAction(intent.action)) {
+            return
+        }
 
+        val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 autoBackupManager.performAutoBackup()
@@ -31,6 +36,7 @@ class AutoBackupReceiver : BroadcastReceiver(), KoinComponent {
             } finally {
                 // Re-schedule for next day
                 AutoBackupScheduler.scheduleDailyAlarm(context)
+                pendingResult.finish()
             }
         }
     }
@@ -38,9 +44,16 @@ class AutoBackupReceiver : BroadcastReceiver(), KoinComponent {
 
 object AutoBackupScheduler {
 
+    const val ACTION_RUN_AUTO_BACKUP = "com.aditya.moneyish.ACTION_RUN_AUTO_BACKUP"
+
+    internal fun isScheduledAlarmAction(action: String?): Boolean =
+        action == ACTION_RUN_AUTO_BACKUP
+
     fun scheduleDailyAlarm(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(context, AutoBackupReceiver::class.java)
+        val intent = Intent(context, AutoBackupReceiver::class.java).apply {
+            action = ACTION_RUN_AUTO_BACKUP
+        }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             202,
@@ -65,7 +78,9 @@ object AutoBackupScheduler {
                 calendar.timeInMillis,
                 pendingIntent,
             )
-            Log.d("AutoBackupScheduler", "Scheduled daily backup alarm for: ${calendar.time}")
+            if (BuildConfig.DEBUG) {
+                Log.d("AutoBackupScheduler", "Scheduled daily backup alarm for: ${calendar.time}")
+            }
         } catch (e: Exception) {
             Log.e("AutoBackupScheduler", "Failed to schedule backup alarm", e)
         }

@@ -120,10 +120,52 @@ interface TransactionDao {
         WHERE note IS NOT NULL AND TRIM(note) != ''
         GROUP BY lower(trim(note)), type
         ORDER BY lastUsed DESC
-        LIMIT 30
+        LIMIT 250
         """,
     )
     fun observeRecentNotes(): Flow<List<RecentNote>>
+
+    @Query("SELECT * FROM transactions WHERE utrRef = :utrRef LIMIT 1")
+    suspend fun findByUtrRef(utrRef: String): TransactionEntity?
+
+    @Query("SELECT * FROM transactions WHERE externalRef = :externalRef LIMIT 1")
+    suspend fun findByExternalRef(externalRef: String): TransactionEntity?
+
+    @Query(
+        """
+        SELECT * FROM transactions
+        WHERE source = 'CAPTURE'
+          AND amountMinor = :amountMinor
+          AND timestamp BETWEEN :startMillis AND :endMillis
+        ORDER BY timestamp DESC
+        """,
+    )
+    suspend fun findRecentCapturedMatches(
+        startMillis: Long,
+        endMillis: Long,
+        amountMinor: Long,
+    ): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET captureFlag = NULL, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun clearCaptureFlag(id: Long, updatedAt: Long)
+
+    @Query("UPDATE transactions SET isOneOff = :isOneOff, captureFlag = NULL, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setOneOffAndClearFlag(id: Long, isOneOff: Boolean, updatedAt: Long)
+
+    @Query("UPDATE transactions SET note = :note, utrRef = COALESCE(:utrRef, utrRef), externalRef = COALESCE(:externalRef, externalRef), updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateCapturedDetails(
+        id: Long,
+        note: String,
+        utrRef: String?,
+        externalRef: String?,
+        updatedAt: Long,
+    )
+
+    @Query("SELECT * FROM transactions WHERE source = 'CAPTURE' AND note IS NOT NULL")
+    suspend fun allCaptured(): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET note = :note, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateNote(id: Long, note: String, updatedAt: Long)
 }
 
 @Dao
